@@ -241,6 +241,33 @@ func _input_tick(f: int):
 				95: pad.key(KEY_ALT,false)
 
 
+func _check_recast(f: int):
+	if failed:
+		return
+	var run := world.session
+	var turn: Vector2i = RECAST[route]
+	var key: Key = SIDE_KEYS.get(route,KEY_W) if f>=turn.x else KEY_W
+	var yaw := -deg_to_rad(turn.y) if f>=turn.x else 0.
+	var pressing := f<turn.x-2 or (f>=turn.x and f<turn.x+7)
+	# Alt+E selects the shelf. It supplies neither movement nor reel.
+	var axis: Vector3 = Canopy.Duel.KEYS.get(key,Vector3.ZERO) if pressing else Vector3.ZERO
+	_check(absf(wrapf(run._heading()-yaw,-PI,PI))<.001,"unexpected heading at tick %d"%f)
+	_check(run.held_movement().distance_to(Basis(Vector3.UP,yaw)*axis)<.001 and run.reel_input==.0,
+			"unexpected steering or reel at tick %d"%f)
+	_check(hero.hooked and run.quick_hook and run.quick_key==key,"lost Quick Cast at tick %d"%f)
+	_check(dashes==int(turn.x==21 and f>=12),"unexpected dash count at tick %d"%f)
+	if f==0:
+		first_anchor = hero.anchor
+	elif f==turn.x:
+		_check(hero.anchor.distance_to(first_anchor)>1.,"missed recast")
+	if (route in SIDE_KEYS or route=="pivot") and f==turn.x-1:
+		_check(absf(hero.velocity.length()-14.05)<.1,"unexpected speed into the turn")
+	if route in SIDE_KEYS and f>=turn.x and first_surface<0 and hero.get_slide_collision_count():
+		first_surface = f
+		_check(hero.get_slide_collision(0).get_normal().y>=cos(hero.floor_max_angle),
+				"side recast hit the wall below the rim")
+
+
 func _observe(f: int):
 	match route:
 		"blue":
@@ -267,21 +294,7 @@ func _observe(f: int):
 			if f==55:
 				_check(hero.hooked,"resume swinging after steering")
 		"transfer","pivot","fast","forkdash","shelf","outer":
-			if (route in SIDE_KEYS or route=="pivot") and f==37:
-				_check(absf(hero.velocity.length()-14.05)<.1 and dashes==0,"enter the turn without a dash")
-			if route=="pivot" and f>=38 and f<45:
-				_check(world.session.held_movement().distance_to(Vector3.RIGHT)<.01,"recast 90 degrees right")
-			if f==10:
-				_check(hero.hooked,"first grip")
-				first_anchor = hero.anchor
-			if f==RECAST[route].x:
-				var heading := wrapf(world.session._heading()+deg_to_rad(RECAST[route].y),-PI,PI)
-				_check(absf(heading)<.01 and hero.hooked and hero.anchor.distance_to(first_anchor)>1.
-						and world.session.quick_key==SIDE_KEYS.get(route,KEY_W),"missed recast")
-			if route in SIDE_KEYS and f>=38 and first_surface<0 and hero.get_slide_collision_count():
-				first_surface = f
-				_check(hero.get_slide_collision(0).get_normal().y>=cos(hero.floor_max_angle),
-						"side recast hit the wall below the rim")
+			_check_recast(f)
 		"left","right":
 			if f==54:
 				var side := -1. if route=="left" else 1.
