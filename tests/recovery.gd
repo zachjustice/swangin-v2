@@ -20,15 +20,19 @@ func axis(control: JoyAxis, value: float):
 	root.push_input(event)
 
 
+func pad_button(button: JoyButton, down: bool):
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = down
+	event.device = 7
+	root.push_input(event)
+
+
 func jump(stick: float, down: bool):
 	if stick==.0:
 		pad.key(KEY_SPACE,down)
 	else:
-		var event := InputEventJoypadButton.new()
-		event.button_index = JOY_BUTTON_A
-		event.pressed = down
-		event.device = 7
-		root.push_input(event)
+		pad_button(JOY_BUTTON_A,down)
 
 
 func forward(stick: float, down: bool):
@@ -39,10 +43,7 @@ func forward(stick: float, down: bool):
 
 
 # Jump six ticks after a real rope impact. Only viewport inputs from here.
-# Keep the cast held. Use a fixed 42-tick input for low rim attempts so
-# a blocked mantle receives exactly the same input as a successful one.
-func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
-		tap := 0, resume := false) -> Dictionary:
+func start_return(at: Vector3, delay: int, stick: float, speed: float, degrees: float):
 	run.bot_random.seed = 17
 	if speed==.0:
 		speed = 10. if at==LOW else 9.
@@ -62,6 +63,13 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 	await impact()
 	await ticks(6)
 	jump(stick,true)
+
+
+# Keep the cast held. Use a fixed 42-tick input for low rim attempts so
+# a blocked mantle receives exactly the same input as a successful one.
+func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
+		tap := 0, resume := false) -> Dictionary:
+	await start_return(at,delay,stick,speed,degrees)
 	var timed := (at==LOW and delay>=45) or (fixed and tap==0)
 	var result := "fall"
 	var sides := 0
@@ -133,6 +141,50 @@ func connect_pad():
 	for id in Input.get_connected_joypads():
 		Input.joy_connection_changed.emit(id,false)
 	Input.joy_connection_changed.emit(7,true)
+
+
+# Coast past the low bough. Compare the same high catch with and without LB.
+func escape_below(stick: float, reel := false) -> Vector3:
+	await start_return(LOW,1,stick,10.,.0)
+	var cast := 104 if stick else 90
+	var anchor := Vector3.ZERO
+	var clear := true
+	var high := false
+	for f in cast+91:
+		if f in [1,26]: forward(stick,f==1)
+		if stick:
+			match f:
+				90:
+					pad_button(JOY_BUTTON_RIGHT_STICK,true)
+					pad_button(JOY_BUTTON_RIGHT_STICK,false)
+				94:
+					axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+					jump(stick,false)
+				104:
+					axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+					if reel: pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
+				194: pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
+		elif f==89:
+			pad.mouse(MOUSE_BUTTON_LEFT,false)
+			jump(stick,false)
+		elif f==90:
+			pad.key(KEY_ALT,true)
+			pad.press(KEY_F)
+		await physics_frame
+		clear = clear and not hero.dead and hero.hooked==(f>=cast)
+		if f==cast:
+			expect(hero.position.y<LOW.y,"start the escape below the bough")
+			anchor = hero.anchor
+		if f>=cast:
+			clear = clear and hero.anchor==anchor and not hero.is_on_wall()
+			high = high or hero.position.y>.0
+	expect(clear and anchor.y>.0 and hero.hang_time>1.5,"keep one clear high line for 90 more ticks")
+	if stick:
+		expect(high==reel,"LB reels above deck height, RT alone hangs below")
+		axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+	else:
+		pad.key(KEY_ALT,false)
+	return anchor
 
 
 func stick_sweep():
@@ -405,6 +457,7 @@ func play():
 		expect(deck.result=="land","steer back to the porch")
 		await porches()
 		await trunk()
+		await escape_below(.0)
 		connect_pad()
 		var pad_exit := await recover(LOW,3,.8)
 		expect(pad_exit.sides==0 and pad_exit.turn in range(1,19),"partial stick steers away from the underside")
@@ -415,5 +468,9 @@ func play():
 			expect(partial.result=="land","coast onto the bough with %.1f stick at +%d for %d ticks"%pair)
 		var pad_return := await recover(LOW,70,1.)
 		expect(pad_return.result=="mantle","trigger and A give the same ledge recovery")
+		live = true
+		var held := await escape_below(1.)
+		var reeled := await escape_below(1.,true)
+		expect(held.is_equal_approx(reeled),"compare RT and RT with LB on the same grip")
 	print("Spring recovery  ",checks," checks  ",failures," failures")
 	world.shutdown(1 if failures else 0)
