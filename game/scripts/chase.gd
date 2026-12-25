@@ -11,6 +11,7 @@ const MAX_PITCH := deg_to_rad(89.5)
 const YAW := .13
 const HORIZON := 1200.
 const ARM := 5.14
+const MIN_AUTO_ARM := 2.64
 const DOOR_SHOULDER := .187
 const SHOULDER := 1.86
 const EYE := 2.12
@@ -419,6 +420,8 @@ func _physics_process(dt: float):
 	var pivot := _focus+Vector3.UP*height+pose.x*shoulder
 	var dest := pivot+pose.z*camera_arm
 	var origin := runner.chest()
+	var dropping := not runner.hooked and runner.velocity.y< -3.
+	var returning := dropping and _offset!=Vector2.ZERO and not _manual
 	var destination := _clear_arm(origin,dest,runner.velocity,turn_input,dt)
 	if _offset!=Vector2.ZERO:
 		pose = Basis.from_euler(Vector3(pitch+_offset.y,yaw+_offset.x,_bank))
@@ -433,13 +436,19 @@ func _physics_process(dt: float):
 		_grip_bias = _grip_bias.move_toward(Vector2.ZERO,dt*1.82)
 	if _grip_bias!=Vector2.ZERO:
 		pose = Basis.from_euler(Vector3(pitch+_offset.y+_grip_bias.y,yaw+_offset.x+_grip_bias.x,_bank))
-	if not _reset and _intro<=.0 and (_offset!=Vector2.ZERO or _arc!=Vector3.ZERO):
+	if not _reset and _intro<=.0 and (_offset!=Vector2.ZERO or _arc!=Vector3.ZERO or returning):
 		var change := quaternion.angle_to(pose.get_rotation_quaternion())
-		# Ease into a detour on a drop. On a rope the camera also needs to
-		# keep up with the player reeling around a lip.
-		var turn := (3.4 if not runner.hooked and runner.velocity.y< -3. else 5.2)*dt
+		# Ease around the lip on a drop. Keep up with reeling or a rival
+		# turning faster than the usual descent rate once the arm is clear.
+		var following := _offset==Vector2.ZERO and tracking_rival()
+		var turn := (3.4 if dropping and not following else 5.2)*dt
 		if change>turn:
 			pose = basis.slerp(pose,turn/change)
+			# The boom can clear the edge before the reticle catches up.
+			# Carry the remaining angle so manual aim resumes where we see it.
+			if returning and _offset==Vector2.ZERO:
+				var angles := pose.get_euler()
+				_offset = Vector2(angle_difference(yaw,angles.y),angles.x-pitch)
 	if not _manual and _perch_arm==Vector3.ZERO:
 		pose = _compose(pose,destination-origin)
 	# A deck can hold the boom horizontal even when the player aims straight up.
@@ -774,6 +783,10 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 					return reach
 	if room>=3.26:
 		return room
+	# A short pull on descent can keep the shoulder view without a wide orbit.
+	if (room>=MIN_AUTO_ARM and target-room<.65 and not _on_line
+			and session.player.velocity.y< -3. and not session.free_look and not tracking_rival()):
+		return room
 	var value := -INF
 	var base := atan2(prev.x,prev.z)
 	for turn:float in [.0,.16,-.16,.35,-.35,.73,-.73,1.15,-1.15,1.77,-1.77,2.51,-2.51,3.14]:
@@ -1014,7 +1027,7 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 
 func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float) -> Vector3:
 	var length := maxf(.01,arm.length())
-	var target := maxf(1.5 if _manual else 2.64,forecast)
+	var target := maxf(1.5 if _manual else MIN_AUTO_ARM,forecast)
 	# Judge the lip against the full arm so pulling in cannot slow the retreat.
 	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
 	var eased := (move_toward(distance,target,dt*speed) if target<distance

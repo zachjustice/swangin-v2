@@ -36,3 +36,9 @@ The original #4 replay (`d416d73`) isolated the camera and foliage changes.
 - On a fast drop the camera now checks the full descent as well as the first 3.32 m, provided the feet clear the lip. At 25 m/s on yellow the tick-39 misses at −5° and −6° went from 2.26 m and 1.77 m at `80bfe61` to 0.98 m each. Across −12° through −5° and ticks 38–41 the largest step was 1.13 m (−7° at tick 40, up from 1.01 m).
 
 The standard replay checks both path settings in Steady, Banked and Look ahead, including agreement within 1 cm. [Camera tests](../../tests/view.gd) also cover tracking, Free Look reversals near bark, side passes and the low swing. Ask a new player to point to a safe exit before committing with the line hidden. Record any false openings and whether they recognize the opposite porch on the way back.
+
+## Dropping past a low bough
+
+The outer sprig now leaves room to glide below either rim. The camera can pull in slightly to clear wood and finish turning after the boom is clear. A manual turn starts at the visible heading.
+
+Run the headless command above with `tests/view.gd`. The drop checks jump six ticks after swinging into the yellow limb, then vary the start and length of forward input. At 10 m/s, holding forward for 25 ticks starting one tick after the jump reduced the largest automatic step from 1.72 m at `bdb93f5` to 0.74 m. Starting two ticks after the jump and holding for 23 cut the peak from 4.64 m to 0.76 m. Check whether the player can spot the next grip while gliding past the leaves.

@@ -294,6 +294,45 @@ func climb():
 		expect(p.position.y> -1.,"recover to porch height")
 
 
+# Jump six ticks after the line takes the climber into the low bough.
+# A late correction lets them glide past the side shoots and under the rim.
+func bough_drop(delay: int, span: int, degrees := .0):
+	ready()
+	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
+	var p := run.player as Canopy.Duel.Climber
+	p.spawn(Vector3(5.45,-6.2,16.))
+	lens.start(false)
+	lens.yaw = PI*.5+deg_to_rad(degrees)
+	lens._look_time = 3.
+	p.launch_hook(run._ray(p.chest(),Vector3(7,10.5,20.3)).position)
+	p.reel(5.)
+	p.velocity = Vector3(-10,-3,0)
+	p._air_jump = false
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	var sweep := Sweep.new()
+	for t in range(-15,120):
+		if t==0:
+			pad.key(KEY_SPACE,true)
+		if t==delay or t==delay+span:
+			pad.key(KEY_W,t==delay)
+		await process_frame
+		if t==-7:
+			expect(p.hooked and p.get_slide_collision_count()>0,"swing against the bough")
+		if t>=0:
+			sweep.sample(lens)
+	pad.key(KEY_SPACE,false)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	expect(not p.hooked and not p.dead and p.position.y< -6.,"glide below the low branch")
+	check_pass("Bough drop %.0f° +%d for %d"%[degrees,delay,span],sweep,2.4,1.,6.)
+	# On the long glide the boom is free before the reticle has caught up.
+	# A new turn should always start from the current frame.
+	for turn: float in [.075,-.075]:
+		var yaw := lens.rotation.y-turn
+		pad.move(Vector2(turn/Canopy.Controller.RADIANS_PER_PIXEL,.0))
+		await process_frame
+		expect(absf(angle_difference(yaw,lens.rotation.y))<.001,"take over from the visible heading")
+
+
 # Paths where the camera previously caught a narrow bough or a porch lip
 # between predicted poses. Cast from a standstill and switch on the upswing.
 func side_pass(station: int,key: Key):
@@ -374,6 +413,11 @@ func inspect():
 	post()
 	await swing_framing()
 	await climb()
+	await bough_drop(1,25)
+	await bough_drop(1,27,-5.)
+	await bough_drop(1,23,5.)
+	await bough_drop(3,27)
+	await bough_drop(5,24)
 	await side_pass(2,KEY_E)
 	await side_pass(5,KEY_S)
 	await side_pass(1,KEY_E)
