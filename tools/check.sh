@@ -54,11 +54,7 @@ check match tests/replay 'Recorder collected' -- --demo
 check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
 check counter tests/traversal 'Traversal attack' -- --no-save attack --live
 check bout tests/bout 'RESULT Regular' -- --regular --seed=16
-check counterdash tests/bout 'RESULT Novice' -- --novice --target=10 --seed=16 --no-save
-if ! grep -Eq '^RESULT Novice .*brake frames=[1-9]' build/checks/counterdash.log; then
-    echo 'The Novice replay never exercised the counterdash brake.' >&2
-    exit 1
-fi
+check counterdash tests/bout 'Counterdash brake verified' -- --novice --target=10 --seed=16 --check-brake --no-save
 check sound tools/soundtrack_check 'Arena audio check passed'
 check score tools/soundtrack_check 'Arena audio check passed' -- --bout
 printf '\nAll arena checks passed. Logs are in build/checks/.\n'

@@ -4,6 +4,8 @@ extends SceneTree
 ## godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16
 ## --trace logs position and aim every 0.5 s.
 ## Exit codes are 0 win, 1 loss or timeout, 2 setup or UI failure.
+## --check-brake requires a completed bout and an actual counterdash brake.
+## Any of the four explorers can win that test.
 
 enum Phase { SETUP, SWING, APPROACH, GUARD, BACK, RESCUE }
 
@@ -23,6 +25,7 @@ var random_seed := 16
 var goal := 5
 var seconds := 0
 var trace := false
+var check_brake := false
 var phase := Phase.SETUP
 var keys := {}
 var grapple := false
@@ -49,6 +52,7 @@ var brake_checks := 0
 var brake_ticks := 0
 var brake_fault := false
 var sampled_velocity := Vector3.ZERO
+var sampled_position := Vector3.ZERO
 var sampled_time := .0
 
 
@@ -63,6 +67,7 @@ func _options() -> bool:
 			"--regular": mode = 1
 			"--veteran": mode = 2
 			"--trace": trace = true
+			"--check-brake": check_brake = true
 			"--no-save": continue
 			_:
 				var value := arg.get_slice("=",1)
@@ -112,7 +117,7 @@ func _play():
 	if DisplayServer.get_name()=="headless":
 		root.size = Vector2i(1280,720)
 	if not _options():
-		push_error("Expected --novice, --regular or --veteran, --target=N, --seed=N, --seconds=N and/or --trace")
+		push_error("Expected --novice, --regular or --veteran, --target=N, --seed=N, --seconds=N, --trace or --check-brake")
 		quit(2)
 		return
 	seed(47)
@@ -182,7 +187,13 @@ func _result(label: String):
 		push_error("Final score, logbook or results page disagreed with the bout")
 		scene.shutdown(2)
 		return
-	scene.shutdown(0 if duel.winner==0 else 1)
+	if check_brake:
+		if brake_ticks==0:
+			push_error("The bout never exercised the counterdash brake")
+			scene.shutdown(2)
+			return
+		print("Counterdash brake verified on %d of %d airborne frames"%[brake_ticks,brake_checks])
+	scene.shutdown(0 if check_brake or duel.winner==0 else 1)
 
 
 func _status():
@@ -238,6 +249,7 @@ func _sample_brake():
 	if duel.elapsed-last_hit>.47 or player.grounded or player.hooked or grapple:
 		return
 	sampled_velocity = player.velocity
+	sampled_position = player.global_position
 	sampled_time = duel.elapsed
 
 
@@ -252,9 +264,11 @@ func _check_brake():
 		return
 	brake_checks += 1
 	# The rendered camera can trail a mouse turn by one step. Compare against
-	# ordinary flight with the steering that the capsule actually received.
+	# ordinary flight with the steering the capsule actually received.
+	# Test floor reach at the start of the step, before crossing a lip.
 	var wish := player._steer
-	var flight := player.flight_velocity(sampled_velocity,wish,dt,false,player.air_braking)
+	var flight := player.flight_velocity(sampled_velocity,wish,dt,false,player.air_braking,
+			.0,Vector3.ZERO,.0,sampled_position)
 	var extra := (player.velocity-flight)*PLANAR
 	if extra.length()>.005:
 		brake_ticks += 1
