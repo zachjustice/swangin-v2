@@ -14,10 +14,10 @@ const RECAST := {"transfer":Vector2i(38,-20),"pivot":Vector2i(38,90),
 const SIDE_KEYS := {"shelf":KEY_E,"outer":KEY_A}
 const RIM_YAW := {"oblique":deg_to_rad(18.),"drop":PI+deg_to_rad(-5.)}
 const JUMP_HOLD := {"recovery":Vector2i(14,140),"lip":Vector2i(15,127),
-	"tap":Vector2i(15,140),"glance":Vector2i(15,190),"retry":Vector2i(15,190),"rim":Vector2i(14,160)}
+	"tap":Vector2i(15,140),"skim":Vector2i(15,135),"glance":Vector2i(15,190),"retry":Vector2i(15,190),"rim":Vector2i(14,160)}
 const FORK_START := ["forkdash","pivot","outer","interrupt"]
 const LENGTHS := {
-	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
+	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"skim":135,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
 	"cut":98,"stop":98,"blue":90,"pivot":128,"shelf":168,"outer":168,
 	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190,"loaded":96,"curve":140,"rim":160
@@ -79,6 +79,7 @@ func _external_offset() -> Vector3:
 		"outer": return Vector3(1.5,1.6,5.5)
 		"shelf": return Vector3(-5,1.5,-3)
 		"tap": return Vector3(2.85,.6,-4.94)
+		"skim": return Vector3(1,.7,-5)
 		"recovery","lip","glance","retry","rim": return Vector3(1,.4,-4)
 	return Vector3(6,.6,1)
 
@@ -151,7 +152,7 @@ func _prepare():
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
-		"recovery","lip","tap","glance","retry","rim":
+		"recovery","lip","tap","skim","glance","retry","rim":
 			hero.spawn(Vector3(5.45,-6.2 if route!="recovery" else -4.7,16))
 			world.camera.start(false)
 			world.camera.yaw = PI*.5
@@ -242,12 +243,14 @@ func _input_tick(f: int):
 				pad.press(KEY_E)
 			if route!="interrupt" and f==recast.x+7:
 				pad.key(key,false)
-		"recovery","lip","tap","glance","retry","rim":
+		"recovery","lip","tap","skim","glance","retry","rim":
 			var hold: Vector2i = JUMP_HOLD[route]
 			if f==0: pad.mouse(MOUSE_BUTTON_LEFT,true)
 			if f==hold.x: pad.key(KEY_SPACE,true)
 			if f==hold.y: pad.key(KEY_SPACE,false)
-			if route=="rim":
+			if route=="skim":
+				if f in [17,40]: pad.key(KEY_W,f==17)
+			elif route=="rim":
 				if f in [16,34]: pad.key(KEY_W,f==16)
 			elif route in ["glance","retry"]:
 				# Try a second press 110 ticks after the jump.
@@ -384,6 +387,8 @@ func _observe(f: int):
 		var forward := f>=hold.x+70 and f<hold.y
 		if route=="tap":
 			forward = f>=16 and f<28
+		elif route=="skim":
+			forward = f>=17 and f<40
 		elif route=="rim":
 			forward = f>=16 and f<34
 		elif route in ["glance","retry"]:
@@ -540,6 +545,8 @@ func _play():
 	if route!="attack":
 		hero.protection = .0
 	hero.tuning.current_path = "--hidden" not in args
+	var last_look := Quaternion.IDENTITY
+	var rotation_step := .0
 	for f in LENGTHS[route]:
 		_input_tick(f)
 		# Match consumes wheel movement separately from a held reel.
@@ -561,7 +568,10 @@ func _play():
 			first_wall = f
 		if f>0 and knocked_out<0 and (route!="attack" or f>=160) and (route!="crossing" or f!=317+return_shift):
 			step = maxf(step,last_eye.distance_to(world.camera.position))
+			if route=="skim":
+				rotation_step = maxf(rotation_step,last_look.angle_to(world.camera.quaternion))
 		last_eye = world.camera.position
+		last_look = world.camera.quaternion
 		if f%15==0 or "--trace" in args:
 			print(f," ",hero.position," v ",hero.velocity," hook ",hero.hooked," grip ",hero.grip.mode," ground ",stable," hits ",hits," dash ",dashes)
 		if saving:
@@ -581,6 +591,10 @@ func _play():
 	elif route in ["glance","retry"]:
 		var hanging := route=="glance" and hero.grip.mode==Canopy.Duel.Climber.SurfaceGrip.Mode.LEDGE
 		_check(knocked_out<0 and (planted or stable>=31 or hanging),"lost the low bough")
+	elif route=="skim":
+		_check(first_wall==8 and knocked_out<0 and touchdown<0 and hero.position.y< -6.,"missed the low pass")
+		print("Low pass peak turn ",rad_to_deg(rotation_step))
+		_check(step<1. and rotation_step<deg_to_rad(6.),"camera cut on the low pass")
 	elif route in RIM_YAW:
 		var expected := touchdown>39 if route=="oblique" else touchdown<0
 		_check(knocked_out<0 and expected and not planted and hero.position.y< -7.,"slide past the lower rim")

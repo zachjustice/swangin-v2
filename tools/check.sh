@@ -55,6 +55,7 @@ check recovery tests/replay 'Recorder collected'
 check match tests/replay 'Recorder collected' -- --demo
 check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
 check homebound tests/traversal 'Traversal crossing live true' -- --no-save crossing --live --early-return
+check skim tests/traversal 'Traversal skim live true' -- --no-save skim --live
 check poses-slack tests/swing_poses 'Slack stance passed' -- --no-save crossing --late-return
 check slack-jump tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden
 check slack-recast tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden --recast
