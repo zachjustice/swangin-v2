@@ -8,6 +8,8 @@ var segment_count := 0
 var hit_normal := Vector3.ZERO
 var blocked := false
 var release_marker: MeshInstance3D
+var rope: MeshInstance3D
+var _clearance := .0
 var _ink := ShaderMaterial.new()
 var _priming := false
 
@@ -46,6 +48,28 @@ func _init():
 		add_child(release_marker)
 
 
+func _ready():
+	# Tether places the cable on the interpolated palm between physics steps.
+	process_priority = 1
+	set_process(release_marker!=null and rope!=null)
+
+
+func _process(_dt: float):
+	if _clearance<=.0 or not visible:
+		return
+	var camera := get_viewport().get_camera_3d()
+	var half := rope.global_basis.y*.5
+	var palm := rope.global_position-half
+	var tip := rope.global_position+half
+	if not rope.is_visible_in_tree() or camera.is_position_behind(palm) or camera.is_position_behind(tip):
+		release_marker.show()
+		return
+	var center := camera.unproject_position(release_marker.global_position)
+	var closest := Geometry2D.get_closest_point_to_segment(center,
+			camera.unproject_position(palm),camera.unproject_position(tip))
+	release_marker.visible = center.distance_to(closest)>=_clearance
+
+
 func prime(at: Vector3):
 	# Draw a zero-length strip behind the opening fade, alongside the
 	# tether. This keeps shader compilation out of the first swing.
@@ -65,6 +89,7 @@ func prime(at: Vector3):
 
 
 func update_path(run: Duel):
+	_clearance = .0
 	segment_count = 0
 	hit_normal = Vector3.ZERO
 	blocked = false
@@ -116,6 +141,8 @@ func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	var radius := .023 if impact else .017 # Fraction of screen height.
 	if not _clear_mark(run,held,at,radius):
 		return false
+	# The open diamond is narrower so it fits beside a loaded line.
+	_clearance = run.get_viewport().get_visible_rect().size.y*(.028 if impact else .014)
 	release_marker.global_position = at
 	release_marker.material_override.set_shader_parameter("radius",radius)
 	release_marker.material_override.set_shader_parameter("blocked",impact)
@@ -139,14 +166,12 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 		var aim := run.aim_point
 		if camera.is_position_in_frustum(aim) and pixel.distance_to(camera.unproject_position(aim))<radius+18.:
 			return false
-	# Leave the tether and the held outcome clear.
+	# Leave the held outcome clear.
 	if held.contact_tick and camera.is_position_in_frustum(held.points[-1]):
 		if pixel.distance_to(camera.unproject_position(held.points[-1]))<radius+box.size.y*.023:
 			return false
-	var gap := radius+box.size.y*.003
+	var gap := radius+box.size.y*.004
 	var last := Vector2.INF
-	if not camera.is_position_behind(run.player.anchor):
-		last = camera.unproject_position(run.player.anchor)
 	for point in held.points:
 		if camera.is_position_behind(point):
 			last = Vector2.INF

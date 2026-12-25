@@ -4,18 +4,18 @@ The single path remains the default. To try the comparison, run `godot --path ga
 
 While swinging, the ribbon follows the held line. An open amber diamond marks a walkable first touch if you let go now. A white X inside an orange diamond warns of a blocked exit. Both marks track the chest at contact. Either touch can lead to a slide.
 
-The trial assumes steady steering, including reverse if you keep pulling back. It includes the rising release assist. Jumping, transferring or striking a rival changes the flight. A missing diamond is inconclusive. The contact might be beyond the horizon, hidden by wood, offscreen or too close to another cue or a rival.
+The trial assumes steady steering, including reverse if you keep pulling back. It includes the rising release assist. Jumping, transferring or striking a rival changes the flight. A missing diamond is inconclusive. The contact might be beyond the horizon, hidden by wood, offscreen or too close to the tether, another cue or a rival.
 
 The ribbon follows the same automatic camera turns as the held controls. Free Look keeps the original bearing. While tracking a rival, the ribbon holds the current bearing and the diamond waits for neutral steering. Pausing hides both aids until the next simulation step.
 
 ## Replay
 
-Compare the [paired chase and side captures](traversal.md) at `20e2702` with the same command plus `--release-preview` on this build. Pause one frame before the decision tick. The [test](../../tests/release_preview.gd) tries both actions for up to 90 ticks.
+Compare the [paired chase and side captures](traversal.md) at `20e2702` with the same command plus `--release-preview` on this build. Pause the recording one frame before the decision tick. The [test](../../tests/release_preview.gd) tries both actions for up to 90 ticks. On the manual swing, the diamond stays hidden on frames 73–76 as the glove passes across the contact.
 
 | Route | Decision | Hold | Release |
 | --- | --- | --- | --- |
 | `low` | 67, 70 | Clear | Wall at 91 |
-| `release` | 76, 87 | Clear | Top at 99, 120 |
+| `release` | 81, 87 | Clear | Top at 105, 120 |
 | `shelf` | 51, 57 | Top at 81 | Wall at 71, 72 |
 | `outer` | 60, 72 | Top at 108 | Clear |
 

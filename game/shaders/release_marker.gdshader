@@ -7,7 +7,8 @@ uniform float radius = .0;
 void vertex() {
 	// Match the screen scale and depth test of the held path.
 	vec3 p = MODELVIEW_MATRIX[3].xyz;
-	p.xy += VERTEX.xy*(4.*radius)*max(.0,-p.z)/abs(PROJECTION_MATRIX[1][1]);
+	vec2 extent = vec2(blocked ? 1. : .76, 1.);
+	p.xy += VERTEX.xy*extent*(4.*radius)*max(.0,-p.z)/abs(PROJECTION_MATRIX[1][1]);
 	POSITION = PROJECTION_MATRIX*vec4(p,1.);
 }
 
