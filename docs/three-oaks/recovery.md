@@ -24,6 +24,12 @@ Each row covers 77 attempts with rivals parked. A landing requires 30 more ticks
 
 At the lower start, W at +70 used to leave the player hanging. Now they stand by tick 125. At +75 the edge is still out of reach. With rivals active, five upper-bough arrivals (+67–71) lost footing in both versions. The other outcomes matched.
 
+## Fixed-input controls
+
+Append `--fixed` to the sweep to keep pressing through touchdown. Release W and jump 42 ticks after starting forward, or at jump +41 for W already held before impact. For short taps, release only W after the specified duration. The retry holds W from +110 through +133, matching the original mantle. Keeping W down longer can run off the far edge.
+
+Replace `--sweep` with `--stick` to repeat 213 fixed-input trials using the right trigger, A and raw forward deflections of 60%, 80% and 100%. In the output, tap length 0 selects the 42-tick release. A value of 180 means hold through the end of the trial. Add `--live` to either comparison for three rivals.
+
 ## Steering checks
 
 - On the lower approach, W at +0 through +6 caused 25 extra contact ticks in seven attempts. All seven now pass cleanly. Horizontal reversal takes 8–12 ticks after jumping, previously 8–13.

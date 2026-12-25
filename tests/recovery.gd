@@ -1,11 +1,13 @@
 extends "./climbing.gd"
-## Add -- --no-save --sweep for every steering delay. Add --live for active rivals.
+## --sweep varies keyboard timing. Add --fixed to use the same input durations
+## even after touchdown. --stick always uses fixed durations. Add --live for bots.
 
 const LOW := BOUGH-Vector3.UP*1.5
 const Path := Canopy.SwingTrace.SwingPath
 # Tap lengths that left the climber hanging on b76b6bc, by steering delay.
 const HANGS := [[10,13],[11,11],[10,10],[7,11],[6,9],[5,9],[5,5],[5,5]]
 var live := false
+var fixed := false
 
 
 func axis(control: JoyAxis, value: float):
@@ -55,7 +57,7 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 	await impact()
 	await ticks(6)
 	jump(stick,true)
-	var timed := at==LOW and delay>=45
+	var timed := (at==LOW and delay>=45) or (fixed and tap==0)
 	var result := "fall"
 	var sides := 0
 	var turn := -1
@@ -69,9 +71,11 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 			forward(stick,true)
 		if tap and frame==delay+tap:
 			forward(stick,false)
-		if resume and frame==110 and landed<0:
+		if resume and frame==110 and (fixed or landed<0):
 			forward(stick,true)
-		if resume and frame==152:
+		# The baseline pull-up plants on tick 133. In the fixed trial,
+		# let go on the following tick even if the climb was blocked.
+		if resume and frame==(134 if fixed else 152):
 			forward(stick,false)
 		if timed and frame==delay+42:
 			forward(stick,false)
@@ -90,7 +94,7 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 		climbed = climbed or hero.grip.mode==Mode.MANTLE
 		if hero.grounded and landed<0:
 			landed = frame
-			if not timed:
+			if not timed and not fixed:
 				forward(stick,false)
 				jump(stick,false)
 		if landed>=0:
@@ -118,6 +122,27 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 		axis(JOY_AXIS_TRIGGER_RIGHT,.0)
 	expect(detached,"one jump releases the line despite a held cast")
 	return {"result":result,"sides":sides,"turn":turn,"landed":landed}
+
+
+func connect_pad():
+	for id in Input.get_connected_joypads():
+		Input.joy_connection_changed.emit(id,false)
+	Input.joy_connection_changed.emit(7,true)
+
+
+func stick_sweep():
+	connect_pad()
+	for strength in [.6,.8,1.]:
+		for delay in [0,1,2,4,5,6]:
+			for tap in [6,9,10,12,15,18,21,23,24,180]:
+				await stick_trial(strength,delay,tap)
+		for delay in [30,33,40,45,50,60,65,66,70,74,75]:
+			await stick_trial(strength,delay,0)
+
+
+func stick_trial(strength: float, delay: int, tap: int):
+	var t := await recover(LOW,delay,strength,10.,.0,tap)
+	print("STICK,",strength,",",delay,",",tap,",",t.result,",",t.turn,",",t.sides,",",t.landed)
 
 
 func sweep():
@@ -201,9 +226,13 @@ func trunk():
 func play():
 	await setup_world()
 	var args := OS.get_cmdline_user_args()
-	if "--sweep" in args:
+	if "--stick" in args or "--sweep" in args:
 		live = "--live" in args
-		await sweep()
+		fixed = "--fixed" in args or "--stick" in args
+		if "--stick" in args:
+			await stick_sweep()
+		else:
+			await sweep()
 	else:
 		for delay in [-1,0,1,3,6]:
 			var early := await recover(LOW,delay)
@@ -236,9 +265,7 @@ func play():
 		expect(deck.result=="land","steer back to the porch")
 		await porches()
 		await trunk()
-		for id in Input.get_connected_joypads():
-			Input.joy_connection_changed.emit(id,false)
-		Input.joy_connection_changed.emit(7,true)
+		connect_pad()
 		var pad_exit := await recover(LOW,3,.8)
 		expect(pad_exit.sides==0 and pad_exit.turn in range(1,19),"partial stick steers away from the underside")
 		var pad_tap := await recover(LOW,1,1.,10.,.0,12)
