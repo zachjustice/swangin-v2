@@ -781,10 +781,30 @@ func _follow_arc(origin: Vector3,prev: Vector3,choice: Vector3,want: Vector3,
 	return adjusted
 
 
+# The climber can brush a flexible shoot with a clear view to the camera.
+# Sweep solid wood all the way, then check back toward the shoulder.
+# Each sweep can miss a shape already overlapping its starting point.
+func _clear_past_tip(origin: Vector3, arm: Vector3) -> bool:
+	var state := get_world_3d().direct_space_state
+	var mask := _guard.collision_mask
+	_guard.collision_mask = 1
+	var solid := _sweep(origin,arm)
+	_guard.motion = Vector3.ZERO
+	var blocked := solid<1. or not state.intersect_shape(_guard,1).is_empty()
+	_guard.collision_mask = mask
+	if blocked or _sweep(origin+arm,-arm)<.86:
+		return false
+	_guard.motion = Vector3.ZERO
+	_probe_ray.from = origin
+	_probe_ray.to = origin+arm
+	return state.intersect_shape(_guard,1).is_empty() and state.intersect_ray(_probe_ray).is_empty()
+
+
 # A beam can fit between rays. Sweep to find the nearest clear angle.
 func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3) -> float:
+	const SWEEP_LENGTH := 4.81
 	_arc = adjusted
-	var room := _travel(origin,adjusted*4.81)
+	var room := _travel(origin,adjusted*SWEEP_LENGTH)
 	# Slip around a nearby edge before an abrupt cut to a shorter boom.
 	var target := minf(distance,4.71)
 	if target-room>.65:
@@ -794,7 +814,7 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 		for axis: Vector3 in [Vector3.UP,tilt]:
 			for angle: float in [.075,-.075]:
 				var nearby := prev.rotated(axis,angle)
-				var reach := _travel(origin,nearby*4.81)
+				var reach := _travel(origin,nearby*SWEEP_LENGTH)
 				if reach>=maxf(3.26,target-.42):
 					_arc = nearby
 					return reach
@@ -819,7 +839,7 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 			var reach := _probe(origin,side*4.16)
 			if reach<clampf(room,2.34,3.21) or weight+minf(3.75,reach)<=value:
 				continue
-			var full := _travel(origin,side*4.81)
+			var full := _travel(origin,side*SWEEP_LENGTH)
 			if full<clampf(room,2.34,3.16):
 				continue
 			var score := weight+minf(3.75,full)
@@ -827,6 +847,14 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 				value = score
 				_arc = side
 				room = full
+	# When the nearest full-length angle would cut across the player,
+	# take a smaller turn if the only obstruction is next to the climber.
+	var arc_turn := prev.angle_to(_arc)
+	if _on_line and distance>=MIN_AUTO_ARM and distance<=SWEEP_LENGTH and arc_turn>.16:
+		var middle := prev.slerp(_arc,.115/arc_turn)
+		if _clear_past_tip(origin,middle*SWEEP_LENGTH):
+			_arc = middle
+			return SWEEP_LENGTH
 	return room
 
 
