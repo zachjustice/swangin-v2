@@ -296,7 +296,7 @@ func climb():
 
 # Jump six ticks after the line takes the climber into the low bough.
 # A late correction lets them glide past the side shoots and under the rim.
-func bough_drop(delay: int, span: int, degrees := .0):
+func glide(delay: int, span: int, degrees: float, frames: int) -> Sweep:
 	ready()
 	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
 	var p := run.player as Canopy.Duel.Climber
@@ -310,7 +310,7 @@ func bough_drop(delay: int, span: int, degrees := .0):
 	p._air_jump = false
 	pad.mouse(MOUSE_BUTTON_LEFT,true)
 	var sweep := Sweep.new()
-	for t in range(-15,120):
+	for t in range(-15,frames):
 		if t==0:
 			pad.key(KEY_SPACE,true)
 		if t==delay or t==delay+span:
@@ -320,6 +320,12 @@ func bough_drop(delay: int, span: int, degrees := .0):
 			expect(p.hooked and p.get_slide_collision_count()>0,"swing against the bough")
 		if t>=0:
 			sweep.sample(lens)
+	return sweep
+
+
+func bough_drop(delay: int, span: int, degrees := .0):
+	var sweep := await glide(delay,span,degrees,120)
+	var p := run.player
 	pad.key(KEY_SPACE,false)
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 	expect(not p.hooked and not p.dead and p.position.y< -6.,"glide below the low branch")
@@ -331,6 +337,41 @@ func bough_drop(delay: int, span: int, degrees := .0):
 		pad.move(Vector2(turn/Canopy.Controller.RADIANS_PER_PIXEL,.0))
 		await process_frame
 		expect(absf(angle_difference(yaw,lens.rotation.y))<.001,"take over from the visible heading")
+
+
+# The reticle follows a one-pixel nudge immediately. Both the nudge and
+# a fresh cast should let the boom finish easing out of the detour.
+func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := false):
+	var sweep := await glide(delay,span,.0,tick)
+	if turning:
+		for f in 2:
+			pad.move(Vector2.RIGHT)
+			await process_frame
+			sweep.sample(lens)
+	var yaw := lens.rotation.y-Canopy.Controller.RADIANS_PER_PIXEL
+	if key==KEY_NONE or turning:
+		pad.move(Vector2.RIGHT)
+	if key!=KEY_NONE:
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.key(KEY_ALT,true)
+		pad.press(key)
+	var size := root.get_visible_rect().size
+	var before := lens.unproject_position(run.player.chest())/size
+	for f in 16:
+		await process_frame
+		sweep.sample(lens)
+		if f==0:
+			expect(run.player.hooked==(key!=KEY_NONE),"recast during the turn")
+			if key==KEY_NONE or turning:
+				expect(absf(angle_difference(yaw,lens.rotation.y))<.0001,"one pixel of immediate yaw")
+		var at := lens.unproject_position(run.player.chest())/size
+		expect(at.distance_to(before)<.18,"no jump across the screen")
+		before = at
+	pad.key(KEY_ALT,false)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.key(KEY_SPACE,false)
+	var action := "mouse" if key==KEY_NONE else OS.get_keycode_string(key)
+	check_pass("Takeover %dx%d +%d %s"%[delay,span,tick,action],sweep,2.4,1.1,6.)
 
 
 # Paths where the camera previously caught a narrow bough or a porch lip
@@ -418,6 +459,14 @@ func inspect():
 	await bough_drop(1,23,5.)
 	await bough_drop(3,27)
 	await bough_drop(5,24)
+	await take_over(2,23,66)
+	await take_over(2,23,70)
+	await take_over(2,23,70,KEY_F,true)
+	await take_over(2,23,105)
+	await take_over(2,23,105,KEY_E)
+	await take_over(2,23,105,KEY_F)
+	await take_over(3,27,102,KEY_F)
+	await take_over(5,24,105,KEY_F)
 	await side_pass(2,KEY_E)
 	await side_pass(5,KEY_S)
 	await side_pass(1,KEY_E)

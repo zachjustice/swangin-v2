@@ -42,3 +42,7 @@ The standard replay checks both path settings in Steady, Banked and Look ahead, 
 The outer sprig now leaves room to glide below either rim. The camera can pull in slightly to clear wood and finish turning after the boom is clear. A manual turn starts at the visible heading.
 
 Run the headless command above with `tests/view.gd`. The drop checks jump six ticks after swinging into the yellow limb, then vary the start and length of forward input. At 10 m/s, holding forward for 25 ticks starting one tick after the jump reduced the largest automatic step from 1.72 m at `bdb93f5` to 0.74 m. Starting two ticks after the jump and holding for 23 cut the peak from 4.64 m to 0.76 m. Check whether the player can spot the next grip while gliding past the leaves.
+
+On that 23-tick glide at 720p, nudging the mouse one pixel right 70 ticks after the jump moved the camera 0.70 m, down from 4.98 m at `25f24af`. Recasting with Alt+F at tick 105 turned it 4.97° in one frame, down from 30.63°. The reticle responds immediately while the boom eases back.
+
+On the 25-tick glide, try the same nudge at tick 54. Bark still pins the camera close enough for the climber to fade out for about 0.18 s. Check whether the next grip stays easy to aim at as the climber returns.

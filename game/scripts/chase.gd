@@ -344,14 +344,16 @@ func _physics_process(dt: float):
 	_look_time = maxf(.0,_look_time-dt)
 	_intro = maxf(.0,_intro-dt)
 	var turn_input := -_look*.00244*sensitivity
+	var looking := _look.length_squared()>.01
 	if runner.hooked and not _on_line and not session.free_look:
-		_manual = false
+		# Preserve a detour through the catch while the player keeps turning.
+		_manual = _manual and looking and _arc!=Vector3.ZERO
 		# A steep manual cast should give the landing back promptly. Any new
 		# mouse or stick motion below keeps full control of the shot.
 		if auto_pan and pitch>.38:
 			_look_time = minf(_look_time,.16)
 	_on_line = runner.hooked
-	if _look.length_squared()>.01:
+	if looking:
 		session.cancel_grip()
 		yaw = wrapf(control_heading(),-PI,PI)
 		if _offset!=Vector2.ZERO or _grip_bias!=Vector2.ZERO:
@@ -360,7 +362,12 @@ func _physics_process(dt: float):
 			# Resume from the chase view after a high cast.
 			pitch = minf(pitch,rotation.x)
 		if not _manual:
+			# Resume from the current shoulder even when the eye is still
+			# rounding the branch. The reticle takes the input immediately.
+			var displaced := _offset!=Vector2.ZERO
 			_clear_detour()
+			if displaced:
+				_arc = (position-runner.chest()).normalized()
 		_manual = true
 		_look_time = 2.6
 		pitch = clampf(pitch-_look.y*.00244*sensitivity,-1.32,MAX_PITCH)
@@ -421,7 +428,7 @@ func _physics_process(dt: float):
 	var dest := pivot+pose.z*camera_arm
 	var origin := runner.chest()
 	var dropping := not runner.hooked and runner.velocity.y< -3.
-	var returning := dropping and _offset!=Vector2.ZERO and not _manual
+	var returning := _offset!=Vector2.ZERO
 	var destination := _clear_arm(origin,dest,runner.velocity,turn_input,dt)
 	if _offset!=Vector2.ZERO:
 		pose = Basis.from_euler(Vector3(pitch+_offset.y,yaw+_offset.x,_bank))
@@ -436,7 +443,8 @@ func _physics_process(dt: float):
 		_grip_bias = _grip_bias.move_toward(Vector2.ZERO,dt*1.82)
 	if _grip_bias!=Vector2.ZERO:
 		pose = Basis.from_euler(Vector3(pitch+_offset.y+_grip_bias.y,yaw+_offset.x+_grip_bias.x,_bank))
-	if not _reset and _intro<=.0 and (_offset!=Vector2.ZERO or _arc!=Vector3.ZERO or returning):
+	var automatic := not _manual and not _reset and _intro<=.0
+	if automatic and (returning or _offset!=Vector2.ZERO or _arc!=Vector3.ZERO):
 		var change := quaternion.angle_to(pose.get_rotation_quaternion())
 		# Ease around the lip on a drop. Keep up with reeling or a rival
 		# turning faster than the usual descent rate once the arm is clear.
@@ -493,15 +501,19 @@ func _physics_process(dt: float):
 
 
 # Limit the shoulder slide so a high branch cannot push the climber offscreen.
-func _compose(pose: Basis, arm: Vector3) -> Basis:
-	var local := pose.transposed()*arm
+func _frame_limit(local: Vector3) -> Vector3:
 	var vertical := tan(deg_to_rad(fov*.5))
 	var viewport := get_viewport().get_visible_rect().size
 	var width := vertical*minf(1.778,viewport.aspect())
 	var z := maxf(.1,local.z)
 	var lower := .684+.24*smoothstep(.0,.32,_grip_bias.length())
 	var limit := Vector3(width*.778*z,vertical*lower*z,z)
-	var aimed := Vector3(clampf(local.x,-limit.x,limit.x),clampf(local.y,-limit.y,limit.y),z)
+	return Vector3(clampf(local.x,-limit.x,limit.x),clampf(local.y,-limit.y,limit.y),z)
+
+
+func _compose(pose: Basis, arm: Vector3) -> Basis:
+	var local := pose.transposed()*arm
+	var aimed := _frame_limit(local)
 	if local==aimed or arm.length_squared()<.16:
 		return pose
 	# Rebuild yaw and pitch from the clamped aim. Preserve bank even on overhead casts.
@@ -784,8 +796,11 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 	if room>=3.26:
 		return room
 	# A short pull on descent can keep the shoulder view without a wide orbit.
-	if (room>=MIN_AUTO_ARM and target-room<.65 and not _on_line
-			and session.player.velocity.y< -3. and not session.free_look and not tracking_rival()):
+	# Keep that option as the next line catches and starts to lift the player.
+	var dropping := not _on_line and session.player.velocity.y< -3.
+	var caught := _on_line and (session.player as Duel.Climber).hang_time<Duel.Climber.CAST_INTERVAL
+	if ((dropping or caught) and room>=MIN_AUTO_ARM and target-room<.65
+			and not session.free_look and not tracking_rival()):
 		return room
 	var value := -INF
 	var base := atan2(prev.x,prev.z)
@@ -820,6 +835,34 @@ func _dropping_past_edge(reach := distance) -> bool:
 	return chest.y<deck.y and chest.distance_squared_to(deck)<reach*reach
 
 
+# Manual aim fixes the viewing direction. Move the boom within the same
+# screen margins the automatic shot uses when turning toward the player.
+func _manual_return(origin: Vector3, desired: Vector3, future: Vector3, steer: Vector3, dt: float) -> Vector3:
+	var view := Basis.from_euler(Vector3(pitch,yaw,_bank))
+	steer = view*_frame_limit(view.transposed()*steer).normalized()
+	var turn := _arc.angle_to(steer)
+	if turn>5.2*dt:
+		steer = _arc.slerp(steer,5.2*dt/turn)
+	var reach := maxf(distance-30.*dt,minf(4.71,desired.length()))
+	var arm := steer*reach
+	var room := _travel(origin,arm)
+	var forecast := _travel(future,arm) if future!=origin else room
+	# Hold a clearer angle for a moment while pulling in for the blocked
+	# one. A vertical shot has already moved the eye toward the player.
+	if room<distance-.65 and _overhead<.01:
+		var previous := (position-origin).normalized()*reach
+		var clear := _travel(origin,previous)
+		if clear>room+.3:
+			arm = previous
+			steer = arm.normalized()
+			room = clear
+			forecast = minf(forecast,_travel(future,arm))
+	_arc = steer
+	if steer.dot(desired.normalized())>.999 and minf(forecast,room)>3.45:
+		_arc = Vector3.ZERO
+	return _place_arm(origin,arm,room,forecast,dt)
+
+
 func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,tilt: float) -> Vector3:
 	var want := desired.normalized()
 	var prev := _arc
@@ -833,6 +876,8 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	var soon := origin.lerp(ahead,minf(1.,shift/maxf(.01,origin.distance_to(ahead))))
 	var choice := _find_arc(origin,desired,prev,soon,ahead)
 	var steer := _follow_arc(origin,prev,choice,want,soon,dt)
+	if _manual:
+		return _manual_return(origin,desired,future,steer,dt)
 	var room := _clear_arc(origin,prev,choice,steer)
 	var adjusted := _arc
 	var angle := atan2(adjusted.x,adjusted.z)
@@ -965,6 +1010,10 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	# During a manual turn keep the viewing ray under the player's control.
 	# A shorter boom can pass a trunk without orbiting back against the mouse.
 	if _manual:
+		if _arc!=Vector3.ZERO:
+			_arc = _arc.rotated(Vector3.UP,turn.x)
+			_arc = _arc.rotated(Vector3.RIGHT.rotated(Vector3.UP,yaw),turn.y)
+			return _low_shot(origin,arm,future,dt,.0)
 		# Ease in before a continued turn would drive the eye into the wood.
 		# A flick should only anticipate the immediate surroundings.
 		if turn!=Vector2.ZERO:
