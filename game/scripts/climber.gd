@@ -158,10 +158,10 @@ func _brake(dt: float, requested: bool):
 		_recharge(dt)
 
 
-func jump_from_rope():
+func jump_from_rope(wish := Vector3.ZERO):
 	# Leave the horizontal arc intact in open air. A recent impact gives
 	# enough separation to clear the lip and steer back onto the branch.
-	var out := grip.spring_normal()
+	var out := grip.spring_normal(self)
 	let_go()
 	clear_jump()
 	grip.reset()
@@ -171,7 +171,10 @@ func jump_from_rope():
 	_jump_age = .0
 	_jump_cut = maxf(velocity.y,JUMP_SPEED)
 	velocity.y = maxf(velocity.y,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
-	velocity += out*maxf(.0,4.5-velocity.dot(out))
+	# Allow immediate steering. Counter a held input into the bark just
+	# enough to let the capsule rise past the edge before it comes back.
+	var push := lerpf(4.5,8.,maxf(.0,-wish.dot(out)))
+	velocity += out*maxf(.0,push-velocity.dot(out))
 
 
 static func turn_step(remaining: float, dt: float) -> float:

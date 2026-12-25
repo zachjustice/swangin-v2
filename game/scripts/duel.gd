@@ -750,8 +750,8 @@ func held_movement() -> Vector3:
 	return Basis(Vector3.UP,_heading())*_local_move
 
 
-func _jump_from_rope(hero: Climber):
-	hero.jump_from_rope()
+func _jump_from_rope(hero: Climber, movement: Vector3):
+	hero.jump_from_rope(movement)
 	# A held cast cannot undo the jump. Require a fresh press on each
 	# device, even if several bindings were holding the same line.
 	_release_quick()
@@ -788,7 +788,7 @@ func _control(delta: float) -> void:
 	# cast modifier is still down. Leave the original rope before a recast.
 	var jumping_off := _jump and hero.hooked
 	if jumping_off:
-		_jump_from_rope(hero)
+		_jump_from_rope(hero,movement)
 	elif _quick_pending!=KEY_NONE:
 		_quick_cast(Basis.IDENTITY if intro>.0 else view)
 	var holding: bool = quick_hook or _hook_held or (controller and controller.swing)

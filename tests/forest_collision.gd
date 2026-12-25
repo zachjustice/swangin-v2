@@ -101,6 +101,45 @@ func landing_control():
 			fail_case(0,"preserve speed for "+mode)
 
 
+# A ring on the right spot should leave time to release forward. Include
+# rails and shelters here and count only actual arrivals near the target.
+func landing_sweep(speed: float):
+	var arrivals := 0
+	var stayed := 0
+	var drift := .0
+	for i in Grove.STATIONS.size():
+		var goal: Vector3 = Grove.STATIONS[i]
+		for j in 16:
+			var forward := Vector3.FORWARD.rotated(Vector3.UP,TAU*j/16.)
+			var entry := goal+Vector3.UP-forward*speed*.1
+			if runner.test_move(Transform3D(Basis.IDENTITY,entry),Vector3.ZERO,null,.01,true):
+				continue
+			runner.spawn(entry)
+			runner.air_time = .45
+			runner.velocity = forward*speed+Vector3.DOWN*9.
+			for tick in 12:
+				runner.player_step(DT,forward,Vector2.ZERO,false,Vector3.ZERO,.0)
+				if runner.grounded:
+					break
+			var start := runner.position
+			if not runner.grounded or start.distance_to(goal)>1. or runner.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
+				continue
+			arrivals += 1
+			var planted := true
+			for tick in 30:
+				var wish := forward if tick<9 else Vector3.ZERO
+				runner.player_step(DT,wish,Vector2.ZERO,false,Vector3.ZERO,.0)
+				planted = planted and runner.grounded
+			drift += (runner.position-start).slide(Vector3.UP).length()
+			if planted and runner.position.distance_to(goal)<3.:
+				stayed += 1
+			else:
+				fail_case(i,"slid after a %.0f m/s approach from %s"%[speed,entry])
+	if arrivals<80:
+		fail_case(-1,"too few clear landings at %.0f m/s"%speed)
+	print("Landing %.0f m/s  stayed %d/%d  mean drift %.2f m"%[speed,stayed,arrivals,drift/maxi(1,arrivals)])
+
+
 # A stalled winch must not store excess momentum or drag the body through
 # timber. Catch the underside, steer past the lip and climb on the same line.
 func winch(index: int, grip: Vector3):
@@ -179,7 +218,15 @@ func check():
 		if approaches - count < 15:
 			fail_case(i, "too few clear approaches")
 		await physics_frame
-	print("Forest  ", approaches, " approaches  ", walks, " top crossings  ", failures, " failures")
 	forest.free()
+	var grove := Grove.new()
+	root.add_child(grove)
+	await physics_frame
+	await physics_frame
+	runner.player_controlled = true
+	for speed: float in [12.,18.,25.]:
+		landing_sweep(speed)
+	print("Forest  ", approaches, " approaches  ", walks, " top crossings  ", failures, " failures")
+	grove.free()
 	runner.free()
 	quit(1 if failures else 0)

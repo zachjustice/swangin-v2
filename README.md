@@ -2,9 +2,9 @@
 
 Swing through **Three Oaks** against Bram, Ash and Iris. Two wooden porches face a mossy fork that grows from the middle tree. There’s open air on both sides, with lower branches to catch you if you fall. The first player to **100 knockouts** wins by default.
 
-[![Swinging over the gorge](docs/swing.jpg)](docs/gameplay.mp4)
+[![A raccoon ranger swinging over the gorge at sunset](docs/swing.jpg)](docs/review/explorer-match.mp4)
 
-[Watch a full match](docs/gameplay.mp4) · [See the grove from above](docs/three-oaks/above.jpg) · [See the crossing from the side](docs/three-oaks/crossing.jpg) · [See the first swing](docs/three-oaks/first-swing.jpg)
+[Watch a five-KO match](docs/review/explorer-match.mp4) · [Meet the five rangers](docs/review/explorer-cast.jpg) · [See the grove from above](docs/three-oaks/above.jpg) · [See the crossing from the side](docs/three-oaks/crossing.jpg)
 
 ## Play
 
@@ -39,6 +39,20 @@ Short taps pick branches. Hold a direction for more than a fifth of a second to 
 | F | Up out of a fall, with automatic reeling from below |
 
 Each press looks for reachable wood. If the direction is clear sky, you keep your current rope. To climb out from under a porch, keep Alt down after tapping F until you clear the boards. Tap a direction for a new swing or let go and steer in.
+
+## Swing camera
+
+Hold **C** to see the choices, then press **1**, **2** or **3**. Keep C down to compare them mid-swing. The upper left shows the active mode. A tap of **C** still recenters or finds a high grip.
+
+| Shortcut | View | What changes in a turn |
+| --- | --- | --- |
+| C + 1 | Steady | The camera shifts into the turn and keeps the horizon level. This is the default. |
+| C + 2 | Banked | The camera also leans into the turn by up to 4°. |
+| C + 3 | Look ahead | The horizon stays level and the camera looks up to 5.5° ahead of your steering. |
+
+All three pull back and widen the view as you swing faster. Turn harder to see more of the inside of the turn. Free Look eases the turn effects out. In tight spaces the camera moves closer so you can still aim past the wood.
+
+**Settings → Swing Camera** cycles through the same views on a gamepad. The game remembers your choice. **Auto Pan** controls whether the camera follows the route when you stop aiming.
 
 ## Braking and climbing
 
@@ -84,6 +98,6 @@ Open **Settings → Movement & paths** from the title screen or the pause menu. 
 
 ## Development
 
-The [project guide](AGENTS.md) covers testing and visual review. The [Three Oaks playtests](docs/three-oaks/integration.md) cover the crossing, return, camera and performance. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
+The [project guide](AGENTS.md) covers testing and visual review. See the [movement playtest](docs/three-oaks/steering.md) for the camera comparison, landing checks and recovery drills, and the [Three Oaks playtests](docs/three-oaks/integration.md) for earlier results. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
 
 `make check` uses a short five-KO round for the recorded match. To play through the full default target with simulated input after import, run `godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16 --target=100 --no-save`.

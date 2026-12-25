@@ -224,6 +224,41 @@ func jump_to_bough(aim_for_lip: bool):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
+# Keep aiming into the same lip during the jump. Air acceleration should
+# bring the player back after clearing the edge, without pinning them to it.
+func spring_with_forward():
+	for rising in [false,true]:
+		setup_fall(BOUGH-Vector3.UP*(2.25 if rising else 1.5))
+		world.camera.start(false)
+		world.camera.yaw = PI*.5
+		world.camera._look_time = 3.
+		var branch := run._ray(hero.chest(),Vector3(7,10.5,20.3))
+		hero.launch_hook(branch.position)
+		hero.reel(5.)
+		hero.velocity = Vector3(-10,8 if rising else -3,0)
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.key(KEY_W,true)
+		for frame in 20:
+			await physics_frame
+			if hero.get_slide_collision_count():
+				break
+		expect(hero.get_slide_collision_count()>0 and (hero.velocity.y>.0)==rising,
+				"swing into the side of a low bough")
+		await ticks(3)
+		pad.key(KEY_SPACE,true)
+		await ticks(2)
+		expect(not hero.hooked and hero.velocity.x>2. and hero.velocity.y>10.,
+				"get clear while steering toward the wood")
+		var hits := 0
+		for frame in 16:
+			await physics_frame
+			hits += hero.get_slide_collision_count()
+		expect(hits==0 and hero.velocity.x<.0,"turn back above the lip without repeated collisions")
+		pad.key(KEY_W,false)
+		pad.key(KEY_SPACE,false)
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+
 func overhang():
 	setup_fall(Vector3(-11,-5,-.5))
 	hero.velocity = Vector3(-9,-4,0)
@@ -318,6 +353,7 @@ func play():
 	await swing_contact()
 	await jump_to_bough(false)
 	await jump_to_bough(true)
+	await spring_with_forward()
 	await overhang()
 	await exits()
 	await brake_through_grip()

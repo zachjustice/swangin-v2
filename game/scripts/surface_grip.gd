@@ -43,8 +43,14 @@ func release():
 	_cooldown = .32
 
 
-func spring_normal() -> Vector3:
-	return _swing_face if _contact_time>.0 else Vector3.ZERO
+func spring_normal(p: Actor) -> Vector3:
+	if _contact_time<=.0:
+		return Vector3.ZERO
+	# A rising swing can already be over the lip by the time jump is
+	# pressed. Only push away on the way up if the wall is still there.
+	if p.velocity.y>2. and not p.test_move(p.global_transform,-_swing_face*.2):
+		return Vector3.ZERO
+	return _swing_face
 
 
 func _ray(p: Actor, from: Vector3, to: Vector3) -> Dictionary:
@@ -89,7 +95,7 @@ func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
 func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, dt: float):
 	_cooldown = maxf(.0,_cooldown-dt)
 	_contact_time = maxf(.0,_contact_time-dt)
-	if _cooldown>.0 or p.grounded or p.dead or incoming.y>2.:
+	if _cooldown>.0 or p.grounded or p.dead or (incoming.y>2. and not p.hooked):
 		_contact_time = .0
 		return
 	# Let a dash resolve its strike before a brush with bark kills its speed.
