@@ -21,7 +21,7 @@ var hero: Canopy.Duel.Climber
 var pad: Playback
 var lens := Camera3D.new()
 var focus := Vector3.ZERO
-var offset := Vector3(6,.6,1)
+var offset: Vector3
 var args := OS.get_cmdline_user_args()
 var live := "--live" in args
 var saving := "--capture" in args
@@ -54,8 +54,28 @@ func _check(ok: bool, reason: String):
 		failed = true
 
 
+# Use the same external view on both builds. Stay clear of the porch
+# on takeoff and keep the climber in sight through the fork and return.
+func _external_offset() -> Vector3:
+	match route:
+		"attack": return Vector3(4.94,1.6,-2.85)
+		"crossing": return Vector3(5.7,2.75,0)
+		"fork","west": return Vector3(9,1,1)
+		"transfer","fast","cut","stop": return Vector3(4.94,2.75,2.85)
+		"blue": return Vector3(5.7,.6,0)
+		"low","release": return Vector3(-5.7,.6,0)
+		"left": return Vector3(-5.5,.6,-1.5)
+		"pivot": return Vector3(-3,1.6,5)
+		"outer": return Vector3(1.5,1.6,5.5)
+		"shelf": return Vector3(-5,1.5,-3)
+		"tap": return Vector3(2.85,.6,-4.94)
+		"recovery","lip": return Vector3(1,.4,-4)
+	return Vector3(6,.6,1)
+
+
 func _prepare():
 	var run := world.session
+	offset = _external_offset()
 	run.bot_random.seed = 16
 	if route=="attack":
 		# Enter from the title using the same opening as the match recorder.
@@ -100,24 +120,13 @@ func _prepare():
 			cam.rotation = Vector3(cam.pitch,cam.yaw,0)
 			cam.position = hero.position+Vector3.UP*2.45+cam.basis.x*.8+cam.basis.z*5.8
 			cam.reset_physics_interpolation()
-			offset = Vector3(9,1,1)
 			focus = Vector3.BACK*3.*sign_z
 		"blue":
 			pad.move(Vector2(wrapf(world.camera.yaw-PI,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
 			hero.velocity = Basis(Vector3.UP,run._heading())*Vector3.FORWARD*approach
-			offset = Vector3(-5.8,1.,-2.)
 		"transfer","fast","forkdash","pivot","cut","stop","shelf","outer":
-			# Stay below the fork instead of cutting through the landing.
-			if route=="pivot":
-				offset = Vector3(-3,1.6,5)
-			elif route=="outer":
-				offset = Vector3(1,1,6)
-			elif route=="shelf":
-				offset = Vector3(-5,1.5,-3)
-			elif route!="forkdash":
-				offset = Vector3(4.4,-1.7,3.4)
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
@@ -131,7 +140,6 @@ func _prepare():
 			hero.reel(5.)
 			hero.velocity = Vector3(-10 if route!="recovery" else -9,-3,0)
 			hero._air_jump = false
-			offset = Vector3(1,.4,-4)
 		"edge":
 			hero.spawn(STATIONS[2]+Vector3(2,1,approach*.1))
 			hero.air_time = .45
@@ -322,6 +330,9 @@ func _capture(tick: int):
 	var chase := root.get_texture().get_image()
 	world.hud.hide()
 	var at := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
+	if not failed and not hero.dead:
+		_check(world.session._ray(at,at+offset).is_empty() and world.session._ray(at+offset,at).is_empty(),
+				"wood hides the explorer from the external camera at tick %d"%tick)
 	lens.look_at_from_position(at+offset,at+focus)
 	lens.force_update_transform()
 	lens.make_current()
