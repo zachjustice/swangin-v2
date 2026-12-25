@@ -21,6 +21,7 @@ Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at
 | `cut`, `stop` | Dash at tick 12, release at 21. From tick 25, press D for 12 ticks to turn or S for 27 to brake. Compare speed and heading at tick 36. Recast high at 55. A rival may punish the stop after the catch. |
 | `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |
 | `oblique` | Approach blue at 25 m/s and +18°. Steer at 39 and slip past the rim. Compare the camera step at 62 with `18347de`. |
+| `drop` | Approach yellow at 25 m/s and −5°. Steer at 39 and miss the rim. Compare the apparent player size at 62–63 with `5136a28`. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
 | `tap` | Same low start as `lip`. Steer one tick after the jump for just 12 ticks, then coast. |
 | `low`, `release` | Release a manual cast at tick 70 into the fork or at 87 onto its top. |

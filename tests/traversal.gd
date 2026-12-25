@@ -11,12 +11,13 @@ const RECAST := {"transfer":Vector2i(38,-20),"pivot":Vector2i(38,90),
 	"shelf":Vector2i(38,20),"outer":Vector2i(38,-20),
 	"fast":Vector2i(21,20),"forkdash":Vector2i(21,-20)}
 const SIDE_KEYS := {"shelf":KEY_E,"outer":KEY_A}
+const RIM_YAW := {"oblique":deg_to_rad(18.),"drop":PI+deg_to_rad(-5.)}
 const FORK_START := ["forkdash","pivot","outer","interrupt"]
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
 	"cut":98,"stop":98,"blue":90,"pivot":128,"shelf":168,"outer":168,
-	"oblique":88,"interrupt":136
+	"oblique":88,"drop":88,"interrupt":136
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -62,7 +63,7 @@ func _external_offset() -> Vector3:
 	match route:
 		"attack": return Vector3(4.94,1.6,-2.85)
 		"crossing": return Vector3(5.7,2.75,0)
-		"fork","west","oblique": return Vector3(9,1,1)
+		"fork","west","oblique","drop": return Vector3(9,1,1)
 		"transfer","fast","cut","stop": return Vector3(4.94,2.75,2.85)
 		"blue": return Vector3(5.7,.6,0)
 		"low","release": return Vector3(-5.7,.6,0)
@@ -87,7 +88,7 @@ func _prepare():
 	if not live:
 		for brain in run._brains:
 			brain.wait = 100.
-		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west"] else 4])
+		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west","drop"] else 4])
 		if route in ["crossing","blue","shelf","outer"]:
 			run.actors[1].spawn(STATIONS[5])
 	if route in FORK_START or route=="blue":
@@ -102,20 +103,21 @@ func _prepare():
 	var straight := route in RECAST or route in ["cut","stop","blue"]
 	if straight:
 		world.camera.auto_pan = false
-	var settle := 40 if route in ["fork","west","oblique"] else (12 if straight else 62)
+	var settle := 40 if route in ["fork","west","oblique","drop"] else (12 if straight else 62)
 	for tick in settle:
 		await physics_frame
 	match route:
-		"fork","west","oblique":
-			var sign_z := 1. if route=="west" else -1.
-			var yaw := PI if route=="west" else 0.
+		"fork","west","oblique","drop":
+			var yellow := route in ["west","drop"]
+			var sign_z := 1. if yellow else -1.
+			var yaw := PI if yellow else 0.
 			var speed := 18.
-			if route=="oblique":
-				yaw = deg_to_rad(18.)
+			if route in RIM_YAW:
+				yaw = RIM_YAW[route]
 				speed = 25.
 				var view := Basis(Vector3.UP,yaw)
-				hero.spawn(STATIONS[5]+view*Vector3(-1,.15,speed*.75))
-				hero.velocity = view*Vector3(5.2,7.75,-speed)
+				hero.spawn(STATIONS[4 if yellow else 5]+view*Vector3(sign_z,.15,speed*.75))
+				hero.velocity = view*Vector3(-sign_z*5.2,7.75,-speed)
 			else:
 				hero.spawn(Vector3(sign_z,-3.85,2.5*sign_z))
 				hero.velocity = Vector3(5.2,7.75,speed*sign_z)
@@ -177,8 +179,8 @@ func _input_tick(f: int):
 				pad.mouse(MOUSE_BUTTON_LEFT,true)
 			if f==(87 if route=="release" else 70):
 				pad.mouse(MOUSE_BUTTON_LEFT,false)
-		"fork","west","oblique":
-			var press := 39 if route=="oblique" else (30 if route=="west" else 25)
+		"fork","west","oblique","drop":
+			var press := 39 if route in RIM_YAW else (30 if route=="west" else 25)
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
 		"blue":
 			if f==0:
@@ -327,8 +329,8 @@ func _observe(f: int):
 			_check_recast(f)
 			if route=="interrupt" and f>=46 and first_surface<0 and hero.get_slide_collision_count():
 				first_surface = f
-		"oblique":
-			var yaw := deg_to_rad(18.)
+		"oblique","drop":
+			var yaw: float = RIM_YAW[route]
 			var forward := Basis(Vector3.UP,yaw)*Vector3.FORWARD
 			var expected := forward if f==0 or (f>=39 and f<43) else Vector3.ZERO
 			if not failed:
@@ -452,8 +454,9 @@ func _play():
 		_check(knocked_out<0 and hero.hooked and first_wall<0 and hero.position.x>10.,"swing through the right-angle transfer")
 	elif route=="interrupt":
 		_check(knocked_out<0 and first_surface<0 and hero.position.x>3.,"blocked or short interrupted transfer")
-	elif route=="oblique":
-		_check(knocked_out<0 and touchdown>39 and not planted and hero.position.y< -7.,"slide past the lower rim")
+	elif route in RIM_YAW:
+		var expected := touchdown>39 if route=="oblique" else touchdown<0
+		_check(knocked_out<0 and expected and not planted and hero.position.y< -7.,"slide past the lower rim")
 		_check(step<1.,"camera jump on a missed landing")
 	elif route in SIDE_KEYS:
 		_check(first_surface>=38 and (knocked_out<0 or knocked_out>first_surface),"lost the walkable first contact")
