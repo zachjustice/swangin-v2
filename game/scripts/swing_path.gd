@@ -8,37 +8,61 @@ const MAX_STEPS := 60
 const INTERVAL := 1. / 20.
 const TICKS := 3
 const DT := INTERVAL / TICKS
+const CAST_STEPS := 30 # Fixed 1.5 s comparison, independent of display settings.
 
 
 class Forecast:
 	var points := PackedVector3Array()
 	var normal := Vector3.ZERO
 	var steps := 0
+	var rose := false # A fresh catch reached its release window before contact.
 
 
 static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vector3.INF) -> Forecast:
-	var path := Forecast.new()
 	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
-		return path
-	path.steps = clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
+		return Forecast.new()
+	return _forecast(hero,wind,climb_to,steering,hero.anchor,null)
+
+
+# Compare fresh catches without changing the live rope or the player's HUD
+# settings. Include the old rope's release assistance before the new impulse.
+static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: float, steering: Vector3) -> Forecast:
+	var launch := hero.plan_launch(point,hero.release_velocity(),pull)
+	return _forecast(hero,.0,climb_to,steering,point,launch)
+
+
+static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vector3,
+		anchor: Vector3, launch: Climber.Launch) -> Forecast:
+	var path := Forecast.new()
+	path.steps = CAST_STEPS if launch else clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
 	var from := hero.global_transform
 	var feet := from.origin
 	var v := hero.velocity
 	var wish := hero._steer if not steering.is_finite() else steering
-	var delaying := hero.steer_after_tap!=Vector3.ZERO
+	var delaying := not launch and hero.steer_after_tap!=Vector3.ZERO
 	if delaying and not steering.is_finite():
 		wish = hero.steer_after_tap
 	var hang := hero.hang_time
 	var swing_turn := hero.swing_turn
 	var attached := hero.hooked
-	var anchor := hero.anchor
 	var rope := hero.rope_length
 	var slack := hero._take_up
 	var pull := hero._pending_pull
 	var charge := hero.air_brake_left
 	var plant := hero._brake_left
 	var held := (hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
+	if launch:
+		attached = true
+		hang = .0
+		swing_turn = .0
+		v = launch.velocity
+		rope = launch.rope_length
+		slack = launch.take_up
+		pull = launch.pending_pull
+		plant = .0
+		held = false
 	var hit := KinematicCollision3D.new()
+	var descended := false
 	path.points.append(hero.chest())
 	# Sweep at 60 Hz, including between samples. A longer chord can skip the
 	# underside of a branch near the peak and suggest a safe landing.
@@ -110,6 +134,9 @@ static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vec
 			path.normal = hit.get_normal()
 			path.points.append(feet+Climber.CHEST_OFFSET)
 			break
+		if launch and not path.rose:
+			descended = descended or v.y<-.45
+			path.rose = Climber.rising(descended,hang,v)
 		if (tick+1)%TICKS==0:
 			path.points.append(feet+Climber.CHEST_OFFSET)
 		from.origin = feet

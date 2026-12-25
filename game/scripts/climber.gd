@@ -299,9 +299,13 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 		air_time = .0
 
 
-func in_window() -> bool:
+static func rising(descended: bool, hang: float, v: Vector3) -> bool:
 	# Wait for descent so the launch kick cannot trigger the release cue.
-	return hooked and _descended and hang_time>CAST_INTERVAL and velocity.length()>=10. and velocity.y>3.
+	return descended and hang>CAST_INTERVAL and v.length()>=10. and v.y>3.
+
+
+func in_window() -> bool:
+	return hooked and rising(_descended,hang_time,velocity)
 
 
 func release_velocity() -> Vector3:

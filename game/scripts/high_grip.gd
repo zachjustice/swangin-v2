@@ -2,12 +2,24 @@ extends RefCounted
 ## Quick casts follow a bearing in camera space. Recovery chooses an open path up.
 
 const Actor := preload("res://scripts/actor.gd")
+const Climber := preload("res://scripts/climber.gd")
+const SwingPath := preload("res://scripts/swing_path.gd")
+const SHORTLIST := 3
 const DIRECTIONS := {
 	KEY_W: Vector3.FORWARD, KEY_A: Vector3.LEFT, KEY_S: Vector3.BACK, KEY_D: Vector3.RIGHT,
 	KEY_Q: Vector3(-1,0,-1), KEY_E: Vector3(1,0,-1)
 }
 
 var _standing := .0
+
+
+class Grip:
+	var point: Vector3
+	var score: float
+
+	func _init(at: Vector3, cost: float):
+		point = at
+		score = cost
 
 
 func perched(p: Actor, floor_y: float, dt: float) -> bool:
@@ -19,19 +31,24 @@ func perched(p: Actor, floor_y: float, dt: float) -> bool:
 	return _standing>=.25
 
 
-func directed(duel, key: Key, view: Basis, nearby := false) -> Vector3:
+func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering := Vector3.INF) -> Vector3:
 	if key==KEY_F:
 		return recover(duel)
-	var p: Actor = duel.player
+	var p: Climber = duel.player
 	var origin := p.chest()
 	var high := key==KEY_R
+	var nearby := pull==Climber.Pull.WINCH
 	var local: Vector3 = DIRECTIONS.get(key,Vector3.FORWARD)
 	var bearing := view*local.normalized()
 	# A small sideways offset can throw a fast transfer well past a porch.
 	# Favor the requested bearing on transfers and explicit side casts.
 	var bearing_weight := 54. if p.hooked or local.x!=.0 else 28.
-	var best := INF
-	var choice := Vector3.INF
+	# Only an explicit assisted directional cast pays for route comparisons.
+	# The opening camera polls the same bearings before the player acts.
+	var limit := SHORTLIST if not high and duel.aim_help and steering.is_finite() else 1
+	var grips: Array[Grip] = []
+	var inside: Grip
+	var closest := INF
 	# At speed, lead the flight unless the next swing needs to clear a lip.
 	var reach := 12. if nearby else 14.+clampf(p.velocity.dot(bearing)*.3,.0,7.)
 	for hint: Vector3 in duel._grove.anchors:
@@ -47,7 +64,10 @@ func directed(duel, key: Key, view: Basis, nearby := false) -> Vector3:
 		var score := (1.-alignment)*bearing_weight+absf(across-reach)+elevation*.6
 		if high:
 			score = across*.45-span.y+(1.-alignment)*5.
-		if score>=best:
+		# Include one shorter pivot at speed. The leading grips may all
+		# leave the line slack until the runner is already at the lip.
+		var short := score-absf(across-reach)+absf(across-10.) if limit>1 and reach>14. else INF
+		if grips.size()==limit and score>=grips[-1].score and short>=closest:
 			continue
 		var point: Vector3 = duel.bark_grip(origin,hint)
 		if not point.is_finite():
@@ -55,13 +75,66 @@ func directed(duel, key: Key, view: Basis, nearby := false) -> Vector3:
 		# Prefer a usable swing over a closer grip behind a protruding lip.
 		if p.test_move(p.global_transform,(point-origin).limit_length(4.)):
 			score += 26.
+			short += 26.
+		var grip := Grip.new(point,score)
+		if short<closest:
+			closest = short
+			inside = grip
+		# Insert after ties, retaining the grove's deterministic hint order.
+		var i := grips.size()
+		while i>0 and score<grips[i-1].score:
+			i -= 1
+		if i<limit:
+			grips.insert(i,grip)
+			if grips.size()>limit:
+				grips.pop_back()
+	if inside and not grips.has(inside):
+		grips.append(inside)
+	if grips.is_empty():
+		# At the edges of the grove a useful piece of wood may fall between hints.
+		grips = _probe(duel,bearing,[76.,63.,52.] if high else [39.,54.,25.,70.],false,limit)
+	if grips.size()>1:
+		return _route(p,grips,bearing,pull,steering)
+	return grips[0].point if grips else Vector3.INF
+
+
+static func winch_top(hero: Climber, point: Vector3) -> float:
+	return minf(point.y-3.5,hero.position.y+1.65)
+
+
+func _route(hero: Climber, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull, steering: Vector3) -> Vector3:
+	var best := INF
+	var choice := grips[0].point
+	var clear_progress := -INF
+	for grip in grips:
+		if grip.score>grips[0].score+10.:
+			continue
+		var climb_to := winch_top(hero,grip.point) if pull==Climber.Pull.WINCH else -INF
+		var path := SwingPath.cast(hero,grip.point,pull,climb_to,steering)
+		# Keep a walkable landing or a chance to release before contact.
+		# A currently clear arc can only be replaced by another clear one.
+		if path.normal!=Vector3.ZERO:
+			if is_finite(clear_progress) or (path.normal.y<cos(hero.floor_max_angle) and not path.rose):
+				continue
+			if grip==grips[0]:
+				return grip.point
+		var travel := path.points[-1]-path.points[0]
+		var progress := travel.dot(bearing)
+		var across := absf(travel.dot(bearing.cross(Vector3.UP)))
+		# Preserve clean crossings under small aim changes. Outside a
+		# roughly 20-degree cone, compare alternatives that go at least as far.
+		if grip==grips[0]:
+			if progress>8. and across<maxf(4.,progress*.35):
+				return grip.point
+			clear_progress = progress
+		elif progress<clear_progress:
+			continue
+		# One metre of lateral drift costs four metres of forward gain.
+		var score := grip.score*.4+across-progress*.25
 		if score<best:
 			best = score
-			choice = point
-	if choice.is_finite():
-		return choice
-	# At the edges of the grove a useful piece of wood may fall between hints.
-	return _probe(duel,bearing,[76.,63.,52.] if high else [39.,54.,25.,70.])
+			choice = grip.point
+	return choice
 
 
 func recover(duel) -> Vector3:
@@ -89,16 +162,17 @@ func recover(duel) -> Vector3:
 		var inward := -origin.slide(Vector3.UP).normalized()
 		var upper := _probe(duel,inward if inward!=Vector3.ZERO else Vector3.FORWARD,
 				[71.,57.,82.,44.],true)
-		if upper.is_finite():
-			return upper
+		if upper:
+			return upper[0].point
 	return choice
 
 
 # Only on explicit key presses. Sweep a short fan on the requested bearing, or
 # all around a stranded runner. Check the full capsule before accepting a hit.
-func _probe(duel, bearing: Vector3, pitches: Array, around := false) -> Vector3:
+func _probe(duel, bearing: Vector3, pitches: Array, around := false, limit := 1) -> Array[Grip]:
 	var p: Actor = duel.player
 	var origin := p.chest()
+	var grips: Array[Grip] = []
 	var angles := [0.,30.,-30.,60.,-60.,90.,-90.,120.,-120.,150.,-150.,180.] if around else [0.,18.,-18.,38.,-38.]
 	for pitch: float in pitches:
 		var lift := bearing.rotated(bearing.cross(Vector3.UP),deg_to_rad(pitch))
@@ -111,5 +185,7 @@ func _probe(duel, bearing: Vector3, pitches: Array, around := false) -> Vector3:
 			if point.y<maxf(duel.MIN_GRIP_Y,origin.y+3.) or (p.hooked and p.anchor.distance_to(point)<3.):
 				continue
 			if not p.test_move(p.global_transform,(point-origin).limit_length(4.)):
-				return point
-	return Vector3.INF
+				grips.append(Grip.new(point,grips.size()))
+				if grips.size()>=limit:
+					return grips
+	return grips

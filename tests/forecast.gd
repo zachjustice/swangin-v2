@@ -39,10 +39,14 @@ func _step(wind := .0):
 	hero.player_step(Path.DT,hero._steer,Vector2.ZERO,jump,Vector3.ZERO,wind)
 
 
-func _compare(label: String, wind := .0) -> Path.Forecast:
+func _compare(label: String, wind := .0, cast := Vector3.INF) -> Path.Forecast:
 	var before := _state()
-	var path := Path.predict(hero,wind)
+	var pull := hero.Pull.TRANSFER if hero.hooked else hero.Pull.NORMAL
+	var path := Path.cast(hero,cast,pull,-INF,hero._steer) if cast.is_finite() else Path.predict(hero,wind)
 	_expect(before==_state(),label+" leaves capsule, grip, rope and brake untouched")
+	if cast.is_finite():
+		hero.let_go(true)
+		hero.launch_hook(cast,pull)
 	_expect(path.points.size()>1 and path.points[0]==hero.chest(),label+" starts at the chest")
 	var error := .0
 	var hit := 0
@@ -125,6 +129,26 @@ func _fall():
 
 
 func _casts():
+	# A fast start reaches the fork before a long rope can turn the fall.
+	# The same bearing also has a shorter grip with an unobstructed dip.
+	for assist in [false,true]:
+		hero.spawn(Duel.Grove.STATIONS[0]-Vector3.UP*.03)
+		hero.grounded = true
+		hero.velocity = Vector3.FORWARD*25.
+		hero.tuning.path_time = .5
+		run.aim_help = assist
+		var pivot := run._high.directed(run,KEY_W,Basis.IDENTITY,hero.Pull.NORMAL,Vector3.ZERO)
+		var trial := _compare("fast porch cast, assist "+str(assist),.0,pivot)
+		_expect(trial.steps*Path.INTERVAL>=1.5,"HUD look-ahead cannot shorten a grip trial")
+		_expect((trial.normal==Vector3.ZERO)==assist,"only assisted casting avoids the early obstruction")
+	hero.tuning.reset()
+	hero.spawn(Duel.Grove.STATIONS[0]-Vector3.UP*.03)
+	hero.grounded = true
+	hero.launch_hook(run._high.directed(run,KEY_W,Basis.IDENTITY))
+	for i in 76:
+		_step()
+	_expect(hero.in_window(),"transfer while release assistance is available")
+	_compare("handoff on the rise",.0,run._high.directed(run,KEY_E,Basis.IDENTITY))
 	hero.spawn(Vector3(74,26,11))
 	hero._coyote_time = .0
 	hero.launch_hook(hero.chest()+Vector3.UP*13.)
