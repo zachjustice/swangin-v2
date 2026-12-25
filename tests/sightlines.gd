@@ -235,6 +235,9 @@ func play():
 				for angle in [5,10,20]:
 					await approach(site,31,Goal.LAND,18.,angle)
 				await approach(site,31,Goal.LAND,25.,-10)
+				# One tick earlier, the boom skims the underside of the porch.
+				for angle in [-6,-5]:
+					await approach(site,39,Goal.MISS,25.,angle)
 				await approach(site,40,Goal.MISS,25.,-5)
 			else:
 				await approach(site,25,Goal.LAND,18.,75) # Clear side approach to the same limb.
