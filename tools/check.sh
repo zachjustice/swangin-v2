@@ -46,6 +46,7 @@ check climbing tests/climbing 'Climbing  '
 check spring tests/recovery 'Spring recovery  ' -- --no-save
 check grips tests/movement_review 'Movement review' -- --climb --no-save
 check view tests/view 'Three Oaks camera passed'
+check sightlines tests/sightlines 'Low approaches passed' -- --no-save
 check arena tests/gameplay 'Canopy Adventure  '
 check shared tests/classic_gameplay 'Gameplay passed'
 check recovery tests/replay 'Recorder collected'
