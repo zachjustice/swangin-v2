@@ -175,6 +175,9 @@ func _sprays(arm: Sweep, limb: int):
 		var side := arm.rows[k].side * sign_x
 		var dir := (side + arm.rows[k].tangent * .38).slide(Vector3.UP).normalized()
 		var strength := rng.randf_range(.89, 1.71)
+		# Keep the outer sprig clear of the drop beside each low bough.
+		if low and i == 1:
+			strength *= .33
 		if slot == Giant.Site.FORK and limb < 2:
 			strength *= .73
 		_shoot(point - side * .21, dir, strength, rng.randf_range(.34, 1.19))
