@@ -71,6 +71,7 @@ var quick_key := KEY_NONE
 var quick_miss := .0
 var reel_input := .0
 var _local_move := Vector3.ZERO
+var _unbraked_move := Vector3.ZERO
 var _quick_pending := KEY_NONE
 var _tap_direction := KEY_NONE
 var _climb_to := -INF
@@ -212,6 +213,7 @@ func resume_inputs() -> void:
 func release_inputs() -> void:
 	super()
 	_local_move = Vector3.ZERO
+	_unbraked_move = Vector3.ZERO
 	if player:
 		(player as Climber).clear_jump()
 		(player as Climber).grip.reset()
@@ -760,6 +762,11 @@ func held_movement() -> Vector3:
 	return Basis(Vector3.UP,_heading())*_local_move
 
 
+func release_movement() -> Vector3:
+	# The same back input steers in reverse as soon as the rope lets go.
+	return Basis(Vector3.UP,_heading())*_unbraked_move
+
+
 func _jump_from_rope(hero: Climber, movement: Vector3):
 	hero.jump_from_rope(movement)
 	# A held cast cannot undo the jump. Require a fresh press on each
@@ -786,6 +793,7 @@ func _control(delta: float) -> void:
 	_local_move = wish.normalized()
 	if controller and wish==Vector3.ZERO:
 		_local_move = controller.move
+	_unbraked_move = _local_move
 	var movement := view*_local_move
 	var dash := Vector3.ZERO
 	if _dash_requested and hero.dash_cooldown<=delta:

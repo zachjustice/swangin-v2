@@ -14,6 +14,7 @@ const CAST_STEPS := 30 # Fixed 1.5 s comparison, independent of display settings
 class Forecast:
 	var points := PackedVector3Array()
 	var normal := Vector3.ZERO
+	var contact_tick := 0
 	var steps := 0
 	var rose := false # A fresh catch reached its release window before contact.
 
@@ -22,6 +23,13 @@ static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vec
 	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
 	return _forecast(hero,wind,climb_to,steering,hero.anchor,null,hero.cast_axis)
+
+
+# Release the current line on the next step, without a jump or a recast.
+static func release(hero: Climber, steering: Vector3) -> Forecast:
+	if not hero.hooked or hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
+		return Forecast.new()
+	return _forecast(hero,.0,-INF,steering,hero.anchor,null,Vector3.ZERO,true)
 
 
 # Compare fresh catches without changing the live rope or the player's HUD
@@ -33,7 +41,7 @@ static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: fl
 
 
 static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vector3,
-		anchor: Vector3, launch: Climber.Launch, axis: Vector3) -> Forecast:
+		anchor: Vector3, launch: Climber.Launch, axis: Vector3, releasing := false) -> Forecast:
 	var path := Forecast.new()
 	path.steps = CAST_STEPS if launch else clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
 	var from := hero.global_transform
@@ -52,7 +60,13 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var charge := hero.air_brake_left
 	var plant := hero._brake_left
 	var held := (hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
-	if launch:
+	if releasing:
+		v = hero.release_velocity()
+		attached = false
+		swing_turn = .0
+		delaying = false
+		held = false
+	elif launch:
 		# A new W press selects the grip first. Continuing to hold
 		# beyond the tap window starts steering on that bearing.
 		if axis!=Vector3.ZERO and wish==Vector3.ZERO:
@@ -140,6 +154,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 		if Grove.out_of_bounds(feet):
 			break
 		if impact:
+			path.contact_tick = tick+1
 			path.normal = hit.get_normal()
 			path.points.append(feet+Climber.CHEST_OFFSET)
 			break
