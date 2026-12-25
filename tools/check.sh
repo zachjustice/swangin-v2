@@ -40,6 +40,7 @@ check air tests/air_control 'Air control  '
 check swing tests/swing 'Three Oaks swing'
 check quick-cast tests/quick_cast 'Quick Cast  0 failures'
 check forecast tests/forecast 'Trajectory  '
+check release tests/release_preview 'Release preview passed' -- --no-save --release-preview
 check flight tests/movement_review 'Movement review' -- --flight --no-save
 check brake tests/movement_review 'Movement review' -- --brake --no-save
 check impact tests/movement_review 'Movement review' -- --impact --no-save
