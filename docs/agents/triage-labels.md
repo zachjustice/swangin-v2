@@ -1,0 +1,11 @@
+# Triage labels
+
+Use the GitHub label corresponding to each role.
+
+| Role | GitHub label | Meaning |
+| --- | --- | --- |
+| `needs-triage` | `needs-triage` | Awaiting maintainer review |
+| `needs-info` | `needs-info` | Waiting for the reporter |
+| `ready-for-agent` | `ready-for-agent` | Fully specified for an agent |
+| `ready-for-human` | `ready-for-human` | Requires human implementation |
+| `wontfix` | `wontfix` | No work planned |

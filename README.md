@@ -84,6 +84,6 @@ Open **Settings → Movement & paths** from the title screen or the pause menu. 
 
 ## Development
 
-The [project guide](CLAUDE.md) covers testing and visual review. The [Three Oaks playtests](docs/three-oaks/integration.md) cover the crossing, return, camera and performance. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
+The [project guide](AGENTS.md) covers testing and visual review. The [Three Oaks playtests](docs/three-oaks/integration.md) cover the crossing, return, camera and performance. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
 
 `make check` uses a short five-KO round for the recorded match. To play through the full default target with simulated input after import, run `godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16 --target=100 --no-save`.
