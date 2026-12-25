@@ -2,7 +2,7 @@
 
 After a rope impact, jump and steer back. When the capsule starts under a lip, it checks about half a metre ahead at running speed. A glancing return to the wood redirects the rise along the surface. The turn adds neither speed nor lift. Coasting, head-on impacts and steering in open air keep their usual response.
 
-A climber hanging under a rounded rim can lean out 16 cm before pulling up. The capsule must clear each sweep. Rails and roofs still block the climb.
+A climber hanging under a rounded rim can lean out 16 cm before pulling up. The capsule must clear each sweep. Rails and roofs still block the climb. After a slow, neutral landing on a steep edge, the next neutral step brakes downhill drift. Steering takes effect immediately. Strike speed and fast landing controls stay unchanged.
 
 ## Repeat the comparison
 
@@ -12,7 +12,7 @@ Run `make import`, then the command below with and without `--live` (three activ
 godot --headless --path game --fixed-fps 60 --script ../tests/recovery.gd -- --no-save --sweep
 ```
 
-Seed 17, camera facing west, air jump spent. Hold the cast and press Space six ticks after contact. Hold W from before impact or start it 0–75 ticks after jumping. Release W and Space on touchdown. For lower starts at +45 or later, release both after 42 ticks of W, even on blocked climbs.
+Seed 17, camera facing west, air jump spent. Hold the cast and press Space six ticks after contact. Hold W from before impact or start it 0–75 ticks after jumping. Release W and Space on touchdown, so the release tick can differ between versions. For lower starts at +45 or later, release both after 42 ticks of W, even on blocked climbs.
 
 Each row covers 77 attempts with rivals parked. A landing requires 30 more ticks of footing. An exit passes the far edge above the bough. A descent unresolved after 180 ticks counts as a fall.
 
@@ -26,12 +26,14 @@ At the lower start, W at +70 used to leave the player hanging. Now they stand by
 
 ## Steering checks
 
-- On the lower approach, W at +0 through +6 caused 25 extra contact ticks in seven attempts. All seven now pass cleanly. Horizontal reversal still occurs 8–13 ticks after the jump.
-- At 12, 18 and 25 m/s, vary the heading by 0°, ±5°, ±10° and ±20° and start W at +1 or +3. All 42 pass over the branch in both versions. Additional impacts fell from 10/42 to 0/42. Turning at +1 takes 4–6 ticks after input, up from 4–5.
-- At 10 m/s, start W at +0 through +7, release it after 6, 9, 11–15, 18, 21 or 24 ticks or keep it held. All 48 stable landings in 88 attempts held up. Six more now land. The +1 through +3 inputs held for 11–15 ticks improve from 13/15 to 14/15, including with live rivals.
+- On the lower approach, W at +0 through +6 caused 25 extra contact ticks in seven attempts. All seven now pass cleanly. Horizontal reversal takes 8–12 ticks after jumping, previously 8–13.
+- At 12, 18 and 25 m/s, vary heading by 0°, ±5°, ±10° and ±20° and start W at +1 or +3. All 42 pass over the branch in both versions. Additional impacts fell from 10/42 to 0/42. Turning at +1 takes 4–5 ticks after input except at 12 m/s, −20°, where it takes 9.
+- At 10 m/s, start W at +0 through +7 and release it after 5–30 ticks. Across 208 taps, stable landings rose from 79 to 88. All original landings held. Of 22 former hangs, four now land and 18 still hang. Repeating these attempts with W resumed at +110 for up to 42 ticks improved stable landings from 17 to 22.
 
-Playtest short taps near the rim. Three former hangs became falls (+0 for 12 ticks, +4 for 9, +5 for 6). Two former exits became stable landings (+1 for 24 ticks, +2 for 21).
+## Human playtesting
 
-In extra trials starting W at +1 and releasing after 27 or 30 ticks, the player crosses below the exit threshold (y = −4.29 and −4.15 m, formerly −3.17 and −3.09). Holding W through the arc still clears it. Without another action, both releases were still falling after 360 ticks on both builds. A jump 15 ticks after impact with W at +5 landed in isolation in both versions but slipped once in a longer sequence. Check that late jump under real play.
+Check how early releases feel. Of 82 former high exits, 72 still clear and two now land. W at +1 for 25–30 ticks or +2 for 22 now crosses lower. Without another action those seven falls eventually ended out of bounds in both builds. At +2 for 21 the player briefly slips. At +5 for 19 a former fall clears. Holding W through the arc still clears all eight delays.
 
-The shorter `make check` replay also covers partial and full stick, a held trigger and A, fast stops and run-throughs on both porches, dives, a trunk graze and a head-on catch.
+A separate movement stress test repeated all 208 taps at 9, 9.5, 9.75, 9.9, 10, 10.1, 10.25, 10.5 and 11 m/s. Landings improved from 703 to 764, with 83 gains and 22 losses. Seven former landings became hangs, six exits, five falls and four slips. Prioritize 9.75 m/s at +3 for 21 ticks and 10.5 m/s at +4 for 17–18 ticks. Also try holding through at 9.75 m/s +1 and 9.5 m/s +2. These were the only two of 72 held runs to cross lower or run off.
+
+The shorter `make check` replay covers partial and full stick, a held trigger and A, fast stops and run-throughs on both porches, dives, a trunk graze and a head-on catch.
