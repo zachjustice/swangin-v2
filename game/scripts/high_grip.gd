@@ -108,6 +108,19 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 	return _route(duel,grips,bearing,pull,steering)
 
 
+# Test a held forward input on the chosen grip. Keep the natural arc
+# if steering out of the lateral pull would lead straight into wood.
+func straight_axis(hero: Climber, point: Vector3, pull: Climber.Pull,
+		heading: Vector3, steering: Vector3) -> Vector3:
+	var flat := hero.velocity.slide(Vector3.UP)
+	if flat.length()<=hero.run_speed*.75 or flat.normalized().dot(heading)<.98:
+		return Vector3.ZERO
+	if steering!=Vector3.ZERO and steering.dot(heading)<.99:
+		return Vector3.ZERO
+	var path := SwingPath.cast(hero,point,pull,-INF,steering,heading)
+	return heading if path.normal==Vector3.ZERO else Vector3.ZERO
+
+
 static func winch_top(hero: Climber, point: Vector3) -> float:
 	return minf(point.y-3.5,hero.position.y+1.65)
 

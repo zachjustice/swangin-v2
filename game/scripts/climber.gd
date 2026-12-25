@@ -9,8 +9,11 @@ const LANDING_SPEED := 4.
 const STEEP_LANDING := .85 # About 32 degrees above horizontal.
 const CAST_INTERVAL := .36
 const CAST_TAP := .20
+const TRANSFER_PULL := 72.
 # A quarter turn takes at least a quarter second, even on a mouse flick.
 const SWING_TURN_RATE := TAU
+const AIR_TURN_GAIN := 1.25
+const AIR_REVERSE_GAIN := 1.5
 const BRAKE_HOLD := .18
 const SPRING_SPEED := 4.5
 const SPRING_AHEAD := 2.5/60. # About one capsule radius at running speed.
@@ -25,6 +28,7 @@ var grip := SurfaceGrip.new()
 var _steer := Vector3.ZERO
 var steer_after_tap := Vector3.ZERO
 var swing_turn := .0
+var cast_axis := Vector3.ZERO
 var stagger := 0.
 var released := false
 var good_release := false
@@ -54,12 +58,15 @@ var _pending_pull := 0.
 
 
 func spawn(at: Vector3) -> void:
+	# Repeated yaw resets can accumulate tiny scale errors in the capsule.
+	scale = Vector3.ONE
 	super(at)
 	grip.reset()
 	warn = 0.
 	_steer = Vector3.ZERO
 	steer_after_tap = Vector3.ZERO
 	swing_turn = .0
+	cast_axis = Vector3.ZERO
 	stagger = 0.
 	released = false
 	good_release = false
@@ -195,16 +202,23 @@ static func turn_step(remaining: float, dt: float) -> float:
 func _air_velocity(v: Vector3, wish: Vector3, dt: float) -> Vector3:
 	var turn := turn_step(swing_turn,dt)
 	swing_turn -= turn
-	return flight_velocity(v,wish,dt,hooked,air_braking,turn)
+	return flight_velocity(v,wish,dt,hooked,air_braking,turn,cast_axis)
 
 
 # Both the capsule and the path display use this step before constraining the rope.
 func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braking: bool,
-		turn := .0, ahead := .0, at := Vector3.INF) -> Vector3:
+		turn := .0, axis := Vector3.ZERO, ahead := .0, at := Vector3.INF) -> Vector3:
 	# Rotate existing horizontal momentum before the rope sweep. Looking
 	# around adds neither speed nor lift and cannot start a stationary swing.
 	if attached and turn!=.0:
 		v = v.rotated(Vector3.UP,turn)
+	elif attached and not braking and axis!=Vector3.ZERO and wish.dot(axis)>.99:
+		# Holding forward on a fast, straight assisted cast can resist
+		# sideways drift with a quarter of normal rope steering force.
+		var flat := v.slide(Vector3.UP)
+		if flat.dot(axis)>run_speed*.5:
+			var limit := 5.*dt/flat.length()
+			v = v.rotated(Vector3.UP,clampf(flat.signed_angle_to(axis,Vector3.UP),-limit,limit))
 	if not player_controlled or (attached and not braking):
 		return super._air_velocity(v,wish,dt)
 	var flat := v.slide(Vector3.UP)
@@ -222,17 +236,48 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 			v.y = maxf(sink,v.y-GRAVITY*dt)
 	else:
 		v.y -= GRAVITY*dt
-	# Releasing the controls coasts. Full input keeps any extra speed along
-	# a swing or dash while letting the player steer out of sideways drift.
 	if wish!=Vector3.ZERO:
 		if wish.length_squared()>.99:
 			target += wish*maxf(.0,flat.dot(wish)-target.length())
-		flat = flat.move_toward(target,tuning.air_accel*dt)
+		if braking or _jump_age>=.0:
+			# Preserve the jump-off, held jump and controlled glide.
+			flat = flat.move_toward(target,tuning.air_accel*dt)
+		else:
+			flat = _steer_air(flat,wish,target,dt)
 	v = Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
 	if (not attached and _spring_face!=Vector3.ZERO and v.y>.0
 			and wish.dot(_spring_face)<.0 and _jump_age+ahead<SurfaceGrip.SPRING_WINDOW):
 		return _round_lip(v,at)
 	return v
+
+
+# Turn momentum in the horizontal plane. Steer at a bounded lateral
+# acceleration, so a fast pass needs more room than a slow one.
+func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float) -> Vector3:
+	var speed := flat.length()
+	var strength := minf(1.,wish.length())
+	var pressure := strength*(2.-strength)
+	var step := tuning.air_accel*dt
+	var fast := smoothstep(run_speed*.65,run_speed,speed)
+	var opposed := smoothstep(.0,.7,-flat.normalized().dot(wish.normalized()))
+	# Pulling halfway back engages normal braking. The extra pressure
+	# matters most when arresting a fast pass.
+	var brake_step := step*minf(1.,strength*2.)*lerpf(1.,AIR_REVERSE_GAIN,opposed*strength*fast)
+	var brake := flat.move_toward(target,brake_step)
+	if fast==.0 or opposed>=1.:
+		return brake
+	# Aim corrections use lateral acceleration. A bigger cut scales
+	# with the remaining angle, capped at a quarter-turn in 200 ms.
+	var error := flat.signed_angle_to(wish,Vector3.UP)
+	var turn := maxf(step*AIR_TURN_GAIN/speed,absf(error)*step/(run_speed*.75))
+	var rate := minf(turn,SWING_TURN_RATE*AIR_TURN_GAIN*dt)*pressure
+	var angle := clampf(error,-rate,rate)
+	# Half stick can settle at walking speed. Neutral coasts and a full
+	# correction keeps any surplus from the preceding swing or dash.
+	var change := step*pressure if speed<target.length() else step*AIR_TURN_GAIN*2.*strength*(1.-strength)
+	var pace := move_toward(speed,target.length(),change)
+	var corrected := flat.rotated(Vector3.UP,angle).normalized()*pace
+	return brake.lerp(corrected,fast*(1.-opposed))
 
 
 # Steer around a glancing return to the same face. Use the simulated feet
@@ -281,10 +326,17 @@ func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Laun
 	if (pull==Pull.WINCH or _pull_cooldown>.0) and not push_off:
 		cast.velocity = incoming
 	elif pull==Pull.TRANSFER and not push_off:
-		# Catch the line now, then spread a strong sideways pull over the
-		# next few ticks. Only defer the inward part of the launch impulse.
+		# A sideways catch can already be moving away from the new grip.
+		# Pay out its stopping distance (at most one short length of line)
+		# so the constraint can take up the pull over several sweeps.
 		var line := span.normalized()
-		cast.pending_pull = maxf(.0,cast.velocity.dot(line)-maxf(.0,incoming.dot(line))-1.5)
+		var out := maxf(.0,-incoming.dot(line))
+		# Gravity and the turning radius consume some of the inward pull.
+		var radial := TRANSFER_PULL-line.y*GRAVITY-incoming.slide(line).length_squared()/cast.rope_length
+		var give := minf(MIN_ROPE,out*out/(2.*maxf(1.,radial)))
+		cast.rope_length = minf(MAX_ROPE,cast.rope_length+give)
+		var kick := maxf(.0,1.5-out)
+		cast.pending_pull = maxf(.0,cast.velocity.dot(line)-incoming.dot(line)-kick)
 		cast.velocity -= line*cast.pending_pull
 	# Push off from a foothold, tapering the stride for steep or short casts.
 	# A midair handoff keeps the incoming flight instead of adding another jump.
@@ -307,6 +359,7 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 		grip.release()
 	clear_jump()
 	_attach(point,cast)
+	cast_axis = Vector3.ZERO
 	swing_turn = .0
 	_pending_pull = cast.pending_pull
 	_pull_cooldown = CAST_INTERVAL
@@ -375,6 +428,7 @@ func let_go(pull_up := false) -> void:
 	if not hooked:
 		return
 	released = true
+	cast_axis = Vector3.ZERO
 	swing_turn = .0
 	_pending_pull = .0
 	good_release = in_window() or velocity.y>-3.
@@ -421,7 +475,7 @@ func settle(dt: float) -> void:
 func drift() -> Vector3:
 	if grounded or grip.mode!=SurfaceGrip.Mode.FREE:
 		return velocity
-	return flight_velocity(velocity,_steer,.175,hooked,air_braking)
+	return flight_velocity(velocity,_steer,.175,hooked,air_braking,.0,cast_axis)
 
 
 # A sideways approach carries some of the impact around the trunk. A climber
@@ -469,10 +523,13 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 	if _spring_face!=Vector3.ZERO and (_jump_age>=SurfaceGrip.SPRING_WINDOW or grounded
 			or jump or dash!=Vector3.ZERO or stagger>.0 or dead):
 		_spring_face = Vector3.ZERO
+	if cast_axis!=Vector3.ZERO and (swing_turn!=.0 or wind!=.0 or dash!=Vector3.ZERO or air_braking
+			or stagger>.0 or dead or (steer_after_tap==Vector3.ZERO and wish.dot(cast_axis)<.99)):
+		cast_axis = Vector3.ZERO
 	_pull_cooldown = maxf(.0,_pull_cooldown-dt)
 	if _pending_pull>.0:
 		if hooked and wind==.0 and dash==Vector3.ZERO:
-			var gain := minf(_pending_pull,dt*72.)
+			var gain := minf(_pending_pull,dt*TRANSFER_PULL)
 			velocity += chest().direction_to(anchor)*gain
 			_pending_pull -= gain
 		else:
@@ -508,6 +565,7 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 	var incoming := velocity
 	super(dt,wish,jump,dash,wind)
 	if get_slide_collision_count()>0:
+		cast_axis = Vector3.ZERO
 		_spring_face = Vector3.ZERO
 		swing_turn = .0
 	if dash!=Vector3.ZERO:

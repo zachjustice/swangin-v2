@@ -738,8 +738,12 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 		_climb_to = _high.winch_top(hero,point)
 	aim_point = point
 	can_grapple = true
+	var axis := Vector3.ZERO
+	if aim_help and key==KEY_W and not nearby:
+		axis = _high.straight_axis(hero,point,pull,view*Vector3.FORWARD,movement)
 	hero.let_go(true)
 	hero.launch_hook(point,pull)
+	hero.cast_axis = axis
 	grappled.emit(point)
 
 
@@ -820,7 +824,9 @@ func _control(delta: float) -> void:
 	elif tapping and wish==KEYS[_tap_direction]:
 		hero.steer_after_tap = movement
 		movement = Vector3.ZERO
-	hero.reel(_wheel)
+	if _wheel!=.0:
+		hero.cast_axis = Vector3.ZERO
+		hero.reel(_wheel)
 	var wind := float(_pressed.has(KEY_E)) - float(_pressed.has(KEY_Q))
 	if controller and wind==0.:
 		wind = controller.wind

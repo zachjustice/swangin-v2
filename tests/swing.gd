@@ -313,6 +313,42 @@ func transfers():
 	pad.key(KEY_ALT,false)
 
 
+# At the fork the new grip is already behind the moving capsule.
+# A taut catch used to turn the whole velocity by 42 degrees in one tick.
+func sideways_transfer():
+	await start()
+	hero.spawn(STATIONS[2])
+	run.nearest_pad = 2
+	world.camera.start(false)
+	world.camera.auto_pan = false
+	await ticks(12)
+	var pixel := Canopy.Controller.RADIANS_PER_PIXEL
+	pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/pixel,.0))
+	await ticks(2)
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	await ticks(36)
+	pad.key(KEY_W,false)
+	await ticks(2)
+	var old := hero.anchor
+	var entry := hero.velocity
+	var before := entry
+	pad.move(Vector2(PI*.5/pixel,.0))
+	pad.key(KEY_W,true)
+	for tick in 12:
+		await physics_frame
+		if tick==0:
+			expect(hero.hooked and old!=hero.anchor,"catch the sideways grip immediately")
+			expect(hero.velocity.length()>.95*entry.length(),"carry speed into the catch")
+		if tick==6:
+			pad.key(KEY_W,false)
+		expect(before.angle_to(hero.velocity)<deg_to_rad(8.),"no early or delayed snap")
+		expect(hero.chest().distance_to(hero.anchor)<=hero.rope_length+.01,"stay within the line")
+		before = hero.velocity
+	pad.key(KEY_ALT,false)
+	world.camera.auto_pan = true
+
+
 func recovery():
 	await start()
 	var floor_hit := run._ray(Vector3(.4,-2.,-20.4),Vector3(.4,-9.,-20.4))
@@ -703,6 +739,7 @@ func play():
 	await tap_crossing()
 	await long_landing()
 	await transfers()
+	await sideways_transfer()
 	await recovery()
 	await return_to_porch()
 	await deep_catch()
