@@ -1,0 +1,26 @@
+# Judging a release
+
+The single path remains the default. To try the comparison, run `godot --path game -- --no-save --release-preview`. Flight Path switches both aids off. Look Ahead sets their shared horizon.
+
+While swinging, the ribbon follows the held line. An open amber diamond marks a walkable first touch if you let go now. A white X inside an orange diamond warns of a blocked exit. Both marks track the chest at contact. Either touch can lead to a slide.
+
+The trial assumes steady steering, including reverse if you keep pulling back. It includes the rising release assist. Jumping, transferring or striking a rival changes the flight. A missing diamond is inconclusive. The contact might be beyond the horizon, hidden by wood, offscreen or too close to another cue or a rival.
+
+## Replay
+
+Compare the [paired chase and side captures](traversal.md) at `20e2702` with the same command plus `--release-preview` on this build. Pause one frame before the decision tick. The [test](../../tests/release_preview.gd) tries both actions for up to 90 ticks.
+
+| Route | Decision | Hold | Release |
+| --- | --- | --- | --- |
+| `low` | 67, 70 | Clear | Wall at 91 |
+| `release` | 76, 87 | Clear | Top at 99, 120 |
+| `shelf` | 51, 57 | Top at 81 | Wall at 71, 72 |
+| `outer` | 60, 72 | Top at 108 | Clear |
+
+```sh
+godot --headless --path game --fixed-fps 60 --script ../tests/release_preview.gd -- --no-save --release-preview --paired --sweep
+```
+
+`--paired` repeats all 16 actions with the path off. `--sweep` adds 144 fork releases at 12, 18 and 25 m/s, ±5°, ±10°, ±20° and ticks 3, 34, 43, 46, 49, 52, 55 and 64. Add `--live` for three active bots. Rival contacts end the comparison.
+
+Player understanding is still untested. Before enabling the diamond by default, ask first-time players to predict both outcomes before acting. Record errors, obscured rivals, rope and reticle on both displays.

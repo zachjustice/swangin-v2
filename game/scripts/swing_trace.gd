@@ -7,6 +7,7 @@ const Duel := preload("res://scripts/duel.gd")
 var segment_count := 0
 var hit_normal := Vector3.ZERO
 var blocked := false
+var release_marker: MeshInstance3D
 var _ink := ShaderMaterial.new()
 var _priming := false
 
@@ -33,6 +34,16 @@ func _init():
 	for index in [0,1,2,2,1,3]:
 		strip.add_index((spans+1)*2+index)
 	mesh = strip.commit()
+	# A normal swing still takes one forecast and one draw call.
+	if "--release-preview" in OS.get_cmdline_user_args():
+		release_marker = MeshInstance3D.new()
+		release_marker.mesh = QuadMesh.new()
+		release_marker.cast_shadow = cast_shadow
+		var ink := ShaderMaterial.new()
+		ink.shader = preload("res://shaders/release_marker.gdshader")
+		release_marker.material_override = ink
+		release_marker.hide()
+		add_child(release_marker)
 
 
 func prime(at: Vector3):
@@ -40,10 +51,16 @@ func prime(at: Vector3):
 	# tether. This keeps shader compilation out of the first swing.
 	_priming = true
 	custom_aabb = AABB(at,Vector3.ZERO).grow(1.)
+	if release_marker:
+		# The marker shader starts at zero radius.
+		release_marker.global_position = at
+		release_marker.show()
 	show()
 	await RenderingServer.frame_post_draw
 	_priming = false
 	if segment_count==0:
+		if release_marker:
+			release_marker.hide()
 		hide()
 
 
@@ -53,16 +70,22 @@ func update_path(run: Duel):
 	blocked = false
 	var hero := run.player as Duel.Climber
 	if run.state!=Duel.ACTIVE or run.intro>.0 or not hero.tuning.current_path:
+		if release_marker:
+			release_marker.visible = _priming and run.state==Duel.READY
 		visible = _priming
 		return
 	var flight := SwingPath.predict(hero,run.reel_input,run._climb_to,run.held_movement())
 	var points := flight.points
 	if points.size()<2:
+		if release_marker:
+			release_marker.hide()
 		hide()
 		return
 	segment_count = points.size()-1
 	hit_normal = flight.normal
 	blocked = hit_normal!=Vector3.ZERO and hit_normal.y<cos(hero.floor_max_angle)
+	if release_marker:
+		release_marker.visible = hero.hooked and _preview(run,flight)
 	# The mesh itself contains sample indices. Cull against the actual curve.
 	var bounds := AABB(points[0],Vector3.ZERO)
 	for point in points:
@@ -76,3 +99,67 @@ func update_path(run: Duel):
 	# Keep the nearest part equally bright with a shorter look-ahead.
 	_ink.set_shader_parameter("fade_steps",maxf(flight.steps,1.5/SwingPath.INTERVAL))
 	show()
+
+
+# Both marks describe the chest at first contact, never stable footing.
+func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
+	var hero := run.player as Duel.Climber
+	var path := SwingPath.release(hero,run.release_movement())
+	if not path.contact_tick:
+		return false
+	var at := path.points[-1]
+	var impact := path.normal.y<cos(hero.floor_max_angle)
+	var radius := .023 if impact else .017 # Fraction of screen height.
+	if not _clear_mark(run,held,at,radius):
+		return false
+	release_marker.global_position = at
+	release_marker.material_override.set_shader_parameter("radius",radius)
+	release_marker.material_override.set_shader_parameter("blocked",impact)
+	return true
+
+
+func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: float) -> bool:
+	var camera := run._camera
+	if not camera.is_position_in_frustum(at) or run._view_ray(camera.global_position,at):
+		return false
+	# Keep the diamond out of the score, prompts and aim brackets.
+	var box := camera.get_viewport().get_visible_rect()
+	var radius := box.size.y*fraction
+	var pixel := camera.unproject_position(at)
+	var center := box.get_center()
+	if not box.grow_individual(0,-76,0,-80).grow(-radius).has_point(pixel):
+		return false
+	if pixel.distance_to(center)<radius+17. or pixel.distance_to(center+Vector2(0,27))<radius+20.:
+		return false
+	if run.grip_available() and (run.aiming_grip>=0 or run.grip_ready()):
+		var aim := run.aim_point
+		if camera.is_position_in_frustum(aim) and pixel.distance_to(camera.unproject_position(aim))<radius+18.:
+			return false
+	# Leave the tether and the held outcome clear.
+	if held.contact_tick and camera.is_position_in_frustum(held.points[-1]):
+		if pixel.distance_to(camera.unproject_position(held.points[-1]))<radius+box.size.y*.023:
+			return false
+	var gap := radius+box.size.y*.003
+	var last := Vector2.INF
+	if not camera.is_position_behind(run.player.anchor):
+		last = camera.unproject_position(run.player.anchor)
+	for point in held.points:
+		if camera.is_position_behind(point):
+			last = Vector2.INF
+			continue
+		var sample := camera.unproject_position(point)
+		if last.is_finite() and pixel.distance_to(Geometry2D.get_closest_point_to_segment(pixel,last,sample))<gap:
+			return false
+		last = sample
+	for i in range(1,run.actors.size()):
+		var other := run.actors[i].chest()
+		if run.actors[i].dead or camera.is_position_behind(other):
+			continue
+		var chest := camera.unproject_position(other)
+		var span := chest.distance_to(camera.unproject_position(other+camera.global_basis.x))
+		# Reserve a vertical capsule so a close pass leaves room beside the shoulders.
+		var offset := (pixel-chest).abs()
+		offset.y = maxf(.0,offset.y-span*.5)
+		if offset.length()<radius+span*.6 and (run.clear_view[i] or not run._view_ray(camera.global_position,other)):
+			return false
+	return true
