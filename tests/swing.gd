@@ -316,9 +316,19 @@ func transfers():
 # At the fork the new grip is already behind the moving capsule.
 # A taut catch used to turn the whole velocity by 42 degrees in one tick.
 func sideways_transfer():
+	await _retarget(2,38,false,7,8.,11.)
+	# A high-speed catch can run out of pull long before the rope
+	# goes taut at tick 18. Check both a tap and continued steering.
+	for hold in [7,40]:
+		await _retarget(0,25,true,hold,7.,7.)
+		await _retarget(0,28,true,hold,14.,14.)
+	await _interrupt()
+
+
+func _approach(site: int, moment: int, dash: bool):
 	await start()
-	hero.spawn(STATIONS[2])
-	run.nearest_pad = 2
+	hero.spawn(STATIONS[site])
+	run.nearest_pad = site
 	world.camera.start(false)
 	world.camera.auto_pan = false
 	await ticks(12)
@@ -327,24 +337,60 @@ func sideways_transfer():
 	await ticks(2)
 	pad.key(KEY_ALT,true)
 	pad.key(KEY_W,true)
-	await ticks(36)
-	pad.key(KEY_W,false)
-	await ticks(2)
+	for tick in moment:
+		if dash and tick==12:
+			pad.press(KEY_SHIFT)
+		if tick==moment-2:
+			pad.key(KEY_W,false)
+		await physics_frame
+
+
+func _interrupt():
+	await _approach(0,45,false)
+	var before := hero.velocity
+	var entry := before.length()
+	var turn := .0
+	var peak := .0
+	var swaps := 0
+	pad.move(Vector2(-PI*.5/Canopy.Controller.RADIANS_PER_PIXEL,.0))
+	for tick in 18:
+		var old := hero.anchor
+		pad.press(KEY_W if tick==0 else (KEY_E if tick%2==0 else KEY_Q))
+		await physics_frame
+		swaps += int(hero.hooked and hero.anchor!=old)
+		turn = maxf(turn,rad_to_deg(before.angle_to(hero.velocity)))
+		peak = maxf(peak,hero.velocity.length())
+		before = hero.velocity
+	expect(swaps==18 and peak<entry+2.,"immediate switches without speed stacking")
+	expect(turn<34.,"no delayed snag after interrupting a turn (%.2f degrees)"%turn)
+	pad.key(KEY_ALT,false)
+	world.camera.auto_pan = true
+
+
+func _retarget(site: int, moment: int, dash: bool, hold: int, early: float, late: float):
+	await _approach(site,moment,dash)
+	var pixel := Canopy.Controller.RADIANS_PER_PIXEL
 	var old := hero.anchor
 	var entry := hero.velocity
 	var before := entry
+	var turn := .0
+	var stretch := .0
 	pad.move(Vector2(PI*.5/pixel,.0))
 	pad.key(KEY_W,true)
-	for tick in 12:
+	for tick in range(1,41):
 		await physics_frame
-		if tick==0:
+		if tick==1:
 			expect(hero.hooked and old!=hero.anchor,"catch the sideways grip immediately")
 			expect(hero.velocity.length()>.95*entry.length(),"carry speed into the catch")
-		if tick==6:
+		if tick==hold:
 			pad.key(KEY_W,false)
-		expect(before.angle_to(hero.velocity)<deg_to_rad(8.),"no early or delayed snap")
-		expect(hero.chest().distance_to(hero.anchor)<=hero.rope_length+.01,"stay within the line")
+		turn = maxf(turn,rad_to_deg(before.angle_to(hero.velocity)))
+		stretch = maxf(stretch,hero.chest().distance_to(hero.anchor)-hero.rope_length)
+		if tick==12:
+			expect(turn<early,"no catch snap at %d (%.2f degrees)"%[moment,turn])
 		before = hero.velocity
+	expect(turn<late,"no late snap at %d (%.2f degrees)"%[moment,turn])
+	expect(hero.hooked and stretch<=.01,"stay within the line")
 	pad.key(KEY_ALT,false)
 	world.camera.auto_pan = true
 

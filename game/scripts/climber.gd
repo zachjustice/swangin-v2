@@ -10,6 +10,7 @@ const STEEP_LANDING := .85 # About 32 degrees above horizontal.
 const CAST_INTERVAL := .36
 const CAST_TAP := .20
 const TRANSFER_PULL := 72.
+const TRANSFER_TUG := 1.5
 # A quarter turn takes at least a quarter second, even on a mouse flick.
 const SWING_TURN_RATE := TAU
 const AIR_TURN_GAIN := 1.25
@@ -19,7 +20,7 @@ const SPRING_SPEED := 4.5
 const SPRING_AHEAD := 2.5/60. # About one capsule radius at running speed.
 const FlightSettings := preload("res://scripts/flight_settings.gd")
 const SurfaceGrip := preload("res://scripts/surface_grip.gd")
-enum Pull { NORMAL, TRANSFER, WINCH }
+enum Pull { NORMAL, TRANSFER, DIRECT, WINCH }
 
 var warn := 0.
 var player_controlled := false
@@ -245,7 +246,7 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 			# Preserve the jump-off, held jump and controlled glide.
 			flat = flat.move_toward(target,tuning.air_accel*dt)
 		else:
-			flat = _steer_air(flat,wish,target,dt)
+			flat = _steer_air(flat,wish,target,dt,at)
 	v = Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
 	if (not attached and _spring_face!=Vector3.ZERO and v.y>.0
 			and wish.dot(_spring_face)<.0 and _jump_age+ahead<SurfaceGrip.SPRING_WINDOW):
@@ -255,7 +256,7 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 
 # Turn momentum in the horizontal plane. Steer at a bounded lateral
 # acceleration, so a fast pass needs more room than a slow one.
-func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float) -> Vector3:
+func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float, at: Vector3) -> Vector3:
 	var speed := flat.length()
 	var strength := minf(1.,wish.length())
 	var pressure := strength*(2.-strength)
@@ -264,7 +265,11 @@ func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float) -> Vec
 	var opposed := smoothstep(.0,.7,-flat.normalized().dot(wish.normalized()))
 	# Pulling halfway back engages normal braking. The extra pressure
 	# matters most when arresting a fast pass.
-	var brake_step := step*minf(1.,strength*2.)*lerpf(1.,AIR_REVERSE_GAIN,opposed*strength*fast)
+	# Inside planting range the strike and landing brakes own the stop.
+	var boost := opposed*strength*fast
+	if boost>.0 and _over_floor(at if at.is_finite() else global_position):
+		boost = .0
+	var brake_step := step*minf(1.,strength*2.)*lerpf(1.,AIR_REVERSE_GAIN,boost)
 	var brake := flat.move_toward(target,brake_step)
 	if fast==.0 or opposed>=1.:
 		return brake
@@ -327,18 +332,33 @@ func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Laun
 	# through several grips in succession cannot stack launch impulses.
 	if (pull==Pull.WINCH or _pull_cooldown>.0) and not push_off:
 		cast.velocity = incoming
-	elif pull==Pull.TRANSFER and not push_off:
-		# A sideways catch can already be moving away from the new grip.
-		# Pay out its stopping distance (at most one short length of line)
-		# so the constraint can take up the pull over several sweeps.
+		if hooked and _pending_pull>.0 and rope_length>chest().distance_to(anchor)+safe_margin:
+			# A new line during payout inherits no pull. Split any
+			# outward catch across its first two steps without adding speed.
+			var line := span.normalized()
+			var out := maxf(.0,-incoming.dot(line))
+			cast.velocity += line*(out*.5)
+			cast.rope_length = minf(MAX_ROPE,cast.rope_length+out/60.)
+	elif (pull==Pull.TRANSFER or pull==Pull.DIRECT) and not push_off:
 		var line := span.normalized()
-		var out := maxf(.0,-incoming.dot(line))
-		# Gravity and the turning radius consume some of the inward pull.
-		var radial := TRANSFER_PULL-line.y*GRAVITY-incoming.slide(line).length_squared()/cast.rope_length
-		var give := minf(MIN_ROPE,out*out/(2.*maxf(1.,radial)))
-		cast.rope_length = minf(MAX_ROPE,cast.rope_length+give)
-		var kick := maxf(.0,1.5-out)
-		cast.pending_pull = maxf(.0,cast.velocity.dot(line)-incoming.dot(line)-kick)
+		var inward := incoming.dot(line)
+		var target := cast.velocity.dot(line)
+		# An explicit side cast needs the immediate tug to reach a ledge.
+		cast.pending_pull = maxf(.0,target-maxf(.0,inward)-TRANSFER_TUG)
+		if pull==Pull.TRANSFER and inward<.0 and incoming.length()>=run_speed*.75:
+			# When turning away from the new grip, spread the catch across the
+			# sweeps. Gravity and curvature consume the inward launch speed,
+			# so allow only as much time as that impulse can pay for.
+			var load := line.y*GRAVITY+incoming.slide(line).length_squared()/cast.rope_length
+			var radial := TRANSFER_PULL-load
+			var out := -inward
+			if load>.0:
+				out = minf(out,radial*target/load)
+			# Keep the ordinary tug for a catch within a single step.
+			if radial>.0 and out>TRANSFER_TUG+TRANSFER_PULL/60.:
+				var give := minf(MIN_ROPE,out*out/(2.*radial))
+				cast.rope_length = minf(MAX_ROPE,cast.rope_length+give)
+				cast.pending_pull = target+out
 		cast.velocity -= line*cast.pending_pull
 	# Push off from a foothold, tapering the stride for steep or short casts.
 	# A midair handoff keeps the incoming flight instead of adding another jump.
@@ -356,7 +376,11 @@ func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Laun
 func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	if dead:
 		return
-	var cast := plan_launch(point,velocity,pull)
+	# Plan a handoff while the old line and its remaining pull are visible.
+	var switching := pull!=Pull.NORMAL and hooked
+	var cast := plan_launch(point,release_velocity() if switching else velocity,pull)
+	if switching:
+		let_go()
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		grip.release()
 	clear_jump()

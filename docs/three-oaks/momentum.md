@@ -8,7 +8,7 @@ godot --headless --path game --fixed-fps 60 --script ../tests/momentum.gd -- --n
 
 ## Free flight
 
-A full correction rotates horizontal speed. Pulling back blends into braking. At low speed ordinary acceleration takes over. Holding jump, braking on the line or gliding uses the existing controls.
+A full correction rotates horizontal speed. Pulling back blends into braking. At low speed ordinary acceleration takes over. Within 1.1 m of walkable ground the regular landing and strike brakes handle the stop. Holding jump, braking on the line or gliding uses the existing controls.
 
 In [turn_sweep](../../tests/turn_sweep.gd), 114 trials covered 12, 18 and 25 m/s. Opponents parked and active gave the same results. Keyboard matched full stick. Every direction registered on the first tick. Neutral input kept all horizontal speed.
 
@@ -24,17 +24,19 @@ For paired footage, `cut` releases a dash at tick 21 and holds D for 12 ticks at
 
 ## Assisted forward casts
 
-Each `LANE` run aligns the approach to the requested heading at 12, 18 or 25 m/s from both porches and the fork, varying yaw by 0°, ±5°, ±10° or ±20°. After the 12-tick tap window, continuing to hold W gently opposes the pull toward an offset grip. A sweep first checks that this steering clears the next 1.5 seconds. A turn, brake, reel or impact ends the assist.
+Each `LANE` run aligns the approach to the requested heading at 12, 18 or 25 m/s from both porches and the fork, varying yaw by 0°, ±5°, ±10° or ±20°. On an initial assisted cast, holding W past the 12-tick tap window gently opposes the pull toward an offset grip. A sweep first checks that this steering clears the next 1.5 seconds. A turn, brake, reel or impact ends the assist.
 
 Across 63 held casts, mean sideways deviation at tick 90 dropped from 3.36 to 2.85 m with parked opponents, 3.35 to 2.84 m with three bots. Forward travel rose by 0.10 m. Two collisions cleared and no new ones appeared. All 63 seven-tick taps matched. From blue at 18 m/s the grip sits 4.85 m off axis. Drift drops from 4.57 to 3.55 m. At 12 m/s the same correction would clip wood, so the original arc remains. Blue at −10°, 25 m/s still hits at tick 43 and finishes 10.34 m off course.
 
 ## Transfers and releases
 
-A switch moving away from its new grip can pay out up to 1.15 m while the pull redirects the climber. The solver accounts for gravity and the acceleration needed to turn. Repeated switches share the original launch cooldown.
+A quick turn followed by a forward recast can put the new grip behind the climber. The line pays out up to 1.15 m as the pull takes effect. Gravity and curvature limit how much outward speed the pull can arrest. The initial tug handles any excess. Explicit side casts keep their immediate tug. A switch during payout splits the remaining outward correction over two steps without spending another impulse.
 
-Each `SWITCH` run changes bearing on tick 24, 38, 52, 65, 81 or 96, or at 21 after dashing at 12. The sweep adds ±45° and ±90° to the lane angles. In each mode, four missed recasts kept the line and five contacted wood within 12 ticks on both builds. Of the 222 unobstructed transfers, the largest single-tick change in 3D direction fell from 42.51° to 13.74°. Mean speed entering, one tick later and 12 ticks later was 16.13, 16.39 and 16.86 m/s before, 16.13, 16.40 and 16.82 after.
+Each `SWITCH` run changes bearing on tick 24, 38, 52, 65, 81 or 96, or at 21 after dashing at 12. The sweep adds ±45° and ±90° to the lane angles. Four missed recasts kept the line and five contacted wood within 12 ticks in each mode on both builds. On the 222 unobstructed transfers, the largest single-tick turn fell from 42.51° to 20.18° in 3D. Mean speed entering, one tick later and 12 ticks later was 16.13, 16.39 and 16.86 m/s before, 16.13, 16.41 and 16.85 after.
 
-For those 222 transfers, the 95th percentile of the largest horizontal heading step fell from 21.05° to 17.44°. The worst remained 143.55° at the fork on tick 96. At that nearly vertical launch, horizontal speed started at 0.63 m/s against 11.85 m/s upward.
+For those transfers, the 95th percentile of the largest horizontal heading step fell from 21.05° to 18.55°. The worst remained 143.55° at the fork on tick 96. At that nearly vertical launch, horizontal speed started at 0.63 m/s against 11.85 m/s upward.
+
+`LATE` follows each of the same transfers through tick 40. Across the 205 clear arcs the largest 3D turn fell from 42.51° to 29.44°. Another 36 switches turn ±90° on ticks 25, 28 or 31 after dashing at 12, tapping W for seven ticks or holding for 40. These matched the prior motion, including 11 contacts. The yellow right turn at 28 stayed within 12.54° per tick throughout.
 
 At the fork, turn right 90° and recast at 38. The first tick carries 13.48 of 14.05 m/s into the swing, formerly 12.19. The largest turn over 12 ticks falls from 42.51° to 5.22° in 3D and from 29.61° to 4.65° horizontally. Check the tighter turn and the slightly slower exit by hand (10.56 m/s at tick 12, formerly 11.07).
 
@@ -46,4 +48,4 @@ Use [traversal](../../tests/traversal.gd) with `--trace` or `--capture`. Ticks s
 
 - `crossing` switches at 86, releases at 197, plants on blue at 253, recenters at 317, releases at 523 and plants on yellow at 580.
 - `lip` strikes at 8, jumps at 15, steers at 85, catches at 101 and stands at 139.
-- `attack` scores at 340, releases at 473, dashes sideways at 476, passes wide at 490 and catches again at 500. One point, two dashes.
+- `attack` scores at 339, releases at 473, dashes sideways at 476, passes wide at 490 and catches again at 500. One point, two dashes.
