@@ -141,6 +141,35 @@ func _manual(site: int):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
+# Interrupt a turning transfer while its pull is still arriving.
+func _interrupt(site: int, turn: int, recast: int, delay: int, key: Key):
+	await _start(site,.0)
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	await _ticks(recast-2)
+	pad.key(KEY_W,false)
+	await _ticks(2)
+	var opening := hero.anchor
+	pad.move(Vector2(-deg_to_rad(turn)/PIXEL,.0))
+	pad.press(KEY_W)
+	await _ticks(delay)
+	var pivot := hero.anchor
+	var label := "%d degrees, %s after %d ticks"%[turn,OS.get_keycode_string(key),delay]
+	_expect(hero.hooked and pivot!=opening,"turn before interrupting "+label)
+	var from := hero.chest()
+	var bearing: Vector3 = Basis(Vector3.UP,run._heading())*run._high.DIRECTIONS[key].normalized()
+	pad.press(key)
+	var first := 0
+	for tick in range(1,91):
+		await physics_frame
+		if not first and hero.get_slide_collision_count():
+			first = tick
+	var advance := (hero.chest()-from).dot(bearing)
+	_expect(hero.hooked and hero.anchor!=pivot and not hero.dead and advance>3.,"redirect "+label)
+	_expect(not first,"clear the interrupted transfer %s (hit at %d)"%[label,first])
+	pad.key(KEY_ALT,false)
+
+
 func _sweep():
 	for site in 3:
 		for angle in ANGLES:
@@ -232,5 +261,10 @@ func _play():
 		for angle in [10,20]:
 			await _cast(1,-angle,KEY_D,7,.0,52,false,0)
 			await _cast(0,angle,KEY_A,7,.0,81,false,31)
+		for delay in [4,8,12]:
+			await _interrupt(2,-90,38,delay,KEY_E)
+		for delay in [2,4]:
+			await _interrupt(0,90,45,delay,KEY_W)
+		await _interrupt(0,90,45,8,KEY_Q)
 	print("Quick Cast  ",failures," failures")
 	world.shutdown(int(failures>0))
