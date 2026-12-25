@@ -857,6 +857,11 @@ func _manual_return(origin: Vector3, desired: Vector3, future: Vector3, steer: V
 	if room<distance-.65 and _overhead<.01:
 		var previous := (position-origin).normalized()*reach
 		var clear := _travel(origin,previous)
+		# As the catch lifts the climber, the lens can clear a thin branch
+		# just above the two blocked angles without changing the reticle.
+		if _on_line and clear<=room+.3:
+			previous = arm+Vector3.UP*.22
+			clear = _travel(origin,previous)
 		if clear>room+.3:
 			arm = previous
 			steer = arm.normalized()

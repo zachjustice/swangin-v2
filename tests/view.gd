@@ -384,7 +384,7 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 
 # Reverse the camera through a fresh catch. The chest alone can be on
 # screen even when the top edge has cropped the face and the rope hand.
-func turning_catch(tick: int):
+func turning_catch(tick: int, direction := 1.):
 	var sweep := await glide(2,23,.0,tick-2,true)
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 	var rig := world.rigs[0]
@@ -392,7 +392,8 @@ func turning_catch(tick: int):
 	var clipped := 0
 	for f in range(-2,32):
 		if f>=0 and f<14:
-			pad.move(Vector2(.075 if f<7 else -.075,.0)/Canopy.Controller.RADIANS_PER_PIXEL)
+			var turn := direction*(.075 if f<7 else -.075)
+			pad.move(Vector2(turn/Canopy.Controller.RADIANS_PER_PIXEL,.0))
 		if f==2:
 			pad.key(KEY_ALT,true)
 			pad.press(KEY_E)
@@ -406,8 +407,9 @@ func turning_catch(tick: int):
 				clipped += 1
 	pad.key(KEY_ALT,false)
 	pad.key(KEY_SPACE,false)
-	expect(clipped==0,"keep the face and rope hand on screen at +%d (%d clipped)"%[tick,clipped])
-	check_pass("Turning catch +%d"%tick,sweep,1.4,1.1,6.)
+	var label := "Turning catch +%d %s"%[tick,"left" if direction<.0 else "right"]
+	expect(clipped==0,"keep the face and rope hand on screen during %s (%d clipped)"%[label,clipped])
+	check_pass(label,sweep,1.4,1.1,6.)
 
 
 # Paths where the camera previously caught a narrow bough or a porch lip
@@ -507,6 +509,8 @@ func inspect():
 	root.size = Vector2i(1280,720)
 	await turning_catch(70)
 	await turning_catch(75)
+	root.size = Vector2i(1440,900)
+	await turning_catch(70,-1.)
 	root.size = previous
 	await side_pass(2,KEY_E)
 	await side_pass(5,KEY_S)

@@ -47,4 +47,8 @@ On that 23-tick glide at 720p, nudging the mouse one pixel right 70 ticks after 
 
 On the 25-tick glide, try the same nudge at tick 54. Bark still pins the camera close enough for the climber to fade out for about 0.18 s. Check whether the next grip stays easy to aim at as the climber returns.
 
-For the live 720p reversals, hold W for 23 ticks starting two ticks after the jump. Turn right at tick 70 or 75, cast with Alt+E two ticks later and reverse the turn after seven ticks. At `ccfa8e0` the raised palm left the frame for 17 and 20 ticks respectively. Both now keep the palm in view through 68 ticks on the line. At 1024×768, starting the turn at tick 66 still grazes the right edge for two ticks.
+For the live 720p reversals, hold W for 23 ticks starting two ticks after the jump. Turn right at tick 70 or 75, cast with Alt+E two ticks later and reverse the turn after seven ticks. At `ccfa8e0` the raised palm left the frame for 17 and 20 ticks respectively. Both now keep the palm in view through 68 ticks on the line.
+
+At 1440×900, turning left at tick 70 tests a branch just behind the shoulder. Lifting the camera over it reduced the largest step from 2.14 m at `d5000c4` to 0.78 m.
+
+On narrower windows, check the edges during a turn at tick 66. At 1024×768 the palm can leave the frame for two ticks on the right turn. On the 25-tick glide, turning left can clip the palm for four ticks and the head for one. At 1440×900 that left turn clips the palm for one tick.
