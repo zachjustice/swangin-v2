@@ -17,26 +17,28 @@ func _input_tick(f: int):
 
 
 func _observe(f: int):
+	if failed or f>takeoff+12:
+		return
 	if f<takeoff:
 		super(f)
 		if f<takeoff-1:
 			return
-	elif f==takeoff:
+	else:
 		var run := world.session
+		var attached := recast or dash
 		_expect(dashes==int(dash),"unexpected dash count")
-		if recast:
-			_expect(hero.hooked and run.quick_hook and run.quick_key==KEY_E
-					and hero.anchor.distance_to(held_anchor)>1.,"missed Alt+E transfer")
-		elif dash:
-			_expect(hero.hooked and run.quick_hook and run.quick_key==KEY_W
-					and hero.anchor==held_anchor,"dash changed grip")
-		else:
-			_expect(not hero.hooked and not run.quick_hook and hero.velocity.y>8.,"missed Space jump")
+		_expect(hero.hooked==attached and run.quick_hook==attached,"unexpected line state at %d"%f)
+		if recast and f==takeoff:
+			_expect(hero.anchor.distance_to(held_anchor)>1.,"missed Alt+E transfer")
+			held_anchor = hero.anchor
+		if attached:
+			_expect(run.quick_key==(KEY_E if recast else KEY_W)
+					and hero.anchor==held_anchor,"grip changed at %d"%f)
+		elif f==takeoff:
+			_expect(hero.velocity.y>8.,"missed Space jump")
 	# Shift pushes off the bark one tick after the dash signal.
 	if f==takeoff+int(dash):
 		_expect(not hero.grounded,"missed takeoff")
-	if failed or f>takeoff+12:
-		return
 	_rope(f)
 	for key in [&"BootL",&"BootR"]:
 		var boot := _joint(key)
