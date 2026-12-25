@@ -74,7 +74,7 @@ func update_path(run: Duel):
 			release_marker.visible = _priming and run.state==Duel.READY
 		visible = _priming
 		return
-	var flight := SwingPath.predict(hero,run.reel_input,run._climb_to,run.held_movement())
+	var flight := SwingPath.predict(hero,run.reel_input,run._climb_to,run.held_movement(),run._chase)
 	var points := flight.points
 	if points.size()<2:
 		if release_marker:
@@ -104,7 +104,11 @@ func update_path(run: Duel):
 # Both marks describe the chest at first contact, never stable footing.
 func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	var hero := run.player as Duel.Climber
-	var path := SwingPath.release(hero,run.release_movement())
+	var steer := run.release_movement()
+	# With a direction held, a tracked rival can change the bearing.
+	if steer!=Vector3.ZERO and run._chase and run._chase.tracking_rival():
+		return false
+	var path := SwingPath.release(hero,steer)
 	if not path.contact_tick:
 		return false
 	var at := path.points[-1]

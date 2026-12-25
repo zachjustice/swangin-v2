@@ -1058,6 +1058,24 @@ func _fall(runner: Duel.Actor,dt: float):
 	_impact = .0
 
 
+func tracking_rival() -> bool:
+	return not session.free_look and (session.lock_index>0 or _tracking>.0)
+
+
+func follows_swing() -> bool:
+	return auto_pan and session.started and not session.free_look and not tracking_rival()
+
+
+# A held direction turns with the orbit. The path reuses this calculation.
+func follow_turn(heading: float, v: Vector3, dt: float) -> float:
+	if Vector2(v.x,v.z).length()>8.:
+		var lead := atan2(-v.x,-v.z)
+		var turn := wrapf(lead-heading,-PI,PI)
+		if absf(turn)<2.3:
+			return clampf(turn*1.38,-1.27,1.27)*dt
+	return .0
+
+
 func _track(dt: float):
 	if session.free_look:
 		_tracking = .0
@@ -1092,12 +1110,8 @@ func _track(dt: float):
 			return
 		# Follow committed swings. Leave manual aim and strafing alone.
 		var v := session.player.velocity
-		var alignment := Vector2(v.x,v.z).length()
-		if session.player.hooked and alignment>8.:
-			var lead := atan2(-v.x,-v.z)
-			var turn := wrapf(lead-yaw,-PI,PI)
-			if absf(turn)<2.3:
-				yaw += clampf(turn*1.38,-1.27,1.27)*dt
+		if session.player.hooked:
+			yaw += follow_turn(yaw,v,dt)
 		var drop := clampf(v.y*.016-.09,-.36,.16)
 		if session.player.position.y<-.86:
 			drop = maxf(drop,.16)

@@ -49,6 +49,11 @@ func _release() -> Path.Forecast:
 	return Path.release(hero,world.session.release_movement())
 
 
+func _held(follow := true) -> Path.Forecast:
+	var run := world.session
+	return Path.predict(hero,run.reel_input,run._climb_to,run.held_movement(),run._chase if follow else null)
+
+
 func _check_mark(path: Path.Forecast):
 	if not _marked():
 		return
@@ -97,8 +102,7 @@ func _compare(path: Path.Forecast, holding: bool) -> PackedVector3Array:
 func _choice(row: Array, holding: bool, hidden := false) -> PackedVector3Array:
 	var cut: int = row[1]
 	await _arrive(row[0],cut,hidden)
-	var run := world.session
-	var held := Path.predict(hero,run.reel_input,run._climb_to,run.held_movement())
+	var held := _held()
 	var released := _release()
 	_check(world.trace.is_visible_in_tree()!=hidden,"path switch")
 	if not hidden:
@@ -181,7 +185,41 @@ func _sweep():
 	interruptions = before
 
 
+func _camera_steering():
+	for row in [["crossing",4],["left",35],["right",35],["right",48]]:
+		await _arrive(row[0],row[1])
+		var path := _held()
+		_check(path.points!=_held(false).points,"follow held steering through the swing")
+		_check(world.trace.segment_count==path.points.size()-1,"display the same held outcome")
+		world.camera.auto_pan = false
+		_check(_held().points==_held(false).points,"fixed aim")
+		world.camera.auto_pan = true
+		await _compare(path,true)
+	await _arrive("left",35)
+	pad.key(KEY_CTRL,true)
+	await physics_frame
+	_check(world.session.free_look and _held().points==_held(false).points,"Free Look holds the bearing")
+	await _arrive("release",66)
+	pad.mouse(MOUSE_BUTTON_RIGHT,true)
+	pad.key(KEY_D,true)
+	for i in 3:
+		await physics_frame
+		_check(world.session.lock_index>0 and not _marked(),"no release prediction under changing aim")
+		_check(_held().points==_held(false).points,"target lock excludes swing follow")
+	pad.mouse(MOUSE_BUTTON_RIGHT,false)
+	await physics_frame
+	_check(world.camera.tracking_rival() and not _marked(),"lock still easing out")
+
+
 func _transitions():
+	await _arrive("release",67)
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	world.hud.tuning_changed.emit("current_path",1)
+	_check(paused and not hero.tuning.current_path and not world.trace.visible and not _marked(),"off while paused")
+	pad.press(KEY_ESCAPE)
+	await physics_frame
+	_check(not paused and not world.trace.visible and not _marked(),"resume with path off")
 	await _arrive("release",87)
 	var run := world.session
 	var trace := world.trace
@@ -266,6 +304,7 @@ func _play():
 	if "--sweep" in args:
 		await _sweep()
 	live = false
+	await _camera_steering()
 	await _transitions()
 	await _brake(false)
 	await _brake(true)
