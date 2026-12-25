@@ -48,6 +48,8 @@ check arena tests/gameplay 'Canopy Adventure  '
 check shared tests/classic_gameplay 'Gameplay passed'
 check recovery tests/replay 'Recorder collected'
 check match tests/replay 'Recorder collected' -- --demo
+check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
+check counter tests/traversal 'Traversal attack' -- --no-save attack --live
 check bout tests/bout 'RESULT Regular' -- --regular --seed=16
 check sound tools/soundtrack_check 'Arena audio check passed'
 check score tools/soundtrack_check 'Arena audio check passed' -- --bout

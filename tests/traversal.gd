@@ -26,6 +26,7 @@ var stable := 0
 var last_eye: Vector3
 var step := 0.
 var first_wall := -1
+var approach := 18.
 
 
 func _initialize():
@@ -48,7 +49,7 @@ func _prepare():
 	if not live:
 		for brain in run._brains:
 			brain.wait = 100.
-		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip"] else 4])
+		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","west"] else 4])
 		if route=="crossing":
 			run.actors[1].spawn(STATIONS[5])
 	if route=="transfer":
@@ -92,9 +93,9 @@ func _prepare():
 			hero._air_jump = false
 			offset = Vector3(1,.4,-4)
 		"edge":
-			hero.spawn(STATIONS[2]+Vector3(2,1,1.8))
+			hero.spawn(STATIONS[2]+Vector3(2,1,approach*.1))
 			hero.air_time = .45
-			hero.velocity = Vector3(0,-9,-18)
+			hero.velocity = Vector3(0,-9,-approach)
 			world.camera.start(false)
 			world.camera.yaw = 0.
 			world.camera._look_time = 3.
@@ -182,6 +183,8 @@ func _capture(tick: int):
 
 func _play():
 	for arg in args:
+		if arg in ["--slow","--fast"]:
+			approach = 12. if arg=="--slow" else 25.
 		if arg in LENGTHS:
 			route = arg
 	if route=="attack":
