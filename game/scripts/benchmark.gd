@@ -1,0 +1,225 @@
+extends Node
+## Real-time input replay. GPU timestamps arrive asynchronously.
+## Use --short for one stress pass, --passes=N to repeat, or --match for a full bout.
+
+const Controls := preload("res://scripts/playback.gd")
+const Duel := preload("res://scripts/duel.gd")
+const DEV_OUTPUT := "res://../build/gauntlet/"
+const APP_OUTPUT := "user://profile/"
+const FRAME_MS := 1000./60.
+var world
+var session: Duel
+var ticks := 0
+var total_hits := 0
+var total_hooks := 0
+var total_returns := 0
+var sample := false
+var phase := ""
+var loop := 0
+var clock := 0
+var frames := {}
+var data: Array[Array] = []
+var viewport: RID
+var wall_start := 0
+
+
+func _ready():
+	world = get_parent()
+	profile.call_deferred()
+
+
+func _input(event: InputEvent):
+	if event.device==-7:
+		return
+	if event is InputEventKey and event.keycode==KEY_ESCAPE and event.pressed:
+		world.shutdown()
+	get_viewport().set_input_as_handled()
+
+
+func stats(values: Array) -> Array:
+	var count := values.size()
+	var sum := 0.
+	var late := 0
+	for v in values:
+		sum += v
+		late += int(v > FRAME_MS)
+	values.sort()
+	return [sum/count,values[floori(.5*count)],values[floori(.95*count)],values[floori(.99*count)],values[-1],100.*late/count]
+
+
+func report(tag: String, rows: Array):
+	if rows.size()<2:
+		return
+	var wall := stats(rows.map(func(v): return v[2]))
+	var gpu := stats(rows.map(func(v): return v[3]))
+	var cpu_time := stats(rows.map(func(v): return v[4]))
+	var draws := stats(rows.map(func(v): return float(v[5])))
+	var tris := stats(rows.map(func(v): return float(v[6])))
+	var gaps := rows.filter(func(v): return v[2]>FRAME_MS*1.5).size()
+	print("%15s %5d frames %6.1f fps | wall %.2f %.2f %.2f %.2f %.2f %.2f%% | GPU %.2f %.2f %.2f %.2f %.2f %.2f%% | render CPU p95 %.2f ms | draws p95 %d tris p95 %d | wall over 25 ms %d" % (
+		[tag,rows.size(),1000./wall[0]]+wall+gpu+[cpu_time[2],draws[2],tris[2],gaps]))
+
+
+func observe():
+	var now := Time.get_ticks_usec()
+	var dt := float(now-clock)*.001
+	clock = now
+	if not sample:
+		return
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(viewport)
+	var render_cpu := RenderingServer.viewport_get_measured_render_time_cpu(viewport)
+	var row := [ticks,phase,dt,gpu,render_cpu,
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.,
+		Engine.get_frames_drawn(),loop,
+		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS)),
+		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH)),
+		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE)),
+		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)),
+		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)),
+		world._fade[1],world._fade[2],world._fade[3]]
+	if not frames.has(phase):
+		frames[phase] = []
+	frames[phase].append(row)
+	data.append(row)
+
+
+func bout(pad: Controls):
+	phase = "entry"
+	session.bot_random.seed = 16
+	world.start(true)
+	for f in range(84,1162):
+		await get_tree().physics_frame
+		ticks += 1
+		pad.run(f)
+		match f:
+			160: phase = "leap"
+			245: phase = "transfer"
+			295: phase = "porch strike"
+			350: phase = "turn"
+			417: phase = "low swing"
+			519: phase = "winch"
+			576: phase = "branches"
+			697: phase = "respawn"
+			854: phase = "side route"
+			1022: phase = "recovery"
+
+
+func canopy(pad: Controls):
+	# Stress the canopy from below, then orbit a horizontal grapple.
+	phase = "ramp"
+	world.start(false)
+	for f in 476:
+		await get_tree().physics_frame
+		ticks += 1
+		if f==18:
+			pad.mouse(MOUSE_BUTTON_LEFT,true)
+		if f==44:
+			phase = "high canopy"
+		if f>42 and f<253:
+			pad.move(Vector2(-14.,-5.7 if f<120 else .0))
+		if f==207:
+			pad.key(KEY_Q,true)
+		if f==253:
+			phase = "crown chase"
+			pad.key(KEY_Q,false)
+			pad.mouse(MOUSE_BUTTON_LEFT,false)
+			pad.key(KEY_D,true)
+			pad.press(KEY_SHIFT)
+		if f>253 and f<310:
+			pad.move(Vector2(12.,11.))
+		if f==306:
+			pad.key(KEY_D,false)
+			pad.press(KEY_C)
+		if f==341:
+			pad.mouse(MOUSE_BUTTON_LEFT,true)
+		if f>349:
+			pad.move(Vector2(13.,-8.))
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+
+func showcase(pad: Controls):
+	session.bot_random.seed = Controls.SHOWCASE_SEED
+	for f in Controls.SHOWCASE_FRAMES:
+		await get_tree().physics_frame
+		ticks += 1
+		pad.demo(f)
+		match f:
+			83: phase = "entry"
+			163: phase = "first swing"
+			288: phase = "sunset strike"
+			417: phase = "fork strike"
+			509: phase = "drop"
+			549: phase = "recovery"
+			627: phase = "return"
+			704: phase = "night swoop"
+			831: phase = "match point"
+		if session.state==Duel.WON:
+			phase = "results"
+
+
+func profile():
+	if DisplayServer.get_name()=="headless":
+		push_error("Frame profiling requires a display.")
+		get_tree().quit(1)
+		return
+	var root := get_tree().root
+	viewport = root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(viewport,true)
+	session = world.session
+	var args := OS.get_cmdline_user_args()
+	if "--performance" in args:
+		world.display.apply(world.Display.Profile.PERFORMANCE)
+	if "--native" in args:
+		world.display.apply(world.Display.Profile.NATIVE)
+	print("Times in ms. Columns for each series are mean, p50, p95, p99, max, percent over 16.67 ms.")
+	get_tree().process_frame.connect(observe)
+	for i in 120:
+		await get_tree().physics_frame
+	print("Resolution ",root.size," 3D ",Vector2i(Vector2(root.size)*root.scaling_3d_scale)," scale ",root.scaling_3d_scale," samples ",1<<root.msaa_3d," sync ", DisplayServer.window_get_vsync_mode(), " device ",RenderingServer.get_video_adapter_name())
+	phase = "title"
+	sample = true
+	wall_start = Time.get_ticks_usec()
+	for i in 90:
+		await get_tree().physics_frame
+	var passes := 1 if "--short" in args else 2
+	for arg in args:
+		if arg.begins_with("--passes=") and arg.substr(9).is_valid_int():
+			passes = clampi(arg.substr(9).to_int(),1,20)
+	var pad := Controls.new(root,world)
+	session.grappled.connect(func(_at): total_hooks+=1)
+	session.scored.connect(func(w,_v,_at): total_hits+=int(w==0))
+	session.restored.connect(func(i): total_returns+=int(i==0))
+	var full_match := "--match" in args
+	if full_match:
+		await showcase(pad)
+	else:
+		for j in passes:
+			loop = j
+			await bout(pad)
+			await canopy(pad)
+	sample = false
+	print("Elapsed ",(Time.get_ticks_usec()-wall_start)*.000001,"s  knockouts ",total_hits,"  grapples ",total_hooks,"  returns ",total_returns)
+	for tag in frames:
+		report(tag,frames[tag])
+	report("ALL",data)
+	var folder := DEV_OUTPUT if OS.has_feature("editor") else APP_OUTPUT
+	var dir := ProjectSettings.globalize_path(folder)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var file := FileAccess.open(dir+"frames.csv",FileAccess.WRITE)
+	if file==null:
+		push_error("Cannot save timings in "+dir)
+		world.shutdown(1)
+		return
+	print("Samples written to ",dir+"frames.csv")
+	file.store_csv_line(["tick","stage","frame_ms","gpu_ms","render_cpu_ms","draws","primitives","physics_ms","frame","pass","canvas","mesh","surface","draw","specialization","opacity1","opacity2","opacity3"])
+	for row in data:
+		file.store_csv_line(PackedStringArray(row))
+	file.close()
+	var complete := total_hits>=passes and total_hooks>=3*passes and total_returns>=passes
+	if full_match:
+		complete = session.state==Duel.WON and session.winner==0 and total_hits==5
+	if not complete:
+		push_error("Benchmark did not exercise the complete arena")
+	world.shutdown(0 if complete else 1)

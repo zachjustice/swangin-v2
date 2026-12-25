@@ -1,0 +1,116 @@
+extends RefCounted
+## Predict the current free flight or held swing at steady input. Stop
+## at first contact, where a landing, slide or grab can change the route.
+
+const Climber := preload("res://scripts/climber.gd")
+const Grove := preload("res://scripts/grove.gd")
+const MAX_STEPS := 60
+const INTERVAL := 1. / 20.
+const TICKS := 3
+const DT := INTERVAL / TICKS
+
+
+class Forecast:
+	var points := PackedVector3Array()
+	var normal := Vector3.ZERO
+	var steps := 0
+
+
+static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vector3.INF) -> Forecast:
+	var path := Forecast.new()
+	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
+		return path
+	path.steps = clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
+	var from := hero.global_transform
+	var feet := from.origin
+	var v := hero.velocity
+	var wish := hero._steer if not steering.is_finite() else steering
+	var delaying := hero.steer_after_tap!=Vector3.ZERO
+	if delaying and not steering.is_finite():
+		wish = hero.steer_after_tap
+	var hang := hero.hang_time
+	var swing_turn := hero.swing_turn
+	var attached := hero.hooked
+	var anchor := hero.anchor
+	var rope := hero.rope_length
+	var slack := hero._take_up
+	var pull := hero._pending_pull
+	var charge := hero.air_brake_left
+	var plant := hero._brake_left
+	var held := (hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
+	var hit := KinematicCollision3D.new()
+	path.points.append(hero.chest())
+	# Sweep at 60 Hz, including between samples. A longer chord can skip the
+	# underside of a branch near the peak and suggest a safe landing.
+	for tick in path.steps*TICKS:
+		var offset := feet+Climber.CHEST_OFFSET-anchor
+		if attached and is_finite(climb_to):
+			if feet.y>=climb_to or rope<3.5:
+				climb_to = -INF
+				wind = .0
+			else:
+				var inward := -v.dot(offset.normalized())
+				wind = -maxf(smoothstep(.0,.16,hang),minf(1.,inward/Climber.REEL_SPEED))
+		if attached and wind!=.0:
+			pull = .0
+			slack = .0
+			rope = clampf(rope+wind*Climber.REEL_SPEED*DT,Climber.MIN_ROPE,Climber.MAX_ROPE)
+		elif attached and pull>.0:
+			var gain := minf(pull,DT*72.)
+			v -= offset.normalized()*gain
+			pull -= gain
+		var braking := held and charge>.0 and (
+				hero.air_braking or hero._jump_age+(tick+1)*DT>=Climber.BRAKE_HOLD)
+		if braking:
+			charge -= DT
+			held = charge>=.00001
+		elif held:
+			charge = minf(hero.tuning.brake_capacity,charge+DT*hero.tuning.brake_recharge)
+		var steer := Vector3.ZERO if delaying and hang<Climber.CAST_TAP else wish
+		if plant>.0:
+			var span := minf(plant,DT)
+			v = hero.plant_velocity(feet,v,steer,span)
+			plant -= span
+		var turn := Climber.turn_step(swing_turn,DT)
+		swing_turn -= turn
+		v = hero.flight_velocity(v,steer,DT,attached,braking,turn)
+		hang += DT
+
+		# Mirror Actor._constrain_rope, including launch take-up and rotation
+		# of tangential speed as the line goes taut.
+		var motion := v*DT
+		var next := offset+motion
+		var distance := offset.length()
+		if attached and slack>.0:
+			if next.length()<distance and rope>slack:
+				rope = minf(rope,maxf(slack,next.length()))
+			else:
+				slack = .0
+		var radius := maxf(rope,distance-22.*DT)
+		if attached and next.length()>radius:
+			var radial := next.normalized()
+			var speed := v.slide(offset.normalized()).length()
+			var sweep := ((radial*radius-offset)/DT).limit_length(Climber.SPEED_LIMIT)
+			motion = sweep*DT
+			v = sweep.slide(radial).normalized()*speed+radial*minf(.0,(radius-distance)/DT)
+			v = v.limit_length(Climber.SPEED_LIMIT)
+		# A sweep may separate the capsule from wood without reporting an
+		# impact. Carry that correction forward just as move_and_slide does.
+		var impact := hero.test_move(from,motion,hit,hero.safe_margin)
+		var travel := hit.get_travel()
+		if not impact and travel!=motion and not motion.is_zero_approx():
+			# CharacterBody3D cancels sideways recovery within the safe margin.
+			var along := travel.project(motion)
+			if travel.distance_to(along)<=hero.safe_margin+.00001:
+				travel = along
+		feet = from.origin+travel
+		if Grove.out_of_bounds(feet):
+			break
+		if impact:
+			path.normal = hit.get_normal()
+			path.points.append(feet+Climber.CHEST_OFFSET)
+			break
+		if (tick+1)%TICKS==0:
+			path.points.append(feet+Climber.CHEST_OFFSET)
+		from.origin = feet
+	return path

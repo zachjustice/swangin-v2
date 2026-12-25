@@ -1,0 +1,269 @@
+extends RefCounted
+## Player contact with the oaks and the porch rims. Every motion sweeps the
+## same upright capsule used in free flight, including the pull over the lip.
+
+const Actor := preload("res://scripts/actor.gd")
+const GAP := .54
+const REACH := 1.8
+const PULL_TIME := .6
+const SPRING_WINDOW := .26
+const CATCH_WINDOW := .12
+enum Mode { FREE, WALL, LEDGE, MANTLE }
+
+var mode := Mode.FREE
+var normal := Vector3.ZERO
+var lip := Vector3.ZERO
+var top := Vector3.ZERO
+var motion := Vector2.ZERO
+var progress := .0
+var blocked := false
+var _cooldown := .0
+var _swing_face := Vector3.ZERO
+var _contact_time := .0
+var _start := Vector3.ZERO
+var _age := .0
+var _query := PhysicsRayQueryParameters3D.new()
+
+
+func reset():
+	mode = Mode.FREE
+	normal = Vector3.ZERO
+	lip = Vector3.ZERO
+	top = Vector3.ZERO
+	motion = Vector2.ZERO
+	progress = .0
+	blocked = false
+	_age = .0
+	_cooldown = .0
+	_contact_time = .0
+
+
+func release():
+	reset()
+	_cooldown = .32
+
+
+func spring_normal() -> Vector3:
+	return _swing_face if _contact_time>.0 else Vector3.ZERO
+
+
+func _ray(p: Actor, from: Vector3, to: Vector3) -> Dictionary:
+	_query.from = from
+	_query.to = to
+	_query.collision_mask = p.collision_mask
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(_query)
+	if hit and hit.collider.has_meta(&"bark"):
+		return hit
+	return {}
+
+
+# Look for a place to stand inside the edge and a handhold near its face.
+# The thin skirt and braces share a collider, but only the rim has a deck above.
+func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
+	var high := edge-out*.78
+	# A round limb can crest well above the contact at its outer edge.
+	high.y = p.position.y+REACH+1.
+	var floor_hit := _ray(p,high,high-Vector3.UP*(REACH+.92))
+	if not floor_hit or floor_hit.normal.y<cos(p.floor_max_angle):
+		return false
+	var stand: Vector3 = floor_hit.position
+	var rim := stand+out*.66
+	var hold := _ray(p,rim+Vector3.UP*.25,rim-Vector3.UP*.76)
+	if not hold or hold.collider!=floor_hit.collider:
+		return false
+	var point: Vector3 = hold.position+out*.12
+	var rise := point.y-p.position.y
+	if rise<.08 or rise>2.05 or absf(stand.y-point.y)>.65:
+		return false
+	if mode==Mode.LEDGE and point.distance_to(lip)>.31:
+		return false
+	lip = point
+	top = stand
+	normal = out
+	if mode!=Mode.LEDGE:
+		_age = .0
+		mode = Mode.LEDGE
+	return true
+
+
+func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, dt: float):
+	_cooldown = maxf(.0,_cooldown-dt)
+	_contact_time = maxf(.0,_contact_time-dt)
+	if _cooldown>.0 or p.grounded or p.dead or incoming.y>2.:
+		_contact_time = .0
+		return
+	# Let a dash resolve its strike before a brush with bark kills its speed.
+	if p.dash_cooldown>Actor.DASH_PERIOD-.45:
+		return
+	var contacts := p.get_slide_collision_count()
+	# A rope can absorb the impact one tick before release. The next sweep
+	# then runs parallel to the wood, so check that it is still within reach.
+	var retry := not p.hooked and _contact_time>SPRING_WINDOW-CATCH_WINDOW
+	for i in contacts+int(retry):
+		var hit: KinematicCollision3D
+		if i==contacts:
+			_contact_time = .0
+			hit = KinematicCollision3D.new()
+			if not p.test_move(p.global_transform,-_swing_face*.15,hit):
+				return
+		else:
+			hit = p.get_slide_collision(i)
+		var n := hit.get_normal()
+		if absf(n.y)>.72 or not hit.get_collider().has_meta(&"bark"):
+			continue
+		var out := n.slide(Vector3.UP).normalized()
+		# Preserve a glancing run along the bark. Steering back into the
+		# surface can still turn a slide into a deliberate catch.
+		var along := absf(incoming.dot(Vector3.UP.cross(out)))
+		if incoming.dot(out)>.2 or (along>2. and -incoming.dot(out)<along*.42 and wish.dot(out)>-.2):
+			continue
+		if p.hooked:
+			_swing_face = out
+			_contact_time = SPRING_WINDOW
+			return
+		if not _ledge(p,hit.get_position(),out):
+			if hit.get_collider_shape_index()!=0:
+				continue
+			mode = Mode.WALL
+			normal = out
+		p.velocity = Vector3.ZERO
+		_contact_time = .0
+		return
+
+
+func _face(p: Actor, at: Vector3) -> Dictionary:
+	var side := _ray(p,at+normal*.24,at-normal*1.14)
+	if not side or absf(side.normal.y)>.82 or side.normal.dot(normal)<.38:
+		return {}
+	return side
+
+
+func _travel(p: Actor, step: Vector3) -> Vector3:
+	for i in 3:
+		if step.length_squared()<.0000001:
+			break
+		var hit := p.move_and_collide(step)
+		# Sliding up the underside of a limb would carry both hands out of
+		# reach of the trunk and leave no way to climb back down.
+		if not hit:
+			break
+		if mode==Mode.WALL and absf(hit.get_normal().y)>.65:
+			return hit.get_normal()
+		step = hit.get_remainder().slide(hit.get_normal())
+	return Vector3.ZERO
+
+
+func _stand(p: Actor):
+	release()
+	p.velocity = Vector3.DOWN*4.
+	p.move_and_slide()
+	p.grounded = p.is_on_floor()
+	p.velocity = Vector3.ZERO
+
+
+func _climb(p: Actor, dt: float):
+	if motion.is_zero_approx():
+		return
+	var right := Vector3.UP.cross(normal)
+	var step := (right*motion.x*2.45+Vector3.UP*motion.y*2.8)*dt
+	var center := p.chest()+step
+	var side := _face(p,center)
+	if not side:
+		side = _face(p,center-Vector3.UP*.53)
+	if not side:
+		side = _face(p,center+Vector3.UP*.48)
+	if not side or side.shape!=0:
+		return
+	var out: Vector3 = side.normal.slide(Vector3.UP).normalized()
+	normal = normal.lerp(out,1.-exp(-18.*dt)).normalized()
+	if motion.y>=.0 and _ledge(p,side.position,normal):
+		return
+	# Follow the slope without turning inward pressure into an upward slide.
+	# On a leaning trunk the ends of the capsule touch before its midpoint.
+	var surface: Vector3 = side.normal
+	step -= normal*step.dot(surface)/maxf(.3,normal.dot(surface))
+	var contact := _travel(p,step)
+	if motion.y<-.1 and contact.y>=cos(p.floor_max_angle):
+		_stand(p)
+		return
+	var gap := normal.dot(p.chest()-side.position)
+	if absf(GAP-gap)>.001:
+		p.move_and_collide(normal*clampf(GAP-gap,-3.*dt,3.*dt))
+
+
+func _hang(p: Actor, dt: float, speed: float, pull: bool):
+	var shimmy := 1.86*speed
+	if absf(motion.x)>.01:
+		blocked = false
+		# Advance from the body, so hands cannot slide past a blocked capsule.
+		var tangent := Vector3.UP.cross(normal)
+		var along := tangent*(tangent.dot(p.position-lip)+motion.x*shimmy*dt)
+		var side := _face(p,lip+normal*GAP+along-Vector3.UP*.27)
+		if side:
+			var out: Vector3 = side.normal.slide(Vector3.UP).normalized()
+			_ledge(p,side.position,normal.lerp(out,.24).normalized())
+	var rest := lip+normal*GAP-Vector3.UP*REACH
+	# Let the feet settle below a fresh hold at a natural pace, even when
+	# the player has increased lateral travel to its maximum.
+	_travel(p,(rest-p.position).limit_length(maxf(6.7,shimmy+.5)*dt))
+	if pull:
+		var above := p.global_transform
+		var lift := maxf(top.y,lip.y)+.16-p.position.y
+		if p.test_move(above,Vector3.UP*lift):
+			blocked = true
+			return
+		above.origin.y += lift
+		if p.test_move(above,(top-p.position).slide(Vector3.UP)):
+			blocked = true
+			return
+		blocked = false
+		_start = p.position
+		mode = Mode.MANTLE
+		progress = .0
+
+
+func _mantle(p: Actor, dt: float):
+	progress = minf(1.,progress+dt/PULL_TIME)
+	var target := _start.lerp(top,smoothstep(.45,1.,progress))
+	var peak := maxf(top.y,lip.y)+.16
+	target.y = lerpf(_start.y,peak,smoothstep(.0,.62,progress))
+	target.y = lerpf(target.y,top.y+.035,smoothstep(.81,1.,progress))
+	_travel(p,target-p.position)
+	if progress>=1.:
+		_stand(p)
+
+
+# Return false for a jump or drop so normal flight takes over this tick.
+func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> bool:
+	_age += dt
+	if mode==Mode.FREE:
+		return false
+	if (jump and (mode==Mode.WALL or input.y<-.35)) or (
+			mode==Mode.LEDGE and input.y<-.5 and _age>.13):
+		var push := normal*(8. if jump else 1.8)
+		p.velocity = push+Vector3.UP*(Actor.JUMP_SPEED if jump else -1.)
+		release()
+		return false
+	var before := p.position
+	motion = motion.lerp(input,1.-exp(-18.*dt))
+	if motion.length_squared()<.0001:
+		motion = Vector2.ZERO
+	if mode==Mode.MANTLE:
+		# Keep the hand and knee transfers readable at high climbing speeds.
+		_mantle(p,dt*sqrt(speed))
+	else:
+		# Follow the changing surface in small sweeps so a high speed setting
+		# cannot skip a rim or round a corner before the next handhold test.
+		var count := ceili(speed)
+		var stride := dt/count
+		for i in count:
+			if mode==Mode.WALL:
+				_climb(p,stride*speed)
+			elif mode==Mode.LEDGE:
+				_hang(p,stride,speed,jump or (input.y>.4 and _age>.18))
+			else:
+				break
+	if mode!=Mode.FREE:
+		p.rotation.y = lerp_angle(p.rotation.y,atan2(normal.x,normal.z),1.-exp(-16.*dt))
+		p.velocity = (p.position-before)/dt
+	return true

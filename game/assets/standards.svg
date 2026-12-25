@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Four pigment masks for the windrag. Each strip is 256 by 1024. -->
+  <defs>
+    <g id="bindings">
+      <path d="M16 18v936M240 18v936M23 18v938M233 18v938M12 29H244" stroke="#ddd" stroke-width="2.7" fill="none"/>
+      <path d="M8 18v973M248 18v973M8 39H248" stroke="#ccc" stroke-width="2.8" stroke-dasharray="8 5" fill="none"/>
+      <path d="M128 562l13 15-13 15-13-15ZM125 600l3 233 3-233Z"/>
+      <path d="M128 570l5 7-5 7-5-7Z" fill="#121212"/>
+    </g>
+    <path id="bough" d="M128 180Q103 253 36 271L55 274 31 291Q55 288 74 275L52 298 88 273 78 289Q99 279 107 255L100 279 122 242 128 257Z"/>
+    <g id="tier">
+      <use xlink:href="#bough"/>
+      <use xlink:href="#bough" transform="translate(256 0) scale(-1 1)"/>
+    </g>
+  </defs>
+  <path d="M0 0H1024V1024H0Z"/>
+  <g fill="white">
+    <use xlink:href="#bindings"/>
+    <!-- Star, open center band and split points -->
+    <path d="M128 90L143 262 211 190 157 283 233 299 158 316 211 404 144 339 128 531 112 339 46 405 99 316 23 299 99 282 47 187 113 262Z"/>
+    <circle cx="128" cy="299" r="24" fill="#070707"/>
+    <circle cx="128" cy="299" r="15"/>
+    <path d="M128 95V276L143 263ZM128 523V322L112 339ZM225 299H150L158 316ZM29 299H106L98 282Z" fill="#a5a5a5"/>
+    <g transform="translate(256 0)">
+      <use xlink:href="#bindings"/>
+      <!-- North pine, separate boughs and a cut stem -->
+      <path d="M128 88L139 494 145 522 112 522 119 494Z"/>
+      <use xlink:href="#tier" transform="translate(128 93) scale(.31 .57) translate(-128 -180)"/>
+      <use xlink:href="#tier" transform="translate(128 148) scale(.54 .66) translate(-128 -180)"/>
+      <use xlink:href="#tier" transform="translate(128 206) scale(.74 .81) translate(-128 -180)"/>
+      <use xlink:href="#tier" transform="translate(128 278) scale(.89 .92) translate(-128 -180)"/>
+      <use xlink:href="#tier" transform="translate(128 351) scale(1.06 .99) translate(-128 -180)"/>
+    </g>
+    <g transform="translate(512 0)">
+      <use xlink:href="#bindings"/>
+      <!-- Snow line and broken lozenge -->
+      <path d="M127 118L237 314 127 515 17 314Z" stroke="white" fill="none" stroke-dasharray="99 7 54 7 54 7" stroke-width="11"/>
+      <path d="M33 319L55 298 76 263 92 235 114 276 128 243 154 200 174 248 187 257 199 285 223 315 192 364 173 372 161 402 127 465 106 421 96 411 75 370 64 368Z"/>
+      <path fill="black" d="M154 222L127 273 125 290 93 354 122 318 136 284 143 297 155 271 163 299 170 287 191 319 187 295 171 263 151 248ZM92 253L71 298 47 321 65 318 83 299 82 314 95 278 108 296ZM123 414L142 372 127 391 115 364 117 400Z"/>
+    </g>
+    <g transform="translate(768 0)">
+      <use xlink:href="#bindings"/>
+      <!-- Diving kestrel, far wing -->
+      <path d="M92 345C49 332 31 300 39 264L74 166 65 239 85 196 74 257 94 230 87 269 105 249 93 282 109 268 107 334Z" fill="#ddd"/>
+      <path fill="black" d="M79 309Q40 287 57 239 53 283 79 309M78 290Q60 275 71 239Q69 270 78 290"/>
+      <!-- Tail feathers, body and blade of near wing -->
+      <path d="M84 318C113 292 142 326 161 360L235 392 227 404 179 383 229 421 219 432 178 399 209 443 195 450 170 412 183 459 166 458 152 404Q140 395 129 391Q99 373 81 390L67 405 65 429 54 414Q40 392 57 367Z"/>
+      <path d="M78 345C72 293 126 235 167 177L212 76Q216 129 184 188L230 109Q223 176 180 229L232 163Q221 226 168 265L220 223Q205 266 158 297L194 279Q175 312 137 325Q120 334 112 362Z"/>
+      <path d="M84 315Q171 218 192 152Q172 225 84 315M106 304Q170 255 201 195Q170 266 106 304M119 313Q164 288 193 253Q173 286 119 313M95 325Q136 289 156 282Q132 293 95 325M94 342Q114 317 153 307Q120 320 94 342M76 384L89 373 77 391 71 389Z" fill="black"/>
+      <!-- Reaching talons -->
+      <path d="M113 373L135 378 141 418 127 445 104 477Q84 470 79 487L66 510 82 498 94 483 92 512 104 498 109 485 127 491 118 479 142 458 154 426 152 390Z"/>
+    </g>
+  </g>
+</svg>

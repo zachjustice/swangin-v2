@@ -1,0 +1,104 @@
+extends RefCounted
+## Only interactive sessions read or write player settings and records.
+
+const Duel := preload("res://scripts/duel.gd")
+const Explorer := preload("res://scripts/explorer.gd")
+const FlightSettings := preload("res://scripts/flight_settings.gd")
+const PATH := "user://canopy.cfg"
+const SWITCHES := ["muted","music","tracking","fullscreen","assist"]
+const CHOICES := ["challenge","quality","swing_view"]
+const TOTALS := ["knockouts","matches","wins","best"]
+var active := false
+var muted := false
+var music := true
+var tracking := true
+var swing_view := 0
+var sensitivity := 1.
+var fullscreen := false
+var quality := 0
+var species := "raccoon"
+var assist := true
+var goal := Duel.ROUND_TARGETS.find(Duel.DEFAULT_TARGET)
+var tuning := FlightSettings.new()
+var bindings := Duel.ArenaKeys.new()
+var challenge := 1
+var matches := 0
+var wins := 0
+var best := 0
+var knockouts := 0
+
+
+func _init():
+	active = (DisplayServer.get_name()!="headless" and Engine.get_write_movie_path().is_empty()
+		and not OS.get_cmdline_args().has("--script") and not OS.get_cmdline_user_args().has("--no-save")
+		and not OS.get_cmdline_user_args().has("--profile-arena"))
+	if not active:
+		return
+	var config := ConfigFile.new()
+	if config.load(PATH)==OK:
+		restore(config)
+
+
+# Ignore malformed entries individually so valid settings survive.
+func restore(config: ConfigFile):
+	var saved_species: Variant = config.get_value("options","species",species)
+	if saved_species is String and saved_species in Explorer.MODELS:
+		species = saved_species
+	for key in SWITCHES:
+		var value: Variant = config.get_value("options",key,get(key))
+		if value is bool:
+			set(key,value)
+	var speed: Variant = config.get_value("options","sensitivity",sensitivity)
+	if (speed is int or speed is float) and is_finite(float(speed)):
+		sensitivity = clampf(float(speed),.5,2.)
+	for key in CHOICES:
+		var value: Variant = config.get_value("options",key,get(key))
+		if value is int:
+			set(key,clampi(value,0,2))
+	# Old saves recorded menu indices even when the player never changed
+	# the five-KO default. Carry deliberate ten-KO and endless choices over.
+	if config.has_section_key("options","round_target"):
+		var target: Variant = config.get_value("options","round_target")
+		if target is int and target in Duel.ROUND_TARGETS:
+			goal = Duel.ROUND_TARGETS.find(target)
+	else:
+		var old: Variant = config.get_value("options","goal",-1)
+		if old is int and old in [1,2]:
+			goal = old
+	tuning.restore(config)
+	bindings.restore(config)
+	for key in TOTALS:
+		var value: Variant = config.get_value("arena",key,get(key))
+		if value is int:
+			set(key,clampi(value,0,2147483647))
+	wins = mini(wins,matches)
+	best = mini(best,knockouts)
+
+
+func snapshot() -> ConfigFile:
+	var config := ConfigFile.new()
+	for key in SWITCHES+CHOICES+["sensitivity","species"]:
+		config.set_value("options",key,get(key))
+	config.set_value("options","round_target",Duel.ROUND_TARGETS[goal])
+	config.set_value("bindings","free_look",bindings.free_look)
+	config.set_value("bindings","quick_cast",bindings.quick_cast)
+	for key in FlightSettings.KNOBS:
+		config.set_value("movement",key,tuning.get(key))
+	for key in TOTALS:
+		config.set_value("arena",key,get(key))
+	return config
+
+
+func finish(won: bool):
+	matches += 1
+	wins += int(won)
+	save()
+
+
+func save():
+	if not active:
+		return
+	# Replace a previous save only once its successor is complete.
+	var temp := PATH+".tmp"
+	if snapshot().save(temp)!=OK or DirAccess.rename_absolute(temp,PATH)!=OK:
+		push_warning("Arena preferences could not be saved.")

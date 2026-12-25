@@ -1,0 +1,66 @@
+shader_type spatial;
+render_mode specular_disabled;
+#include "res://shaders/sunlit.gdshaderinc"
+
+// One material per rig. The exposed coat follows the species in each outfit.
+uniform vec3 neck;
+uniform vec3 arms;
+uniform vec3 paws;
+// Dither passing rivals to retain opaque depth and the warmed skinning pipeline.
+instance uniform float occlusion : hint_range(0.0, 1.0) = 0.0;
+instance uniform float protection : hint_range(0.0, 1.0) = 0.0;
+instance uniform float moon = 0.0;
+instance uniform vec3 sun = vec3(.4176,.6157,-.6683);
+instance uniform float marked = 0.0;
+varying float height;
+varying flat float finish;
+
+void vertex() {
+	height = VERTEX.y;
+	finish = floor(COLOR.a * 16.0);
+}
+
+void fragment() {
+	if (occlusion > 0.001) {
+		float noise = fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(0.06711, 0.00584))));
+		if (noise < occlusion) {
+			discard;
+		}
+	}
+	vec3 pigment = clamp(COLOR.rgb,vec3(.003),vec3(1.));
+	float edge = clamp(1. - dot(VIEW, NORMAL), .0, 1.);
+	if (finish == 2. || finish == 3. || finish == 4. || finish == 14.) {
+		if (finish == 2.) {
+			pigment *= neck;
+		} else if (finish == 4.) {
+			pigment *= arms;
+		} else if (finish == 14.) {
+			pigment *= paws;
+		}
+		pigment *= 1.14;
+	} else if (finish == 6.) {
+		pigment = vec3(.94,.536,.128);
+	} else if (finish == 7.) {
+		pigment = mix(vec3(.021,.014,.014),vec3(.81,.73,.61),smoothstep(.29,.40,pigment.r));
+	} else {
+		pigment = pigment*1.56 + vec3(.019,.018,.009);
+	}
+	ALBEDO = pigment;
+	float sunward = max(.0,dot(NORMAL,mat3(VIEW_MATRIX)*sun));
+	float rim = smoothstep(.76,.91,edge) * sunward;
+	EMISSION = pigment*(.22+.19*moon);
+	EMISSION += mix(vec3(.21,.087,.015),vec3(.19,.34,.52),moon)*rim;
+	EMISSION += vec3(.77,.32,.061)*marked*(.023+.65*edge*edge*edge);
+	EMISSION += pigment*marked*vec3(.39,.186,.045);
+	// Show immunity with a moving band and frosted edge. Reuse opaque depth and pipeline.
+	if (protection > 0.001) {
+		float band = abs(fract(clamp(height,-4.0,4.0) * 0.34 - TIME * 1.32) - 0.5);
+		float sweep = 1.0 - smoothstep(0.016, 0.085, band);
+		float frost = smoothstep(0.27, 0.94, edge);
+		EMISSION += vec3(0.25, 0.66, 0.95) * protection *
+			(0.48 * frost + sweep * (0.079 + 0.27 * frost));
+	}
+	if (finish == 8.0) {
+		EMISSION += vec3(.61,.63,.60);
+	}
+}

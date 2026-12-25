@@ -1,0 +1,464 @@
+extends "res://scripts/actor.gd"
+## Adds landing brakes and animation cues to the shared capsule controller.
+
+const BRAKE_WINDOW := .26
+const BRAKE_ACCELERATION := 64.
+const REACH_TO_FLOOR := 1.1
+const LANDING_TIME := .15
+const LANDING_SPEED := 4.
+const CAST_INTERVAL := .36
+const CAST_TAP := .20
+# A quarter turn takes at least a quarter second, even on a mouse flick.
+const SWING_TURN_RATE := TAU
+const BRAKE_HOLD := .18
+const FlightSettings := preload("res://scripts/flight_settings.gd")
+const SurfaceGrip := preload("res://scripts/surface_grip.gd")
+enum Pull { NORMAL, TRANSFER, WINCH }
+
+var warn := 0.
+var player_controlled := false
+var tuning := FlightSettings.new()
+var grip := SurfaceGrip.new()
+var _steer := Vector3.ZERO
+var steer_after_tap := Vector3.ZERO
+var swing_turn := .0
+var stagger := 0.
+var released := false
+var good_release := false
+var hang_time := 0.
+var air_time := 0.
+var _brake_capacity := tuning.brake_capacity
+var air_brake_left := _brake_capacity
+var air_braking := false
+var _jump_age := -1.
+var _jump_cut := INF
+var _air_tap := false
+var _air_jump := true
+var _exhausted := false
+var last_floor := Vector3.ZERO
+## The rig picks a limb using the attacker’s chest plus the predicted gap in metres.
+var strike_point := Vector3.INF
+var strike_eta := INF
+var _descended := false
+var _brake_left := 0.
+var _landing_left := .0
+var _bark_normal := Vector3.ZERO
+var _plant_left := 0.
+var _pull_cooldown := 0.
+var _pending_pull := 0.
+
+
+func spawn(at: Vector3) -> void:
+	super(at)
+	grip.reset()
+	warn = 0.
+	_steer = Vector3.ZERO
+	steer_after_tap = Vector3.ZERO
+	swing_turn = .0
+	stagger = 0.
+	released = false
+	good_release = false
+	hang_time = 0.
+	_descended = false
+	air_time = 0.
+	_brake_capacity = tuning.brake_capacity
+	air_brake_left = _brake_capacity
+	_air_jump = true
+	clear_jump()
+	last_floor = at
+	strike_point = Vector3.INF
+	strike_eta = INF
+	_brake_left = 0.
+	_landing_left = .0
+	_bark_normal = Vector3.ZERO
+	_plant_left = 0.
+	_pull_cooldown = 0.
+	_pending_pull = 0.
+
+
+func clear_jump():
+	_jump_age = -1.
+	_jump_cut = INF
+	_air_tap = false
+	air_braking = false
+	_exhausted = false
+
+
+func sync_brake_capacity():
+	# Keep the gauge at the same fraction when adjusting a live round.
+	if _brake_capacity!=tuning.brake_capacity:
+		air_brake_left = air_brake_left/_brake_capacity*tuning.brake_capacity
+		_brake_capacity = tuning.brake_capacity
+
+
+func _recharge(dt: float):
+	air_brake_left = minf(_brake_capacity,air_brake_left+dt*tuning.brake_recharge)
+
+
+# A jump from a support fires on press. In flight wait for release so a
+# sustained brake never spends the second jump or kicks the climber upwards.
+func jump_input(dt: float, pressed: bool, held: bool, rope_brake := false) -> bool:
+	if hooked:
+		# Pulling back brakes immediately, without turning a held jump into
+		# a second action when the rope catches.
+		if not rope_brake:
+			clear_jump()
+		_brake(dt,rope_brake)
+		return false
+	if grip.mode!=SurfaceGrip.Mode.FREE:
+		# While supported, only a fresh press can jump or mantle. Keep a
+		# continuous hold armed for the next drop or launch from the grip.
+		if pressed:
+			clear_jump()
+		if held:
+			_jump_age = maxf(.0,_jump_age)+dt
+		else:
+			clear_jump()
+		_recharge(dt)
+		return pressed
+	var jump := false
+	if pressed:
+		# A release and a fresh press can arrive between two physics ticks.
+		if _air_tap and _air_jump and not grounded and _plant_left<=.0:
+			velocity.y = maxf(velocity.y,JUMP_SPEED)
+			_air_jump = false
+		clear_jump()
+		_jump_age = .0
+		jump = grounded or _coyote_time>dt or _plant_left>.0
+		_air_tap = not jump
+	if not held:
+		# Releasing early trims only the extra rise of a rope jump.
+		if _jump_cut!=INF:
+			velocity.y = minf(velocity.y,_jump_cut)
+		if _air_tap:
+			if grounded or _plant_left>.0 or not _air_jump:
+				jump = true
+			else:
+				velocity.y = maxf(velocity.y,JUMP_SPEED)
+				_air_jump = false
+		clear_jump()
+	elif _jump_age>=.0:
+		_jump_age += dt
+		if _jump_age>=BRAKE_HOLD:
+			_air_tap = false
+			_jump_cut = INF
+	_brake(dt,_jump_age>=BRAKE_HOLD)
+	return jump
+
+
+func _brake(dt: float, requested: bool):
+	air_braking = requested and not grounded and not _exhausted and air_brake_left>.0
+	if air_braking:
+		air_brake_left = maxf(.0,air_brake_left-dt)
+		# Don't pulse on and off as single ticks of charge come back.
+		_exhausted = air_brake_left<.00001
+		if _exhausted:
+			air_brake_left = .0
+	else:
+		_recharge(dt)
+
+
+func jump_from_rope():
+	# Leave the horizontal arc intact in open air. A recent impact gives
+	# enough separation to clear the lip and steer back onto the branch.
+	var out := grip.spring_normal()
+	let_go()
+	clear_jump()
+	grip.reset()
+	_jump_buffer = .0
+	_coyote_time = .0
+	steer_after_tap = Vector3.ZERO
+	_jump_age = .0
+	_jump_cut = maxf(velocity.y,JUMP_SPEED)
+	velocity.y = maxf(velocity.y,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
+	velocity += out*maxf(.0,4.5-velocity.dot(out))
+
+
+static func turn_step(remaining: float, dt: float) -> float:
+	return clampf(remaining,-SWING_TURN_RATE*dt,SWING_TURN_RATE*dt)
+
+
+func _air_velocity(v: Vector3, wish: Vector3, dt: float) -> Vector3:
+	var turn := turn_step(swing_turn,dt)
+	swing_turn -= turn
+	return flight_velocity(v,wish,dt,hooked,air_braking,turn)
+
+
+# Both the capsule and the path display use this step before constraining the rope.
+func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braking: bool, turn := .0) -> Vector3:
+	# Rotate existing horizontal momentum before the rope sweep. Looking
+	# around adds neither speed nor lift and cannot start a stationary swing.
+	if attached and turn!=.0:
+		v = v.rotated(Vector3.UP,turn)
+	if not player_controlled or (attached and not braking):
+		return super._air_velocity(v,wish,dt)
+	var flat := v.slide(Vector3.UP)
+	var target := wish*run_speed*tuning.air_speed
+	if braking:
+		# Drag acts on excess speed, so the player can still run through the air.
+		var excess := maxf(.0,flat.length()-target.length())
+		flat = flat.limit_length(target.length()+excess*exp(-tuning.brake_drag*dt))
+		# Let gravity carry a jump over its apex. Cushion a fast fall without
+		# ever lifting the player or cancelling the downward glide.
+		var sink := -tuning.brake_fall
+		if v.y<sink:
+			v.y = lerpf(v.y,sink,1.-exp(-8.*dt))
+		else:
+			v.y = maxf(sink,v.y-GRAVITY*dt)
+	else:
+		v.y -= GRAVITY*dt
+	# Releasing the controls coasts. Full input keeps any extra speed along
+	# a swing or dash while letting the player steer out of sideways drift.
+	if wish!=Vector3.ZERO:
+		if wish.length_squared()>.99:
+			target += wish*maxf(.0,flat.dot(wish)-target.length())
+		flat = flat.move_toward(target,tuning.air_accel*dt)
+	return Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
+
+
+func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Launch:
+	if grip.mode!=SurfaceGrip.Mode.FREE:
+		incoming = grip.normal*4.+Vector3.UP*3.
+	var push_off := grounded or _coyote_time>0.
+	var span := point-chest()
+	var cast := _launch(span,incoming)
+	# Switches are immediate. The winch supplies its own pull, and tapping
+	# through several grips in succession cannot stack launch impulses.
+	if (pull==Pull.WINCH or _pull_cooldown>.0) and not push_off:
+		cast.velocity = incoming
+	elif pull==Pull.TRANSFER and not push_off:
+		# Catch the line now, then spread a strong sideways pull over the
+		# next few ticks. Only defer the inward part of the launch impulse.
+		var line := span.normalized()
+		cast.pending_pull = maxf(.0,cast.velocity.dot(line)-maxf(.0,incoming.dot(line))-1.5)
+		cast.velocity -= line*cast.pending_pull
+	# Push off from a foothold, tapering the stride for steep or short casts.
+	# A midair handoff keeps the incoming flight instead of adding another jump.
+	if push_off and span.y>2.5:
+		var along := span.slide(Vector3.UP)
+		var stride := minf(12.5,along.length()*.92)
+		var ahead := along.normalized()
+		cast.velocity += ahead*clampf(stride-cast.velocity.dot(ahead),.0,5.8)
+		cast.velocity.y = maxf(cast.velocity.y,lerpf(10.,12.25,smoothstep(3.,10.,span.y)))
+		cast.velocity = cast.velocity.limit_length(SPEED_LIMIT)
+		cast.lifted = true
+	return cast
+
+
+func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
+	if dead:
+		return
+	var cast := plan_launch(point,velocity,pull)
+	if grip.mode!=SurfaceGrip.Mode.FREE:
+		grip.release()
+	clear_jump()
+	_attach(point,cast)
+	swing_turn = .0
+	_pending_pull = cast.pending_pull
+	_pull_cooldown = CAST_INTERVAL
+	_brake_left = 0.
+	_landing_left = .0
+	_plant_left = 0.
+	released = false
+	good_release = false
+	hang_time = .0
+	_descended = false
+
+
+func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vector3, wind: float):
+	if grip.mode!=SurfaceGrip.Mode.FREE:
+		if dash!=Vector3.ZERO:
+			grip.release()
+		elif grip.traverse(self,climb,jump,dt,tuning.climb_speed):
+			# A cast from this hold carries the player's current steering input.
+			_steer = wish
+			_pull_cooldown = maxf(.0,_pull_cooldown-dt)
+			dash_cooldown = maxf(.0,dash_cooldown-dt)
+			protection = maxf(.0,protection-dt)
+			stagger = maxf(.0,stagger-dt/.30)
+			if grounded:
+				last_floor = position
+				_coyote_time = .11
+			return
+		jump = false
+	var incoming := velocity
+	step(dt,wish,jump,dash,wind)
+	grip.catch_contact(self,incoming,wish,dt)
+	if grip.mode!=SurfaceGrip.Mode.FREE:
+		air_braking = false
+		_air_tap = false
+		_air_jump = true
+		_brake_left = .0
+		_bark_normal = Vector3.ZERO
+		_plant_left = .0
+		_jump_buffer = .0
+		_coyote_time = .0
+		air_time = .0
+
+
+func in_window() -> bool:
+	# Wait for descent so the launch kick cannot trigger the release cue.
+	return hooked and _descended and hang_time>CAST_INTERVAL and velocity.length()>=10. and velocity.y>3.
+
+
+func release_velocity() -> Vector3:
+	if in_window() and chest().distance_to(anchor)>=rope_length-.12:
+		# An early release can still clear a rounded lip. A short tuck pulls
+		# along the taut line, preserving all tangential and sideways speed.
+		var line := chest().direction_to(anchor)
+		if line.y>.5 and velocity.y<7.25:
+			var tug := minf(4.8,(7.25-velocity.y)/line.y)
+			return (velocity+line*tug).limit_length(SPEED_LIMIT)
+	return velocity
+
+
+func let_go(pull_up := false) -> void:
+	if not hooked:
+		return
+	released = true
+	swing_turn = .0
+	_pending_pull = .0
+	good_release = in_window() or velocity.y>-3.
+	if pull_up:
+		velocity = release_velocity()
+	hooked = false
+
+
+func _over_floor(at: Vector3) -> bool:
+	if grounded:
+		return true
+	var ray := PhysicsRayQueryParameters3D.create(
+			at+Vector3.UP*.08,at-Vector3.UP*REACH_TO_FLOOR,collision_mask)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return not hit.is_empty() and hit.normal.y>=cos(floor_max_angle)
+
+
+## After a hit over walkable ground, briefly allow braking by steering back.
+func confirm_hit() -> void:
+	_brake_left = BRAKE_WINDOW if not hooked and _over_floor(global_position) else 0.
+
+
+func plant_velocity(at: Vector3, v: Vector3, wish: Vector3, span: float) -> Vector3:
+	var flat := Vector3(v.x,0,v.z)
+	var speed := flat.length()
+	if speed<3.:
+		return v
+	var forward := flat/speed
+	var pull := smoothstep(.46,.88,-wish.dot(forward))
+	if pull>0. and _over_floor(at):
+		# Brake along the path. The capsule still handles steering, friction and gravity.
+		v -= forward*minf(speed-3.,BRAKE_ACCELERATION*pull*span)
+	return v
+
+
+func settle(dt: float) -> void:
+	# After a win, brake only within reach of a deck. Airborne winners keep their momentum.
+	var flat := Vector3(velocity.x,.0,velocity.z)
+	var brake := (_brake_left>.0 and flat.length_squared()>36. and _over_floor(global_position))
+	step(dt,-flat.normalized() if brake else Vector3.ZERO,false,Vector3.ZERO,.0)
+
+
+# HUD warnings use mean velocity over the next third of a second at steady input.
+func drift() -> Vector3:
+	if grounded or grip.mode!=SurfaceGrip.Mode.FREE:
+		return velocity
+	return flight_velocity(velocity,_steer,.175,hooked,air_braking)
+
+
+# A sideways approach carries some of the impact around the trunk. A climber
+# steering into bark can also plant once in the air and jump back out.
+func _tree_contact(dt: float, incoming: Vector3):
+	if grounded or dead:
+		_bark_normal = Vector3.ZERO
+		_plant_left = .0
+		return
+	_plant_left = maxf(.0,_plant_left-dt)
+	# Leave rising jumps and dashes on their existing trajectory.
+	if not hooked and velocity.y>0.:
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var normal := hit.get_normal()
+		# Heartwood shape zero excludes the deck and truss.
+		if absf(normal.y)>.55 or hit.get_collider_shape_index()!=0 or not hit.get_collider().has_meta(&"bark"):
+			continue
+		var out := normal.slide(Vector3.UP).normalized()
+		var approach := -incoming.dot(out)
+		var side := out.cross(Vector3.UP)
+		var across := velocity.dot(side)
+		if approach>2. and absf(across)>3. and velocity.length_squared()<incoming.length_squared():
+			var carry := side*signf(across)*minf(approach*.25,3.)
+			if not hooked or carry.dot(chest()-anchor)<=.0:
+				velocity = (velocity+carry).limit_length(minf(SPEED_LIMIT,incoming.length()))
+		if not hooked and _bark_normal==Vector3.ZERO and _steer.dot(out)<-.15:
+			_bark_normal = out
+			velocity.y = maxf(velocity.y,-2.8)
+			# Fast passes leave the tree sooner than a head-on plant.
+			_plant_left = minf(.24,2.4/maxf(1.,velocity.length()))
+		break
+	if _plant_left>0. and _jump_buffer>0. and not hooked:
+		# A buffered wall jump takes priority over grabbing the same contact.
+		grip.release()
+		velocity = velocity.slide(_bark_normal)+_bark_normal*8.
+		velocity.y = JUMP_SPEED
+		velocity = velocity.limit_length(SPEED_LIMIT)
+		_plant_left = .0
+		_jump_buffer = .0
+
+
+func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
+	_pull_cooldown = maxf(.0,_pull_cooldown-dt)
+	if _pending_pull>.0:
+		if hooked and wind==.0 and dash==Vector3.ZERO:
+			var gain := minf(_pending_pull,dt*72.)
+			velocity += chest().direction_to(anchor)*gain
+			_pending_pull -= gain
+		else:
+			_pending_pull = .0
+	var airborne := not grounded
+	if _landing_left>.0:
+		if airborne or dead or hooked or jump or _jump_buffer>dt or dash!=Vector3.ZERO or velocity.y>.0:
+			_landing_left = .0
+		else:
+			# Leave a short stride to react, then let normal ground acceleration
+			# return to a run. A change of direction is still immediate.
+			var flat := velocity.slide(Vector3.UP).limit_length(LANDING_SPEED)
+			velocity.x = flat.x
+			velocity.z = flat.z
+			wish = wish.limit_length(LANDING_SPEED/run_speed)
+			_landing_left = maxf(.0,_landing_left-dt)
+	if _brake_left>0.:
+		if dead or jump or dash!=Vector3.ZERO:
+			_brake_left = .0
+		else:
+			var span := minf(dt,_brake_left)
+			_brake_left -= span
+			velocity = plant_velocity(global_position,velocity,wish,span)
+	stagger = maxf(.0,stagger-dt/.30)
+	hang_time = hang_time+dt if hooked else 0.
+	_steer = wish
+	var incoming := velocity
+	super(dt,wish,jump,dash,wind)
+	if get_slide_collision_count()>0:
+		swing_turn = .0
+	if dash!=Vector3.ZERO:
+		_plant_left = .0
+	_tree_contact(dt,incoming)
+	if hooked and velocity.y<-.45:
+		_descended = true
+	if grounded and not dead:
+		_air_jump = true
+		air_braking = false
+		if airborne and not hooked:
+			if player_controlled:
+				# Preserve the speed of a strike on this sweep. Ignore small steps
+				# and let a live dash finish before applying any landing brake.
+				var speed := velocity.slide(Vector3.UP).length()
+				if air_time>=.16 and dash_cooldown<=DASH_PERIOD-.45 and speed>=run_speed*.75:
+					_landing_left = LANDING_TIME
+			elif air_time>.4 and dash==Vector3.ZERO and wish.dot(velocity)<.15:
+				velocity = velocity.limit_length(12.3)
+		air_time = 0.
+		last_floor = position
+	else:
+		air_time += dt

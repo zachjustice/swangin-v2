@@ -1,0 +1,54 @@
+#!/bin/sh
+# Requires import. Godot can exit zero on timeout. Check completion markers and engine errors.
+set -eu
+cd "$(dirname "$0")/.."
+engine=${GODOT:-godot}
+export HOME="$PWD/build/home"
+mkdir -p "$HOME" build/checks
+
+check() {
+    id=$1
+    script=$2
+    complete=$3
+    shift 3
+    log="build/checks/$id.log"
+    if ! "$engine" --headless --path game --fixed-fps 60 --quit-after 16000 \
+            --log-file "$PWD/build/checks/$id-engine.log" --script "../$script.gd" "$@" > "$log" 2>&1 ||
+            grep -Eq 'ERROR:|SCRIPT ERROR|Warning treated as error' "$log" ||
+            ! grep -Fq "$complete" "$log"; then
+        printf '\nFailed in %s\n' "$id" >&2
+        tail -60 "$log" >&2
+        exit 1
+    fi
+    grep -F "$complete" "$log" | tail -1
+}
+
+check grove tests/smoke 'Grove smoke test.'
+check hardware tests/relic_review 'Model review passed'
+check outposts tests/relic_review 'Model review passed' -- --outpost
+check lookouts tests/relic_review 'Model review passed' -- --lookouts
+check standards tests/relic_review 'Model review passed' -- --standards
+check ridge tests/relic_review 'Model review passed' -- --ridge
+check kite tests/kite_review 'Red kite checked'
+check boughs tests/forest_review 'landings and overhead boughs passed'
+check decks tests/forest_collision 'Forest  '
+check cast tests/explorer_review 'Explorer passed'
+check controls tests/controller 'Controller  '
+check steering tests/steering 'Camera steering  '
+check air tests/air_control 'Air control  '
+check swing tests/swing 'Three Oaks swing'
+check forecast tests/forecast 'Trajectory  '
+check flight tests/movement_review 'Movement review' -- --flight --no-save
+check brake tests/movement_review 'Movement review' -- --brake --no-save
+check impact tests/movement_review 'Movement review' -- --impact --no-save
+check climbing tests/climbing 'Climbing  '
+check grips tests/movement_review 'Movement review' -- --climb --no-save
+check view tests/view 'Three Oaks camera passed'
+check arena tests/gameplay 'Canopy Adventure  '
+check shared tests/classic_gameplay 'Gameplay passed'
+check recovery tests/replay 'Recorder collected'
+check match tests/replay 'Recorder collected' -- --demo
+check bout tests/bout 'RESULT Regular' -- --regular --seed=16
+check sound tools/soundtrack_check 'Arena audio check passed'
+check score tools/soundtrack_check 'Arena audio check passed' -- --bout
+printf '\nAll arena checks passed. Logs are in build/checks/.\n'

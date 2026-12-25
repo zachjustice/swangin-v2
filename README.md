@@ -1,0 +1,89 @@
+# Canopy Adventure
+
+Swing through **Three Oaks** against Bram, Ash and Iris. Two wooden porches face a mossy fork that grows from the middle tree. There’s open air on both sides, with lower branches to catch you if you fall. The first player to **100 knockouts** wins by default.
+
+[![Swinging over the gorge](docs/swing.jpg)](docs/gameplay.mp4)
+
+[Watch a full match](docs/gameplay.mp4) · [See the grove from above](docs/three-oaks/above.jpg) · [See the crossing from the side](docs/three-oaks/crossing.jpg) · [See the first swing](docs/three-oaks/first-swing.jpg)
+
+## Play
+
+On macOS, open **Canopy Adventure.app** in `build/delivery/` after building the game. With Godot 4.8 installed, double-click **Play Canopy Adventure.command**, run `make run`, or open `game/project.godot` and press F5.
+
+Choose a [ranger](docs/review/explorer-cast.jpg) on the title screen with **← / →**, **A / D**, the D-pad or the arrows below the portrait. The raccoon, panda, squirrel, bear and fox all wear your green outfit when you play them. If you pick a rival’s animal, the panda takes that spot in the rival’s usual outfit. Your choice carries over to the next game.
+
+## First swing
+
+At the yellow porch, **hold Left Alt (Left Option on Mac) and tap W**. Keep Alt down through the first lift and dip. When the amber cue appears on the upswing, choose where to land.
+
+- **Mossy fork** — Release Alt and coast onto the branch.
+- **Blue porch** — Keep Alt down and tap W again to switch branches. Let the new swing dip, then release Alt on the next rise.
+
+In the air, a **solid mint line** traces your jump, fall or swing. An open ring marks a likely landing. The line turns **red** and ends in an **×** if you’re headed into an obstacle.
+
+The line looks 1.5 seconds ahead by default and ends at the first contact with the arena or its boundary. It assumes you keep steering, braking and reeling the same way. Moving rivals can change the outcome.
+
+Brackets highlight reachable grapple points. Release and press the grapple button again to switch to the highlighted grip.
+
+Turn the camera to steer a swing, even after you lift W. Hold **Left Ctrl** to look around without turning your character or changing course. Release it to face the new view.
+
+Short taps pick branches. Hold a direction for more than a fifth of a second to steer, or start moving before pressing Alt to steer from the start. To trim your speed, press briefly against the direction of travel after letting go. If you land on the limb just past the blue porch, press C to face the fork and walk forward onto the boards.
+
+| While holding Alt | Where the next cast goes |
+| --- | --- |
+| W | Ahead |
+| S | Behind on the first cast. Once attached, S brakes on the same rope. |
+| A or D | Left or right |
+| Q or E | Diagonally forward to the left or right |
+| R | High into the canopy |
+| F | Up out of a fall, with automatic reeling from below |
+
+Each press looks for reachable wood. If the direction is clear sky, you keep your current rope. To climb out from under a porch, keep Alt down after tapping F until you clear the boards. Tap a direction for a new swing or let go and steer in.
+
+## Braking and climbing
+
+**On the rope**, press **S** or pull the left stick back to slow down while staying attached. Let go of the grapple to coast. Press **Space** (gamepad **A**) anywhere in the swing to jump off instead. Hold it for more height, then keep holding to glide. Release the grapple button before casting again.
+
+If you hit a branch mid-swing, jump off just after impact to spring clear, then steer back toward the lip. You can do this even if you’ve used your double jump. Catch the edge and hold **W** or push the left stick forward to climb up.
+
+**Off the rope**, tap **Space** or **A** to jump. Tap again in the air for a double jump. Hold the same button to ease into a **5 m/s descent** and slow sideways drift. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
+
+Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. Let go of the direction to coast. A fast swing or dash can carry you faster.
+
+Fast landings briefly slow you down, even with forward held. Let go to stop or keep moving to return to a run. Active dashes and landings with a rope attached keep their momentum.
+
+Let go of the rope and steer into wood as you fall to catch it. Use the left stick on a gamepad for the same movements.
+
+| Where you catch | Move | Leave |
+| --- | --- | --- |
+| Deck or branch edge | A/D to shimmy, W or Space to pull up | S to drop, S + Space to jump away |
+| Trunk or branch side | W/S to climb up or down, A/D to move around | Space to jump away |
+
+You can cast a new rope from either hold. If a railing blocks a pull-up, shimmy to a clear spot first. The default 2.5× climb speed takes you up a trunk at 7 m/s.
+
+## Other controls
+
+- **Move** — Face the camera’s heading. Use W to run forward, A/D to strafe, or S to back up. The left stick works too.
+- **Aim** — Look and steer a swing with the mouse or right stick. Press C or click the right stick to recenter or find high wood from a low branch.
+- **Manual swing** — Hold left mouse, F or RT. Reel in with Q or LB and let line out with E or RB. When using Alt to swing, adjust the line with the mouse wheel.
+- **Strike** — Hold right mouse or LT to track a rival. Dash with Shift or X.
+- **Score** — Reach 10 m/s and hit a rival moving more than 0.5 m/s slower. Either player’s shield forces a bounce.
+
+**How to Play** lists the keyboard and gamepad controls. To change **Free Look** or **Quick Cast**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking the other action’s key swaps the two. Press Esc to cancel.
+
+## Tuning a round
+
+Open **Settings → Movement & paths** from the title screen or the pause menu. Drag a slider, click its − or +, or use the left and right keys or D-pad. Changes apply immediately and are saved when you leave the page. **Reset defaults** restores just this page.
+
+- Adjust air speed and how quickly you change direction.
+- Set braked descent, sideways drag, brake duration and recharge rate.
+- Change how fast you climb, shimmy and pull up.
+- Set the flight path to look 0.5 to 3 seconds ahead or switch it off.
+
+**Settings → Round target** offers 5, 10 or 100 KOs and endless play. The round target and rival difficulty take effect next round.
+
+## Development
+
+The [project guide](CLAUDE.md) covers testing and visual review. The [Three Oaks playtests](docs/three-oaks/integration.md) cover the crossing, return, camera and performance. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
+
+`make check` uses a short five-KO round for the recorded match. To play through the full default target with simulated input after import, run `godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16 --target=100 --no-save`.

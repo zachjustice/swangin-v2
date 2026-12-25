@@ -1,0 +1,326 @@
+extends SceneTree
+## Fly into real bark and porch edges. Only player inputs drive the climb.
+
+const Canopy := preload("res://scripts/canopy.gd")
+const Playback := preload("res://scripts/playback.gd")
+const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
+const PORCH := Vector3(5.5,-.6,22.7)
+const OAK := Vector3(-11.5,7,-1.6)
+const BOUGH := Vector3(5.45,-4.7,16)
+var world: Canopy
+var run: Canopy.Duel
+var hero: Canopy.Duel.Climber
+var pad: Playback
+var checks := 0
+var failures := 0
+
+
+func _initialize():
+	play.call_deferred()
+
+
+func expect(ok: bool, label: String):
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("Climbing check failed: %s at %s, mode %s" % [label,hero.position,Mode.keys()[hero.grip.mode]])
+
+
+func ticks(n: int):
+	for frame in n:
+		await physics_frame
+
+
+func hold(key: Key, count: int):
+	pad.key(key,true)
+	await ticks(count)
+	pad.key(key,false)
+
+
+func setup_fall(at: Vector3):
+	world.start(false)
+	for brain in run._brains:
+		brain.wait = 100.
+	# Keep the west recovery limb clear of opponents.
+	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
+	hero.spawn(at)
+	hero.velocity = Vector3(-9,-4,0) if at==OAK else Vector3(-8,-3,0)
+
+
+func approach(at: Vector3):
+	setup_fall(at)
+	await ticks(25)
+	var mode := Mode.WALL if at==OAK else Mode.LEDGE
+	expect(hero.grip.mode==mode and not hero.grounded and not hero.hooked,
+			"catch in free flight from "+str(at))
+	var start := hero.position
+	await ticks(24)
+	expect(hero.grip.mode==mode and hero.position.distance_to(start)<.12,"stay put with no input")
+
+
+func ledges():
+	await approach(PORCH)
+	var hang := hero.position
+	var right := Vector3.UP.cross(hero.grip.normal)
+	await hold(KEY_D,22)
+	expect(hero.grip.mode==Mode.LEDGE and (hero.position-hang).dot(right)>1.,"scoot to the right")
+	await hold(KEY_A,22)
+	await ticks(8)
+	expect(hero.grip.mode==Mode.LEDGE and hero.position.distance_to(hang)<.25,"scoot back left")
+	pad.press(KEY_SPACE)
+	await ticks(6)
+	expect(hero.grip.mode==Mode.MANTLE and hero.position.y>hang.y,"Space starts a pull-up")
+	await ticks(20)
+	expect(hero.grip.mode==Mode.FREE and hero.grounded and absf(hero.position.y)<.08,"stand on the porch")
+	await approach(BOUGH)
+	hang = hero.position
+	await hold(KEY_D,18)
+	expect(hero.grip.mode==Mode.LEDGE and hero.position.distance_to(hang)>.22,
+			"follow the curved rim in both directions")
+	await hold(KEY_A,18)
+	await ticks(10)
+	expect(hero.position.distance_to(hang)<.25,"return along the rounded bough")
+	await hold(KEY_W,16)
+	await ticks(42)
+	expect(hero.grip.mode==Mode.FREE and hero.grounded and hero.position.y> -4.5,"W climbs onto a curved bough")
+	await approach(PORCH)
+	hang = hero.position
+	await hold(KEY_S,18)
+	expect(hero.grip.mode==Mode.FREE and hero.position.y<hang.y-.4,"drop clear without immediately regrabbing")
+	await approach(PORCH)
+	pad.key(KEY_S,true)
+	pad.press(KEY_SPACE)
+	await ticks(3)
+	pad.key(KEY_S,false)
+	expect(hero.grip.mode==Mode.FREE and hero.velocity.x>3. and hero.velocity.y>5.,"jump away from the rim")
+	await approach(Vector3(5.58,-.9,24.))
+	pad.press(KEY_SPACE)
+	await ticks(3)
+	expect(hero.grip.mode==Mode.LEDGE and hero.grip.blocked,"retain a hold below a rail")
+	await hold(KEY_D,54)
+	pad.press(KEY_SPACE)
+	await ticks(45)
+	expect(hero.grounded,"shimmy clear before pulling over the rail")
+	# The rail spans this part of the porch. A blocked climb must leave the
+	# hands on the edge so the player can move sideways to a clear spot.
+	await approach(Vector3(5.5,-.6,24.71))
+	hang = hero.position
+	pad.press(KEY_SPACE)
+	await ticks(42)
+	expect(hero.grip.mode==Mode.LEDGE and hero.position.distance_to(hang)<.1,"rail blocks the pull-up")
+
+
+func wall():
+	await approach(OAK)
+	var start := hero.position
+	await hold(KEY_W,24)
+	await ticks(8)
+	expect(hero.grip.mode==Mode.WALL and hero.position.y>start.y+2.4,"climb up the oak")
+	await hold(KEY_S,24)
+	await ticks(8)
+	expect(hero.grip.mode==Mode.WALL and absf(hero.position.y-start.y)<.35,"climb back down")
+	var right := Vector3.UP.cross(hero.grip.normal)
+	await hold(KEY_D,32)
+	expect(hero.grip.mode==Mode.WALL and (hero.position-start).dot(right)>.45,"move around the trunk")
+	var outward := hero.grip.normal
+	pad.key(KEY_SPACE,true)
+	await ticks(3)
+	expect(hero.grip.mode==Mode.FREE and hero.velocity.dot(outward)>4. and hero.velocity.y>6.,"spring from bark")
+	await ticks(20)
+	expect(hero.air_braking,"hold jump to brake after leaving the trunk")
+	pad.key(KEY_SPACE,false)
+
+	# Buffer the spring just before reaching the bark with no air jump left.
+	setup_fall(OAK)
+	world.camera.start(false)
+	world.camera.yaw = PI*.5
+	world.camera._look_time = 1.
+	hero._air_jump = false
+	hero._coyote_time = .0
+	pad.key(KEY_W,true)
+	await ticks(5)
+	expect(hero.grip.mode==Mode.FREE and not hero.is_on_wall(),"buffer before contacting the bark")
+	pad.press(KEY_SPACE)
+	# Check the spring before steering into the trunk reverses it.
+	await ticks(7)
+	pad.key(KEY_W,false)
+	expect(hero.grip.mode==Mode.FREE and hero.velocity.y>5. and hero.velocity.x>2.,
+			"buffered spring takes priority over catching the trunk")
+
+
+func swing_contact():
+	for delay in [0,4,12]:
+		setup_fall(BOUGH)
+		var branch := run._ray(hero.chest(),Vector3(7,10.5,20.3))
+		hero.launch_hook(branch.position)
+		hero.reel(5.)
+		hero.velocity = Vector3(-9,-3,0)
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		for frame in 20:
+			await physics_frame
+			if hero.get_slide_collision_count():
+				break
+		expect(hero.get_slide_collision_count()>0,"swing makes contact with the rounded bough")
+		await ticks(delay)
+		expect(hero.hooked and hero.grip.mode==Mode.FREE,"contact leaves a held rope attached")
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		await ticks(16)
+		if delay==12:
+			expect(hero.grip.mode==Mode.FREE,"no snap back after falling past the bough")
+		else:
+			expect(hero.grip.mode==Mode.LEDGE,"release on or just after contact catches the rim")
+			await ticks(24)
+			expect(hero._pull_cooldown==.0,"a hanging climber regains the full grapple")
+
+
+func jump_to_bough(aim_for_lip: bool):
+	setup_fall(BOUGH)
+	world.camera.start(false)
+	world.camera.yaw = PI*.5
+	world.camera._look_time = 3.
+	var branch := run._ray(hero.chest(),Vector3(7,10.5,20.3))
+	hero.launch_hook(branch.position)
+	hero.reel(5.)
+	hero.velocity = Vector3(-9,-3,0)
+	hero._air_jump = false
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	for frame in 20:
+		await physics_frame
+		if hero.get_slide_collision_count():
+			break
+	expect(hero.hooked and hero.get_slide_collision_count()>0,"hit wood while swinging")
+	await ticks(6)
+	pad.key(KEY_SPACE,true)
+	await ticks(2)
+	expect(not hero.hooked and hero.velocity.x>2. and hero.velocity.y>10.,
+			"spring clear of wood without needing a double jump")
+	if aim_for_lip:
+		# Coming back late leaves the feet below the edge. Keep steering
+		# into the lip to catch it, pull over and stand on the bough.
+		await ticks(68)
+		pad.key(KEY_W,true)
+		var caught := false
+		var climbed := false
+		for frame in 75:
+			await physics_frame
+			caught = caught or hero.grip.mode==Mode.LEDGE
+			climbed = climbed or hero.grip.mode==Mode.MANTLE
+			if hero.grounded:
+				break
+		expect(caught and climbed,"jump back to the lip and climb without another button press")
+	else:
+		await ticks(9)
+		pad.key(KEY_W,true)
+		await ticks(12)
+		pad.key(KEY_W,false)
+		# Glide down over the landing ring, then plant on the curved surface.
+		await ticks(45)
+		pad.key(KEY_SPACE,false)
+		await ticks(30)
+	pad.key(KEY_W,false)
+	pad.key(KEY_SPACE,false)
+	expect(not hero.hooked,"the old mouse hold cannot pull the player back into the branch")
+	expect(hero.grounded and hero.position.y> -4.6,"steer back to the top of the bough")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+
+func overhang():
+	setup_fall(Vector3(-11,-5,-.5))
+	hero.velocity = Vector3(-9,-4,0)
+	await ticks(22)
+	await hold(KEY_W,170)
+	var high := hero.position
+	expect(hero.grip.mode==Mode.WALL and high.y> -3.,"climb to the underside of a limb")
+	await hold(KEY_S,40)
+	expect(hero.grip.mode==Mode.WALL and hero.position.y<high.y-1.,"back down from an overhang")
+	setup_fall(Vector3(-3,5,-26))
+	hero.velocity = Vector3(-9,-4,0)
+	await ticks(22)
+	expect(hero.grip.mode==Mode.WALL,"catch the blue-side trunk above the deck")
+	pad.key(KEY_S,true)
+	for i in 92:
+		await ticks(1)
+		if hero.grounded:
+			break
+	pad.key(KEY_S,false)
+	expect(hero.grip.mode==Mode.FREE and hero.grounded,"step onto the deck at the foot of the trunk")
+
+
+func exits():
+	for start in [OAK,PORCH]:
+		await approach(start)
+		pad.key(KEY_ALT,true)
+		pad.press(KEY_F)
+		await ticks(10)
+		expect(hero.grip.mode==Mode.FREE and hero.hooked,"swing away from "+str(start))
+		pad.key(KEY_ALT,false)
+	await approach(OAK)
+	pad.press(KEY_R)
+	await ticks(2)
+	expect(hero.dead and hero.grip.mode==Mode.FREE,"release on a knockout")
+	await ticks(115)
+	expect(not hero.dead and hero.grip.mode==Mode.FREE and hero.grounded,"respawn detached")
+
+
+func brake_through_grip():
+	setup_fall(Vector3(6.5,-.08,22.7))
+	hero._coyote_time = .0
+	pad.key(KEY_SPACE,true)
+	await ticks(41)
+	expect(hero.grip.mode==Mode.LEDGE and not hero.air_braking,"catch pauses a held brake")
+	await hold(KEY_S,6)
+	await ticks(40)
+	expect(hero.air_braking and absf(hero.velocity.y+5.)<.01,"continue a held glide after dropping")
+	pad.key(KEY_SPACE,false)
+	setup_fall(OAK)
+	hero._coyote_time = .0
+	pad.key(KEY_SPACE,true)
+	await ticks(41)
+	pad.key(KEY_SPACE,false)
+	pad.key(KEY_SPACE,true)
+	await ticks(7)
+	expect(not hero.air_braking and hero.velocity.y>7. and hero.grip.mode==Mode.FREE,
+			"same-tick repress starts a fresh wall jump before braking")
+	pad.key(KEY_SPACE,false)
+
+
+func speed_range():
+	for speed: float in [1.,4.]:
+		hero.tuning.climb_speed = speed
+		await approach(OAK)
+		var start := hero.position
+		await hold(KEY_W,18)
+		expect(hero.grip.mode==Mode.WALL and absf(hero.position.y-start.y-.71*speed)<.15,
+				"scale the vertical climb at %.1fx speed"%speed)
+		await approach(PORCH)
+		start = hero.position
+		await hold(KEY_D,12)
+		expect(hero.grip.mode==Mode.LEDGE and absf(hero.position.distance_to(start)-.29*speed)<.10,
+				"scale the shimmy at %.1fx speed"%speed)
+		pad.press(KEY_SPACE)
+		await ticks(22)
+		expect(hero.grounded==(speed>1.),"scale pull-up time at %.1fx speed"%speed)
+		await ticks(20)
+		expect(hero.grounded and hero.grip.mode==Mode.FREE,"clear the lip at %.1fx speed"%speed)
+
+
+func play():
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	run = world.session
+	hero = run.player
+	pad = Playback.new(root,world)
+	run.bot_random.seed = 17
+	await ticks(10)
+	await ledges()
+	await wall()
+	await swing_contact()
+	await jump_to_bough(false)
+	await jump_to_bough(true)
+	await overhang()
+	await exits()
+	await brake_through_grip()
+	await speed_range()
+	print("Climbing  ",checks," checks  ",failures," failures")
+	world.shutdown(1 if failures else 0)

@@ -1,0 +1,395 @@
+extends Node
+## Keep pad state separate so releasing one binding preserves the others.
+
+const MOVE_DEADZONE := .18
+const LOOK_DEADZONE := .16
+const TRIGGER_ON := .35
+const TRIGGER_OFF := .19
+const RESET_SECONDS := 1.
+const RADIANS_PER_PIXEL := .00244
+const TURN_RATE := Vector2(3.84, 2.58)
+const NAV_STICK := -2
+const DIRECTIONS := {
+	JOY_BUTTON_DPAD_UP: KEY_UP,
+	JOY_BUTTON_DPAD_LEFT: KEY_LEFT,
+	JOY_BUTTON_DPAD_DOWN: KEY_DOWN,
+	JOY_BUTTON_DPAD_RIGHT: KEY_RIGHT,
+}
+const BUTTONS := [
+	JOY_BUTTON_A,
+	JOY_BUTTON_B,
+	JOY_BUTTON_X,
+	JOY_BUTTON_Y,
+	JOY_BUTTON_LEFT_SHOULDER,
+	JOY_BUTTON_RIGHT_SHOULDER,
+	JOY_BUTTON_RIGHT_STICK,
+	JOY_BUTTON_START,
+	JOY_BUTTON_BACK,
+]
+
+var move := Vector3.ZERO
+var jump_held := false
+var swing := false
+var track := false
+var wind := .0
+var scores := false
+var using_pad := false
+var reset_fraction := .0
+
+var _run
+var _camera
+var _hud
+var _device := -1
+var _removed := {}
+var _page := -1
+var _playing := false
+var _focused := true
+var _buttons := {}
+var _left := Vector2.ZERO
+var _right := Vector2.ZERO
+var _lt := .0
+var _rt := .0
+var _block_left := false
+var _block_right := false
+var _block_lt := false
+var _block_rt := false
+var _resume_grip := false
+var _shorten := false
+var _lengthen := false
+var _jump := false
+var _dash := false
+var _center := false
+var _resetting := false
+var _nav_source := -1
+var _nav_key := KEY_NONE
+var _repeat := .0
+
+
+func setup(run, camera, hud):
+	_run = run
+	_camera = camera
+	_hud = hud
+	_run.controller = self
+	_hud.controller = self
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_physics_priority = -10
+	Input.joy_connection_changed.connect(_connection)
+	for id in Input.get_connected_joypads():
+		_connection(id, true)
+	_sync()
+
+
+func _connection(id: int, connected: bool):
+	if connected:
+		_removed.erase(id)
+		if _device < 0:
+			_device = id
+			_sample_device()
+		return
+	# Ignore late input from a removed device until it reconnects.
+	_removed[id] = true
+	if id != _device:
+		return
+	var engaged := using_pad or jump_held or swing or track or move != Vector3.ZERO or wind != .0
+	var pause_game: bool = engaged and _hud.page == _hud.Page.PLAY and not get_tree().paused
+	_device = -1
+	using_pad = false
+	_buttons.clear()
+	_left = Vector2.ZERO
+	_right = Vector2.ZERO
+	_lt = .0
+	_rt = .0
+	_resume_grip = false
+	_clear()
+	if pause_game:
+		_menu_key(KEY_ESCAPE)
+
+
+func _sample_device():
+	# Held controls must return to neutral after reconnecting or regaining focus.
+	if _device in Input.get_connected_joypads():
+		_buttons.clear()
+		for key in BUTTONS + DIRECTIONS.keys():
+			if Input.is_joy_button_pressed(_device, key):
+				_buttons[key] = true
+		_left.x = Input.get_joy_axis(_device, JOY_AXIS_LEFT_X)
+		_left.y = Input.get_joy_axis(_device, JOY_AXIS_LEFT_Y)
+		_right.x = Input.get_joy_axis(_device, JOY_AXIS_RIGHT_X)
+		_right.y = Input.get_joy_axis(_device, JOY_AXIS_RIGHT_Y)
+		_lt = Input.get_joy_axis(_device, JOY_AXIS_TRIGGER_LEFT)
+		_rt = Input.get_joy_axis(_device, JOY_AXIS_TRIGGER_RIGHT)
+	_clear()
+
+
+func _notification(what: int):
+	if not _hud:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focused = false
+		_resume_grip = false
+		# A release outside the game never reaches the paused input handler.
+		_run._pressed.erase(KEY_SPACE)
+		_clear()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
+		_sample_device()
+
+
+func _clear():
+	move = Vector3.ZERO
+	jump_held = false
+	swing = false
+	track = false
+	scores = false
+	wind = .0
+	_shorten = false
+	_lengthen = false
+	_jump = false
+	_dash = false
+	_center = false
+	_resetting = false
+	reset_fraction = .0
+	_nav_source = -1
+	_block_left = _left.length() > MOVE_DEADZONE
+	_block_right = _right.length() > LOOK_DEADZONE
+	_block_lt = _lt > TRIGGER_OFF
+	_block_rt = _rt > TRIGGER_OFF
+
+
+func release_swing():
+	# After jumping off, even a noisy held trigger must cross neutral
+	# before it can fire another rope.
+	swing = false
+	_resume_grip = false
+	_block_rt = _rt > TRIGGER_OFF
+
+
+func _sync():
+	var playing: bool = (
+		_hud.page == _hud.Page.PLAY
+		and not get_tree().paused
+		and _run.state == _run.ACTIVE
+		and _run.intro <= .0
+		and not _run.player.dead
+	)
+	if _page == _hud.page and playing == _playing:
+		return
+	# A menu confirmation or a fresh round must never start a jump. Preserve
+	# only an uninterrupted hold that the climber has already started timing.
+	var keep_jump: bool = jump_held and (playing or get_tree().paused) and _run.player._jump_age >= .0
+	if _playing and get_tree().paused:
+		_resume_grip = swing and _run.player.hooked
+	var keep_scores: bool = scores and _page == _hud.page
+	_clear()
+	jump_held = keep_jump
+	scores = keep_scores
+	_playing = playing
+	_page = _hud.page
+	if playing and _resume_grip and _run.player.hooked and _rt > TRIGGER_OFF:
+		swing = true
+		_block_rt = false
+	if not get_tree().paused:
+		_resume_grip = false
+
+
+func _accepts(event: InputEvent) -> bool:
+	if event.device in _removed or (_device >= 0 and _device != event.device):
+		return false
+	if event is InputEventJoypadButton:
+		return event.button_index in BUTTONS or event.button_index in DIRECTIONS
+	if event is InputEventJoypadMotion:
+		return event.axis >= JOY_AXIS_LEFT_X and event.axis <= JOY_AXIS_TRIGGER_RIGHT
+	return false
+
+
+func _input(event: InputEvent):
+	if not _hud or not _focused:
+		return
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
+		# The paused duel misses releases. Space may be pressed again to
+		# select Resume, so its physical state alone can't prove continuity.
+		if event is InputEventKey and not event.pressed and get_tree().paused:
+			var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
+			_run.release_binding(_run.ArenaKeys.physical(event))
+			if code == KEY_SPACE:
+				_run._pressed.erase(KEY_SPACE)
+		# Pause and resume can both arrive before the next physics frame.
+		if _device >= 0 and not event is InputEventMouseMotion:
+			_sync()
+		if (
+			event.is_pressed()
+			or (event is InputEventMouseMotion and (
+				_page == _hud.Page.MOVEMENT or event.screen_relative.length() > 2.))
+		):
+			using_pad = false
+			_nav_source = -1
+			if _page == _hud.Page.MOVEMENT and _left.length() > MOVE_DEADZONE:
+				_block_left = true
+		return
+	if not _accepts(event):
+		return
+	if _device < 0:
+		_device = event.device
+	get_viewport().set_input_as_handled()
+	_sync()
+	if event is InputEventJoypadButton:
+		_button(event.button_index, event.pressed)
+	else:
+		_axis(event.axis, event.axis_value)
+
+
+func _axis(axis: JoyAxis, value: float):
+	match axis:
+		JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y:
+			_left[axis - JOY_AXIS_LEFT_X] = value
+			if _left.length() <= MOVE_DEADZONE:
+				_block_left = false
+			if _block_left:
+				return
+			var stick := _stick(_left, MOVE_DEADZONE)
+			if _playing:
+				move = Vector3(stick.x, .0, stick.y)
+				using_pad = using_pad or move != Vector3.ZERO
+			elif _page != _hud.Page.PLAY:
+				var vertical := absf(_left.y) >= absf(_left.x)
+				# A noisy diagonal must not alternate between choosing a
+				# different slider and editing it during one stick tilt.
+				if _nav_source == NAV_STICK:
+					vertical = _nav_key in [KEY_UP, KEY_DOWN]
+				var dir := _left.y if vertical else _left.x
+				if absf(dir) >= .59:
+					using_pad = true
+					if vertical:
+						_navigate(NAV_STICK, KEY_UP if dir < .0 else KEY_DOWN)
+					else:
+						_navigate(NAV_STICK, KEY_LEFT if dir < .0 else KEY_RIGHT)
+				elif absf(dir) <= .33 and _nav_source == NAV_STICK:
+					_nav_source = -1
+					_block_left = _left.length() > .33
+		JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y:
+			_right[axis - JOY_AXIS_RIGHT_X] = value
+			if _right.length() <= LOOK_DEADZONE:
+				_block_right = false
+			elif _playing and not _block_right:
+				using_pad = true
+		JOY_AXIS_TRIGGER_RIGHT:
+			_rt = value
+			if value <= TRIGGER_OFF:
+				_block_rt = false
+				_resume_grip = false
+				if swing:
+					swing = false
+					_run.note_hook_release()
+			elif value >= TRIGGER_ON and not _block_rt and _playing:
+				using_pad = true
+				swing = true
+		JOY_AXIS_TRIGGER_LEFT:
+			_lt = value
+			if value <= TRIGGER_OFF:
+				_block_lt = false
+				track = false
+			elif value >= TRIGGER_ON and not _block_lt and _playing:
+				using_pad = true
+				track = true
+
+
+func _button(button: JoyButton, down: bool):
+	if _buttons.has(button) == down:
+		return
+	if down:
+		_buttons[button] = true
+		using_pad = true
+	else:
+		_buttons.erase(button)
+		if _nav_source == button:
+			_nav_source = -1
+	if down and button == JOY_BUTTON_START:
+		_menu_key(KEY_ENTER if _page == _hud.Page.TITLE else KEY_ESCAPE)
+		return
+	if _page != _hud.Page.PLAY:
+		if button == JOY_BUTTON_A and not down:
+			jump_held = false
+		if down:
+			if button in DIRECTIONS:
+				_navigate(button, DIRECTIONS[button])
+			elif button == JOY_BUTTON_A:
+				_menu_key(KEY_ENTER)
+			elif button == JOY_BUTTON_B:
+				_menu_key(KEY_ESCAPE)
+		return
+	if button == JOY_BUTTON_BACK:
+		scores = down
+		return
+	if not _playing:
+		return
+	match button:
+		JOY_BUTTON_A:
+			_jump = _jump or (down and not _run._pressed.has(KEY_SPACE))
+			jump_held = down
+		JOY_BUTTON_X:
+			_dash = _dash or down
+		JOY_BUTTON_RIGHT_STICK:
+			_center = _center or down
+		JOY_BUTTON_LEFT_SHOULDER:
+			_shorten = down
+		JOY_BUTTON_RIGHT_SHOULDER:
+			_lengthen = down
+		JOY_BUTTON_Y:
+			_resetting = down
+			reset_fraction = .0
+	wind = float(_lengthen) - float(_shorten)
+
+
+func _navigate(source: int, key: Key):
+	if _nav_source == source and _nav_key == key:
+		return
+	_nav_source = source
+	_nav_key = key
+	_repeat = .39
+	_menu_key(key)
+
+
+func _menu_key(code: Key):
+	# Reuse menu navigation without sending key events to gameplay.
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	_hud._input(event)
+	_sync()
+
+
+static func _stick(raw: Vector2, deadzone: float) -> Vector2:
+	var strength := clampf((raw.length() - deadzone) / (1. - deadzone), .0, 1.)
+	return raw.normalized() * strength
+
+
+func _physics_process(dt: float):
+	if _device < 0 or not _focused:
+		return
+	_sync()
+	if not _playing:
+		if _nav_source != -1:
+			_repeat -= dt
+			if _repeat <= .0:
+				_repeat = .12
+				_menu_key(_nav_key)
+		return
+	if _resetting:
+		reset_fraction = minf(1., reset_fraction + dt / RESET_SECONDS)
+		if reset_fraction >= .99999:
+			_resetting = false
+			_run._reset = true
+	if _jump:
+		_run._jump = true
+		_jump = false
+	if _dash:
+		_run._dash_requested = true
+		_dash = false
+	if _center:
+		_camera.recenter()
+		_center = false
+	elif not _block_right and _right.length() > LOOK_DEADZONE:
+		# Shape small stick motions for fine aim. Chase applies one sensitivity to
+		# mouse and pad.
+		var look := _stick(_right, LOOK_DEADZONE)
+		_camera._look += look * pow(look.length(), .66) * TURN_RATE * dt / RADIANS_PER_PIXEL

@@ -1,0 +1,303 @@
+extends SceneTree
+## Check menus and pointer hits on a display at --fixed-fps 60. Pass -- --current to skip resizing.
+
+const Canopy := preload("res://scripts/canopy.gd")
+const CaptureInput := preload("./capture_input.gd")
+const Page := Canopy.Interface.Page
+const Pad := preload("res://scripts/playback.gd")
+const FOLDER := "res://../build/gauntlet/screens"
+const SIZES := [Vector2i(1280,720), Vector2i(800,450), Vector2i(1024,768), Vector2i(1680,720), Vector2i(1440,900)]
+const PORTRAIT_SIZES := [Vector2i(850,850), Vector2i(800,1000)]
+var game: Canopy
+var pad: Pad
+var failed := false
+var path: String
+var folder := FOLDER
+var shots := 0
+
+
+func _initialize():
+	inspect.call_deferred()
+
+
+func check(ok: bool, note: String):
+	if not ok:
+		failed = true
+		push_error("Interface at "+str(root.size)+" "+note)
+
+
+func shot(label: String, page: int, delay := 4):
+	for i in delay:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var ui := game.hud
+	check(ui.page==page,"wrong view for "+label)
+	check(ui.size.is_equal_approx(root.get_visible_rect().size),"canvas mismatch for "+label)
+	check(ui._items.size()==ui._boxes.size(),"missing hit area for "+label)
+	for area in ui._boxes:
+		check(ui.get_rect().encloses(area),"row clipped in "+label)
+	var png := root.get_texture().get_image()
+	check(png.get_size()==root.size,"window mismatch for "+label)
+	check(png.save_png(path.path_join(label+".png"))==OK,"write failed for "+label)
+	shots += 1
+
+
+func click(index: int, offset := .0):
+	var ui := game.hud
+	if index>=ui._boxes.size():
+		check(false,"no action at index "+str(index))
+		return
+	var corner := ui._boxes[index].get_center()+Vector2.RIGHT*offset
+	var at := root.get_final_transform()*corner
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.relative = Vector2(9.,.0)
+	motion.device = -7
+	root.push_input(motion)
+	check(ui._selected==index,"hit area mismatch "+str(at)+" row "+str(index))
+	for held in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = held
+		event.position = at
+		event.device = -7
+		root.push_input(event)
+
+
+func settings(key: String,offset := .0):
+	var i := game.hud._items.find(key)
+	check(i>=0,"missing setting "+key)
+	if i>=0:
+		click(i,offset)
+
+
+func drag_speed():
+	var ui := game.hud
+	var y := ui._boxes[0].get_center().y
+	var start := root.get_final_transform()*Vector2(ui.size.x*.5+ui.SLIDER_START,y)
+	var end := root.get_final_transform()*Vector2(ui.size.x*.5+ui.SLIDER_END+50.,y+70.)
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.position = start
+	button.pressed = true
+	button.device = -7
+	root.push_input(button)
+	check(game.book.tuning.air_speed==.5,"click left end of slider")
+	var move := InputEventMouseMotion.new()
+	move.position = end
+	move.relative = end-start
+	move.device = -7
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(move)
+	check(game.book.tuning.air_speed==1.75,"drag keeps original slider outside its row")
+	button.pressed = false
+	button.position = end
+	root.push_input(button)
+	check(not ui._dragging and ui._choice==-1,"release outside slider")
+
+
+func title():
+	path = ProjectSettings.globalize_path(folder).path_join("%dx%d"%[root.size.x,root.size.y])
+	DirAccess.make_dir_recursive_absolute(path)
+	game.session.bot_random.seed = Pad.SHOWCASE_SEED
+	await shot("title",Page.TITLE,28)
+	check(not game.trace.visible,"flight path stays hidden after the opening fade")
+	var picker := game.hud._animal_center()
+	var half := game.hud.PICKER_HALF
+	check(game.hud.get_rect().encloses(Rect2(picker-half,half*2.)),"animal arrows clipped")
+	var face := game.camera.unproject_position(game.rigs[0].interpolated_face())
+	check(absf(face.x-picker.x)<half.x,"animal portrait outside picker column")
+	for direction: int in [1,-1]:
+		var center := picker+Vector2.RIGHT*108.*direction
+		var event := InputEventMouseButton.new()
+		event.position = root.get_final_transform()*center
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.device = -7
+		for down in [true,false]:
+			event.pressed = down
+			root.push_input(event)
+		check(game.rigs[0].species==("panda" if direction==1 else "raccoon"),"animal choice")
+
+
+func tour():
+	click(1)
+	await shot("guide",Page.GUIDE)
+	game.controller.using_pad = true
+	await shot("guide-pad",Page.GUIDE)
+	game.controller.using_pad = false
+	click(0)
+	await process_frame
+	await process_frame
+	click(2)
+	for i in game.hud._items.find("quality"):
+		pad.press(KEY_DOWN)
+	await shot("settings",Page.OPTIONS)
+	settings("bindings")
+	await shot("bindings",Page.BINDINGS)
+	settings("free_look")
+	await shot("choose-key",Page.BINDINGS)
+	pad.press(KEY_V)
+	check(game.session.bindings.free_look.x==KEY_V,"new Free Look binding")
+	settings("reset")
+	check(game.session.bindings.free_look==Canopy.Duel.ArenaKeys.DEFAULT_LOOK,"reset keybindings")
+	settings("back")
+	await shot("bindings-entry",Page.OPTIONS)
+	settings("movement")
+	await shot("movement",Page.MOVEMENT)
+	var tuning := game.book.tuning
+	var speed := tuning.air_speed
+	settings("air_speed",game.hud.SLIDER_START-game.hud.STEP_GAP)
+	check(tuning.air_speed<speed,"mouse decreases speed")
+	settings("air_speed",game.hud.SLIDER_END+game.hud.STEP_GAP)
+	check(is_equal_approx(tuning.air_speed,speed),"mouse increases speed")
+	drag_speed()
+	settings("current_path")
+	check(not tuning.current_path,"mouse toggles the flight path")
+	await shot("path-switch",Page.MOVEMENT)
+	settings("reset")
+	check(tuning.current_path and is_equal_approx(tuning.air_speed,speed),"reset movement")
+	settings("back")
+	await shot("paths-entry",Page.OPTIONS)
+	settings("back")
+	await process_frame
+	await process_frame
+	click(0)
+	await shot("start",Page.PLAY,60)
+	check(game.session.can_grapple,"opening bark catch")
+	check(not game.trace.visible,"aiming from the porch leaves the path hidden")
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	for tick in 7:
+		await process_frame
+	pad.key(KEY_W,false)
+	await shot("quick",Page.PLAY,19)
+	check(game.session.quick_hook and game.session.player.hooked,"Alt+W launch")
+	check(game.trace.visible and game.trace.segment_count>0,"show the first swing")
+	await shot("transfer",Page.PLAY,56)
+	var first := game.session.player.anchor
+	pad.key(KEY_W,true)
+	for tick in 7:
+		await process_frame
+	pad.key(KEY_W,false)
+	await shot("chain",Page.PLAY,15)
+	check(game.session.player.hooked and first.distance_to(game.session.player.anchor)>6.,"follow the switch cue")
+	check(game.hud._learned_switch and game.hud._quick_casts==2,"switch leaves the second release cue")
+	for tick in 146:
+		if game.session.player.in_window():
+			break
+		await process_frame
+	check(game.session.player.in_window(),"reach the second upswing")
+	await shot("coast",Page.PLAY,4)
+	pad.key(KEY_ALT,false)
+	game.start(false)
+	game.session.player.spawn(Canopy.Grove.STATIONS[5]+Vector3.UP*.1)
+	game.session.nearest_pad = 5
+	game.camera.recenter()
+	await shot("recover",Page.PLAY,46)
+	check(game.hud._recover_time>.0,"recovery hint below the porch")
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_F,true)
+	await shot("climb",Page.PLAY,12)
+	check(game.session.quick_hook and game.session.player.velocity.y>.0,"Alt+F climbs")
+	pad.key(KEY_F,false)
+	pad.key(KEY_ALT,false)
+	game.start(false)
+	await shot("manual-start",Page.PLAY,32)
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await shot("swing",Page.PLAY,62)
+	pad.key(KEY_C,true)
+	pad.press(KEY_2)
+	await shot("camera-modes",Page.PLAY)
+	check(game.camera.swing_view==Canopy.Chase.SwingView.BANKED,"show selected swing camera")
+	pad.press(KEY_3)
+	pad.key(KEY_C,false)
+	await shot("look-ahead",Page.PLAY)
+	check(game.camera.swing_view==Canopy.Chase.SwingView.LOOK_AHEAD,"keep mode after letting go")
+	pad.key(KEY_C,true)
+	pad.press(KEY_1)
+	pad.key(KEY_C,false)
+	pad.key(KEY_CTRL,true,KEY_LOCATION_LEFT)
+	pad.move(Vector2(120.,0.))
+	await shot("free-look",Page.PLAY)
+	check(game.session.free_look and game.session.player.hooked,"look around on a held line")
+	pad.key(KEY_CTRL,false,KEY_LOCATION_LEFT)
+	pad.key(KEY_TAB,true)
+	await shot("scores",Page.PLAY)
+	pad.key(KEY_TAB,false)
+	pad.press(KEY_ESCAPE)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	await shot("pause",Page.PAUSE)
+	click(3)
+	await shot("edit",Page.OPTIONS)
+	settings("movement")
+	await shot("pause-movement",Page.MOVEMENT)
+	pad.press(KEY_DOWN)
+	var accel := tuning.air_accel
+	pad.press(KEY_LEFT)
+	check(paused and tuning.air_accel<accel,"adjust while paused")
+	pad.press(KEY_RIGHT)
+	check(is_equal_approx(tuning.air_accel,accel),"undo paused adjustment")
+	pad.press(KEY_ESCAPE)
+	check(paused and game.hud.page==Page.OPTIONS,"back to paused settings")
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	click(1)
+	await shot("restart",Page.PLAY,30)
+	# Check three-digit scores on both the live strip and the results table.
+	check(game.session.target==100,"long round target")
+	game.session.scores.assign([98,99,91,93])
+	game.session.falls.assign([100,106,98,105])
+	game.session.scores[1] = game.session.target-1
+	game.session._eliminate(game.session.player,game.session.actors[1])
+	await shot("hundred",Page.PLAY)
+	await shot("defeat",Page.FINISH,110)
+	click(0)
+	await shot("rematch",Page.PLAY,30)
+	await victory()
+
+
+func victory():
+	game.session.scores[0] = game.session.target-1
+	game.session._eliminate(game.session.actors[1],game.session.player)
+	await shot("victory",Page.FINISH,116)
+	var face := game.camera.unproject_position(game.rigs[0].interpolated_face())
+	check(face.x<game.hud.size.x*.86,"winner has no room for ears and cheeks")
+	click(1)
+	await shot("records",Page.TITLE,28)
+
+
+func inspect():
+	if DisplayServer.get_name()=="headless":
+		push_error("The interface test needs a display")
+		quit(1)
+		return
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	root.add_child(CaptureInput.new())
+	pad = Pad.new(root,game)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="):
+			folder = arg.trim_prefix("--out=")
+	var current := "--current" in OS.get_cmdline_user_args()
+	var sizes := [root.size] if current else SIZES+PORTRAIT_SIZES
+	for size in sizes:
+		if root.size!=size:
+			root.size = size
+		for i in 18:
+			await process_frame
+		check(size==root.size,"requested "+str(size))
+		await title()
+		if current or size in SIZES:
+			await tour()
+		else:
+			pad.press(KEY_LEFT)
+			check(game.rigs[0].species=="fox","fox portrait")
+			game.start(false)
+			await victory()
+			pad.press(KEY_RIGHT)
+		if failed:
+			break
+	print("Interface review  ",shots," views  ", "failed" if failed else "passed")
+	game.shutdown(int(failed))

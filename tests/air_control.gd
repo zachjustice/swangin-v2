@@ -1,0 +1,106 @@
+extends SceneTree
+## Exercise the live controller in empty space so terminal falls have unlimited room.
+
+const Climber := preload("res://scripts/climber.gd")
+const DT := 1./60.
+var hero := Climber.new()
+var checks := 0
+var failures := 0
+
+
+func _initialize():
+	play.call_deferred()
+
+
+func expect(ok: bool, label: String):
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("Air control failed: %s at velocity %s" % [label,hero.velocity])
+
+
+func fall(v: Vector3):
+	hero.spawn(Vector3.ZERO)
+	hero._coyote_time = .0
+	hero.velocity = v
+
+
+func fly(frames: int, wish := Vector3.ZERO, held := false):
+	for tick in frames:
+		var jump := hero.jump_input(DT,held and hero._jump_age<.0,held)
+		hero.player_step(DT,wish,Vector2.ZERO,jump,Vector3.ZERO,.0)
+
+
+func steering():
+	fall(Vector3.DOWN*hero.SPEED_LIMIT)
+	fly(15,Vector3.RIGHT)
+	expect(absf(hero.velocity.x-hero.run_speed)<.15 and hero.velocity.y< -39.,
+			"reach running speed even during a terminal fall")
+	fly(29,Vector3.LEFT)
+	expect(absf(hero.velocity.x+hero.run_speed)<.15,"reverse direction in under half a second")
+	fall(Vector3(24,-5,0))
+	fly(8)
+	fly(8,Vector3.RIGHT)
+	expect(absf(hero.velocity.x-24.)<.01,"coast and keep a dash while steering along it")
+	fly(32,Vector3.FORWARD*.5)
+	expect(absf(hero.velocity.x)<.01 and absf(hero.velocity.z+6.)<.01,
+			"a partial stick cancels sideways drift and sets a slower speed")
+
+
+func braking():
+	fall(Vector3.DOWN*hero.SPEED_LIMIT)
+	fly(70,Vector3.RIGHT,true)
+	var y := hero.position.y
+	fly(60,Vector3.LEFT,true)
+	expect(absf(y-hero.position.y-5.)<.02 and absf(hero.velocity.x+hero.run_speed)<.01,
+			"glide down five metres in one second while reversing at full speed")
+	fly(30)
+	expect(not hero.air_braking and hero.velocity.y< -15. and absf(hero.air_brake_left-28.5)<.001,
+			"restore gravity and recharge after release")
+	hero.tuning.brake_capacity = 5.
+	hero.sync_brake_capacity()
+	expect(absf(hero.air_brake_left-4.75)<.001,"preserve charge fraction on a live change")
+	hero.tuning.brake_recharge = 3.
+	fly(5)
+	expect(is_equal_approx(hero.air_brake_left,5.),"limit recharge to tuned capacity")
+	hero.tuning.brake_recharge = .25
+	fly(310,Vector3.ZERO,true)
+	fly(60,Vector3.ZERO,true)
+	expect(not hero.air_braking and absf(hero.air_brake_left-.25)<.001,
+			"exhausted brake recharges at the tuned rate without pulsing")
+
+
+func tuning():
+	hero.tuning.brake_drag = .0
+	hero.tuning.air_accel = 20.
+	fall(Vector3(18,-4,0))
+	fly(50,Vector3.ZERO,true)
+	expect(absf(hero.velocity.x-18.)<.01,"disable horizontal drag")
+	fly(30,Vector3.LEFT,true)
+	expect(absf(hero.velocity.x-8.)<.01,"air acceleration applies during a glide")
+	hero.tuning.brake_drag = 6.
+	for speed: float in [.5,1.75]:
+		for sink: float in [2.,12.]:
+			hero.tuning.air_speed = speed
+			hero.tuning.brake_fall = sink
+			fall(Vector3.DOWN*hero.SPEED_LIMIT)
+			fly(100,Vector3.FORWARD,true)
+			expect(absf(hero.velocity.y+sink)<.01 and absf(hero.velocity.z+hero.run_speed*speed)<.01,
+					"configured run and glide speed at maximum drag")
+	var runner := Climber.new()
+	var wish := Vector3.RIGHT
+	var baseline := runner.flight_velocity(Vector3.ZERO,wish,DT,false,false)
+	expect(is_equal_approx(baseline.x,20.*DT) and baseline==hero.flight_velocity(Vector3.ZERO,wish,DT,true,false),
+			"preserve bot and normal rope handling")
+	runner.free()
+
+
+func play():
+	hero.player_controlled = true
+	root.add_child(hero)
+	await physics_frame
+	steering()
+	braking()
+	tuning()
+	print("Air control  ",checks," checks  ",failures," failures")
+	quit(1 if failures else 0)

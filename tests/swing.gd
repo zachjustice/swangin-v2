@@ -1,0 +1,718 @@
+extends SceneTree
+## Drive real key, mouse and camera inputs in an unobstructed version of the match.
+
+const Canopy := preload("res://scripts/canopy.gd")
+const Playback := preload("res://scripts/playback.gd")
+const STATIONS := Canopy.Grove.STATIONS
+const DIRECTIONS := {
+	KEY_W: Vector3.FORWARD, KEY_A: Vector3.LEFT, KEY_S: Vector3.BACK, KEY_D: Vector3.RIGHT,
+	KEY_Q: Vector3(-1,0,-1), KEY_E: Vector3(1,0,-1)
+}
+var world: Canopy
+var run: Canopy.Duel
+var hero: Canopy.Duel.Climber
+var pad: Playback
+var checks := 0
+var failures := 0
+
+
+func _initialize():
+	play.call_deferred()
+
+
+func expect(ok: bool, label: String):
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("Swing check failed: "+label)
+
+
+func ticks(n: int):
+	for frame in n:
+		await physics_frame
+
+
+func start():
+	world.start(false)
+	for brain in run._brains:
+		brain.wait = 100.
+	# Park the fork's defender on the low limb so impacts cannot deflect the tests.
+	run.actors[2].spawn(STATIONS[4])
+	await ticks(12)
+
+
+func chords():
+	for code: Key in DIRECTIONS.keys()+[KEY_R,KEY_F]:
+		await start()
+		hero.spawn(STATIONS[2])
+		run.nearest_pad = 2
+		world.camera.start(false)
+		await ticks(8)
+		var origin := hero.chest()
+		var view := Basis(Vector3.UP,world.camera.global_rotation.y)
+		var key := OS.get_keycode_string(code)
+		pad.key(KEY_ALT,true)
+		pad.key(code,true)
+		await ticks(1)
+		expect(run.quick_hook and hero.hooked and run.quick_key==code,"cast on Alt+"+key+" down")
+		var anchor := hero.anchor
+		var delta := anchor-origin
+		var actual := run.bark_grip(origin,anchor)
+		expect(actual.is_finite() and actual.distance_to(anchor)<.1,"rope ends on bark for "+key)
+		if DIRECTIONS.has(code):
+			var heading: Vector3 = view*DIRECTIONS[code].normalized()
+			expect(delta.slide(Vector3.UP).normalized().dot(heading)>.5,"chosen bearing for "+key)
+		else:
+			expect(delta.y>6. and not run.recalled,"climb without resetting for "+key)
+		if code in [KEY_Q,KEY_E]:
+			expect(not run._pressed.has(code),"no simultaneous reel on Alt+"+key)
+		pad.key(code,false)
+		await ticks(4)
+		expect(hero.hooked and hero.anchor==anchor,"Alt keeps the rope after "+key+" up")
+		pad.key(KEY_ALT,false)
+		await ticks(1)
+		expect(not hero.hooked and not run.quick_hook,"release Alt after "+key)
+
+
+func handoff():
+	await start()
+	pad.key(KEY_W,true)
+	await ticks(5)
+	pad.key(KEY_ALT,true)
+	await ticks(1)
+	expect(run.quick_hook and hero.hooked,"hold movement before pressing Alt")
+	var first := hero.anchor
+	expect(hero._steer.length()>.9,"a direction already held keeps steering during the cast")
+	var first_speed := hero.velocity.length()
+	# An echo or an immediate change of mind must not stack launch kicks.
+	var echo := InputEventKey.new()
+	echo.physical_keycode = KEY_D
+	echo.pressed = true
+	echo.echo = true
+	root.push_input(echo)
+	await ticks(1)
+	expect(hero.anchor==first,"key repeat cannot switch ropes")
+	pad.key(KEY_W,false)
+	var switched := 0
+	var peak := first_speed
+	for i in 12:
+		var before := hero.anchor
+		pad.press(KEY_Q if i%2 else KEY_E)
+		await ticks(1)
+		switched += int(hero.anchor!=before)
+		peak = maxf(peak,hero.velocity.length())
+	expect(switched>=6 and hero.hooked,"quick retargets respond immediately")
+	expect(peak<first_speed+1.,"repeated taps cannot pump free speed")
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.key(KEY_ALT,false)
+	await ticks(2)
+	expect(hero.hooked and not run.quick_hook,"mouse can take over the same rope")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	await ticks(1)
+	expect(not hero.hooked,"last binding releases")
+
+
+func porch_chords():
+	for key in [KEY_A,KEY_Q,KEY_E,KEY_R]:
+		await start()
+		await ticks(50)
+		pad.key(KEY_ALT,true)
+		pad.key(key,true)
+		var contact := false
+		for frame in 25:
+			await physics_frame
+			contact = contact or hero.get_slide_collision_count()>0
+		expect(hero.hooked and not contact,"clear the shelter on Alt+"+OS.get_keycode_string(key))
+		if key==KEY_R:
+			expect(hero.anchor.y>16. and not hero.dead,"R selects a high pivot without a recall")
+		else:
+			var side := 1. if key==KEY_E else -1.
+			expect(hero.anchor.x*side>5.,"side routes stay distinct from the forward grip")
+		pad.key(key,false)
+		pad.key(KEY_ALT,false)
+	for reel in [KEY_Q,KEY_E]:
+		await start()
+		pad.key(reel,true)
+		pad.key(KEY_W,true)
+		await ticks(3)
+		pad.key(KEY_ALT,true)
+		await ticks(2)
+		expect(hero.hooked and run.quick_key==KEY_W and not run._pressed.has(reel),
+				"wind held before Alt does not shorten the next swing")
+		pad.key(KEY_ALT,false)
+		pad.key(KEY_W,false)
+		pad.key(reel,false)
+	await start()
+	pad.key(KEY_R,true)
+	pad.key(KEY_ALT,true)
+	await ticks(2)
+	expect(hero.hooked and not run.recalled and run.quick_key==KEY_R,
+			"same-tick Alt and R cannot accidentally recall the player")
+	pad.key(KEY_R,false)
+	pad.key(KEY_ALT,false)
+
+
+func missed_switch():
+	await start()
+	hero.spawn(Vector3(19.,4.,0.))
+	world.camera.start(false)
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_A)
+	await ticks(1)
+	var anchor := hero.anchor
+	expect(hero.hooked,"catch a branch from outside the canopy")
+	pad.press(KEY_D)
+	await ticks(2)
+	expect(run.quick_miss>.0 and hero.hooked and hero.anchor==anchor,
+			"a switch into empty sky holds the previous rope")
+	world.pause(true)
+	pad.key(KEY_ALT,false)
+	world.pause(false)
+	await ticks(2)
+	expect(not run.quick_hook and not hero.hooked,"release during pause clears a quick hold")
+
+
+func landings():
+	for release in [76,87,98,111]:
+		await start()
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		var stable := -1
+		var changes := 0
+		for frame in release:
+			await physics_frame
+			if frame>=52 and run.aiming_grip!=stable:
+				stable = run.aiming_grip
+				changes += 1
+		expect(hero.hooked and hero.position.z<8.,"clear the west gap")
+		expect(changes<=2 and stable>=0,"steady aim holds the next pivot through the rise")
+		var lateral := hero.velocity.slide(hero.chest().direction_to(hero.anchor))
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		await ticks(1)
+		expect(lateral.dot(hero.velocity)>=lateral.length_squared()*.95,"keep speed on release")
+		await ticks(78)
+		expect(hero.grounded and hero.position.distance_to(STATIONS[2])<3.5,
+				"land on the fork without steering after %d ticks"%release)
+
+
+func tap_to_rise(length: int):
+	pad.key(KEY_W,true)
+	await ticks(length)
+	expect(hero.hooked and hero._steer==Vector3.ZERO,"tap selects wood without steering")
+	pad.key(KEY_W,false)
+	for tick in 155:
+		if hero.in_window():
+			break
+		await physics_frame
+	expect(hero.in_window(),"signal the rise after each dip")
+	await ticks(12)
+
+
+func tap_crossing():
+	# Tap for 83–200 ms and react to each upswing instead of replaying a
+	# perfect frame. Giving those taps steering used to overshoot the porch.
+	for taps in [Vector2i(5,12),Vector2i(7,7),Vector2i(12,5)]:
+		await start()
+		run.actors[1].spawn(STATIONS[5])
+		await ticks(50)
+		pad.key(KEY_ALT,true)
+		for length in [taps.x,taps.y]:
+			await tap_to_rise(length)
+		pad.key(KEY_ALT,false)
+		await ticks(120)
+		expect(hero.grounded and not hero.dead and hero.position.z< -20. and hero.position.y>-.5,
+				"settle on the blue side after two taps %s"%taps)
+		if taps==Vector2i(7,7):
+			# Recenter from the actual landing. An off-axis second catch used
+			# to carry the player sideways beyond the yellow porch.
+			pad.press(KEY_C)
+			await ticks(8)
+			pad.key(KEY_ALT,true)
+			await tap_to_rise(7)
+			await tap_to_rise(7)
+			pad.key(KEY_ALT,false)
+			await ticks(120)
+			expect(hero.grounded and not hero.dead and hero.position.distance_to(STATIONS[0])<4.,
+					"swing back from blue to yellow without steering")
+	await start()
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	await ticks(16)
+	expect(hero.hooked and hero._steer.length()>.9,"held cast becomes steering")
+	pad.key(KEY_W,false)
+	pad.key(KEY_ALT,false)
+
+
+func long_landing():
+	# A long crossing can end on the bough beyond the blue porch.
+	await start()
+	hero.spawn(Vector3(.55,1.78,-30.14))
+	run.nearest_pad = 1
+	world.camera.start(false)
+	await ticks(36)
+	expect(hero.grounded,"rest on the far bough")
+	pad.press(KEY_C)
+	await ticks(8)
+	pad.key(KEY_ALT,true)
+	await tap_to_rise(7)
+	pad.key(KEY_ALT,false)
+	await ticks(120)
+	expect(hero.grounded and not hero.dead and hero.position.distance_to(STATIONS[2])<3.,
+			"clear the porch and land on the fork after a long crossing")
+
+
+func transfers():
+	for moment in [24,38,52,82,96,112]:
+		await start()
+		pad.key(KEY_ALT,true)
+		pad.key(KEY_W,true)
+		await ticks(moment-2)
+		pad.key(KEY_W,false)
+		await ticks(2)
+		var old := hero.anchor
+		var before := hero.velocity
+		pad.key(KEY_W,true)
+		await ticks(1)
+		var early: bool = moment<60
+		expect(hero.hooked and old.distance_to(hero.anchor)>8.,"take a new line on the same bearing")
+		expect(hero.velocity.distance_to(before)<(1. if early else 3.5),
+				"no sudden kick on transfer at tick %d"%moment)
+		expect(is_finite(run._climb_to)==early,"assist the low transfer only")
+		var jerk := .0
+		for frame in 90:
+			before = hero.velocity
+			await physics_frame
+			if frame<12:
+				jerk = maxf(jerk,hero.velocity.distance_to(before))
+			if hero.position.z<.0:
+				break
+		expect(jerk<2.5,"take up the new rope without a delayed jerk")
+		expect(hero.position.z<.0 and hero.position.y>4.,"clear the fork on transfer at tick %d"%moment)
+		pad.key(KEY_ALT,false)
+		pad.key(KEY_W,false)
+
+	# Switch just as release lift is available, then alternate directions.
+	await start()
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	await ticks(78)
+	pad.key(KEY_W,false)
+	await ticks(2)
+	expect(hero.in_window(),"test a lateral transfer on the rise")
+	var origin := hero.chest()
+	var flight := hero.velocity
+	pad.press(KEY_A)
+	await ticks(1)
+	var tangent := flight.slide(origin.direction_to(hero.anchor))
+	expect(tangent.dot(hero.velocity)>=tangent.length_squared()*.95,"preserve lateral motion")
+	var peak := hero.velocity.length()
+	for frame in 15:
+		pad.press(KEY_Q if frame%2 else KEY_E)
+		await physics_frame
+		peak = maxf(peak,hero.velocity.length())
+	expect(peak<flight.length()+2.,"repeated transfers cannot stack release lift")
+	pad.key(KEY_ALT,false)
+
+
+func recovery():
+	await start()
+	var floor_hit := run._ray(Vector3(.4,-2.,-20.4),Vector3(.4,-9.,-20.4))
+	expect(not floor_hit.is_empty(),"low shelf at the east porch")
+	if not floor_hit:
+		return
+	hero.spawn(floor_hit.position)
+	world.camera.recenter()
+	await ticks(25)
+	expect(hero.grounded and run.low_grip>.0,"recognize a low perch")
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_F)
+	await ticks(1)
+	expect(hero.hooked and hero.anchor.y>4.,"recover to a high grip")
+	var high := hero.position.y
+	for frame in 72:
+		await physics_frame
+		high = maxf(high,hero.position.y)
+	expect(high>1. and hero.rope_length>3.,"Alt+F reels clear and stops short of the bark")
+	pad.key(KEY_ALT,false)
+	await ticks(1)
+	expect(not hero.hooked,"Alt+F never latches the ordinary F binding")
+
+
+func return_to_porch():
+	# A short steer toward the boards after rising clears the overhang.
+	for quick in [true,false]:
+		await start()
+		var floor_hit := run._ray(Vector3(.4,-2.,-20.4),Vector3(.4,-9.,-20.4))
+		if not floor_hit:
+			return
+		hero.spawn(floor_hit.position)
+		world.camera.recenter()
+		await ticks(32)
+		if quick:
+			pad.key(KEY_ALT,true)
+			pad.press(KEY_F)
+		else:
+			pad.press(KEY_C)
+			await ticks(18)
+			expect(run.grip_ready(),"recenter finds a clear shot from the east shelf")
+			pad.mouse(MOUSE_BUTTON_LEFT,true)
+			pad.key(KEY_Q,true)
+		for frame in 55:
+			await physics_frame
+			if hero.position.y>1.:
+				break
+		expect(hero.hooked and hero.position.y>1.,"rise past the eastern boards")
+		pad.key(KEY_ALT,false)
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.key(KEY_Q,false)
+		pad.press(KEY_C)
+		await ticks(1)
+		pad.key(KEY_S,true)
+		pad.key(KEY_D,true)
+		await ticks(8)
+		pad.key(KEY_S,false)
+		pad.key(KEY_D,false)
+		await ticks(89)
+		expect(hero.grounded and hero.position.distance_to(STATIONS[1])<4.,
+				"recover to the upper porch using "+("Alt+F" if quick else "mouse and Q"))
+
+
+func deep_catch():
+	await start()
+	hero.spawn(Vector3(2.6,-6.9,-4.3))
+	hero._coyote_time = .0
+	hero.velocity = Vector3(1.1,-20.7,-2.1)
+	pad.key(KEY_E,true)
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_F)
+	await ticks(1)
+	expect(hero.hooked and absf(hero.velocity.y)<3.,"the rope arrests a deep fall before climbing")
+	await ticks(5)
+	expect(hero.velocity.y>3. and hero.velocity.y<8.,"ease into the automatic rescue reel")
+	await ticks(5)
+	expect(hero.velocity.y>9.,"a previous reel-out hold does not cancel recovery")
+	pad.key(KEY_E,false)
+	await ticks(44)
+	expect(hero.position.y>1.,"clear porch height after a deep rescue")
+	pad.key(KEY_ALT,false)
+
+
+func full_length_swing():
+	await start()
+	# Start on a low trunk with the full rope paid out. Swing down through
+	# the former spherical boundary and rise on the other side.
+	var grip := run._ray(Vector3(20,-42,39),Vector3(-14,-42,39))
+	expect(not grip.is_empty(),"low trunk within reach")
+	if grip.is_empty():
+		return
+	var anchor: Vector3 = grip.position
+	hero.spawn(anchor+Vector3(48,-20,0)-hero.CHEST_OFFSET)
+	hero.launch_hook(anchor)
+	hero.reel(hero.MAX_ROPE)
+	hero.velocity = Vector3(-5,-12,0)
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	var low := hero.position.y
+	for frame in 145:
+		await ticks(1)
+		low = minf(low,hero.position.y)
+	expect(low<anchor.y-hero.MAX_ROPE and hero.velocity.y>0. and hero.hooked and run.falls[0]==0,
+			"full rope clears the bottom of the arc and swings back up")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	var origin := Vector3(20,-100,39)
+	var roots := run._ray(origin,Vector3(-14,-100,39))
+	expect(roots.has("position") and not run.bark_grip(origin,roots.position).is_finite(),
+			"roots too low for a full swing cannot catch the hook")
+	hero.spawn(Vector3(20,Canopy.Grove.FALL_LIMIT+.2,0))
+	hero.velocity = Vector3.DOWN*20.
+	await ticks(2)
+	expect(hero.dead and run.falls[0]==1,"a free fall past the arena floor still counts once")
+
+
+func aimed_cast():
+	await start()
+	expect(hero.grounded and run.grip_available(),"standing shot available on the porch")
+	expect(world.trace.segment_count==0 and world.trace.hit_normal==Vector3.ZERO,
+			"hovering a reachable grip while standing draws no trajectory")
+	var target := run.aim_point
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await ticks(1)
+	expect(hero.hooked and hero.anchor.distance_to(target)<.01 and world.trace.segment_count>0,
+			"the live arc appears on launch at the highlighted grip")
+	var arc := Canopy.SwingTrace.SwingPath.predict(hero).points
+	await ticks(30)
+	expect(hero.hooked and arc.size()>10 and arc[10].distance_to(hero.chest())<.04,
+			"flight follows the mouse launch from a standstill")
+	var old := hero.anchor
+	await ticks(47)
+	target = run.aim_point
+	expect(run.grip_available() and old.distance_to(target)>5.,"another pivot in view on the rise")
+	# A quick mouse release and recast can fit in one physics tick.
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await ticks(1)
+	expect(hero.hooked and hero.anchor.distance_to(target)<.01 and world.trace.segment_count>0,
+			"a quick mouse recast switches to the highlighted grip")
+	arc = Canopy.SwingTrace.SwingPath.predict(hero).points
+	await ticks(15)
+	expect(hero.hooked and arc.size()>5 and arc[5].distance_to(hero.chest())<.04,
+			"the live arc follows the new rope after a recast")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+
+func trajectory_input():
+	# A large turn can also change the shelter cutaway on the same frame.
+	for pixels in [20.,500.]:
+		await start()
+		pad.move(Vector2(pixels,0))
+		await ticks(1)
+		var target := run.aim_point
+		expect(run.grip_available() and world.trace.segment_count==0,
+				"turning while grounded highlights a grip without drawing a path")
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		await ticks(1)
+		expect(hero.hooked and target.distance_to(hero.anchor)<.01,
+				"a click after a camera turn uses the displayed grip")
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+	await start()
+	world.camera.auto_pan = false
+	hero.spawn(Vector3(2.6,-6.9,-4.3))
+	hero.velocity = Vector3(1,-20,-2)
+	world.camera.start(false)
+	pad.key(KEY_W,true)
+	await ticks(1)
+	pad.move(Vector2(500,0))
+	await ticks(1)
+	var fall := Canopy.SwingTrace.SwingPath.predict(hero,.0,-INF,run.held_movement())
+	await ticks(30)
+	expect(fall.points.size()>10 and fall.points[10].distance_to(hero.chest())<.01,
+			"turning in a fall previews the new heading while holding forward")
+	pad.key(KEY_W,false)
+	await start()
+	world.camera.auto_pan = false
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_D,true)
+	await ticks(1)
+	var arc := Canopy.SwingTrace.SwingPath.predict(hero,run.reel_input,run._climb_to).points
+	await ticks(60)
+	expect(arc.size()>20 and arc[20].distance_to(hero.chest())<.05,
+			"holding the direction after a quick cast steers the predicted arc")
+	pad.key(KEY_D,false)
+	pad.key(KEY_ALT,false)
+	world.camera.auto_pan = true
+
+
+func trajectory():
+	await start()
+	expect(world.trace.segment_count==0,"no current flight path on the deck")
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_W)
+	await ticks(18)
+	expect(world.trace.segment_count>5,"show the local swing arc")
+	var arc := Canopy.SwingTrace.SwingPath.predict(hero).points
+	await ticks(45)
+	expect(arc.size()>15 and arc[15].distance_to(hero.chest())<.04,
+			"flight follows the live arc into the dip")
+	var anchor := hero.anchor
+	var entering := hero.velocity.slide(Vector3.UP).length()
+	pad.key(KEY_S,true)
+	await ticks(12)
+	expect(hero.hooked and hero.anchor==anchor and hero.air_braking and
+			hero.velocity.slide(Vector3.UP).length()<entering*.85,
+			"S brakes without switching the quick cast")
+	expect(run.held_movement().is_zero_approx(),"braking cannot steer backward")
+	arc = Canopy.SwingTrace.SwingPath.predict(hero).points
+	await ticks(24)
+	expect(hero.air_braking and hero.hooked and arc.size()>8 and arc[8].distance_to(hero.chest())<.04,
+			"braking keeps the line and updates the prediction")
+	pad.key(KEY_S,false)
+	pad.key(KEY_ALT,false)
+	await ticks(1)
+	expect(not hero.hooked and not hero.air_braking and world.trace.segment_count>0,
+			"release immediately shows free flight")
+
+
+func rope_jump():
+	var tap_height := .0
+	for held in [false,true]:
+		await start()
+		pad.key(KEY_ALT,true)
+		pad.press(KEY_W)
+		await ticks(40)
+		var at := hero.position
+		var motion := hero.velocity.slide(Vector3.UP)
+		pad.key(KEY_SPACE,true)
+		if not held:
+			pad.key(KEY_SPACE,false)
+		await ticks(1)
+		expect(not hero.hooked and not run.quick_hook and hero.velocity.y>9.,
+				"jump immediately out of a descending swing")
+		expect(hero.velocity.slide(Vector3.UP).distance_to(motion)<.1,"keep horizontal momentum")
+		var arc := Canopy.SwingTrace.SwingPath.predict(hero).points
+		await ticks(15)
+		expect(arc.size()>5 and arc[5].distance_to(hero.chest())<.04,"preview a jump off the rope")
+		if held:
+			expect(hero.position.y-at.y>tap_height+.75 and hero.air_braking,"hold to jump higher, then glide")
+			pad.key(KEY_SPACE,false)
+		else:
+			tap_height = hero.position.y-at.y
+		pad.key(KEY_D,true)
+		await ticks(6)
+		expect(not hero.hooked and hero.velocity.x>2.,"steer out even with the cast key still down")
+		pad.key(KEY_D,false)
+		pad.key(KEY_ALT,false)
+	await start()
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.key(KEY_F,true)
+	await ticks(27)
+	pad.key(KEY_S,true)
+	await ticks(4)
+	expect(hero.air_braking and hero.hooked,"brake a manual swing")
+	pad.key(KEY_S,false)
+	pad.press(KEY_SPACE)
+	await ticks(6)
+	expect(not hero.hooked and not hero.air_braking and not run._hook_held,
+			"one jump releases every held manual binding")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await ticks(2)
+	expect(hero.hooked,"a fresh cast works as soon as the player presses again")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.key(KEY_F,false)
+	await start()
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_W)
+	await ticks(63)
+	var anchor := hero.anchor
+	pad.key(KEY_W,true)
+	pad.key(KEY_SPACE,true)
+	await ticks(1)
+	expect(not hero.hooked and hero.anchor==anchor and hero._steer.length()>.9,
+			"steer the jump without transferring first when W and Space land together")
+	pad.key(KEY_SPACE,false)
+	pad.key(KEY_W,false)
+	pad.key(KEY_ALT,false)
+
+
+func brake():
+	await start()
+	pad.press(KEY_SPACE)
+	await ticks(22)
+	pad.key(KEY_SPACE,true)
+	await ticks(3)
+	pad.key(KEY_SPACE,false)
+	pad.key(KEY_SPACE,true)
+	await ticks(15)
+	expect(hero.air_braking and not hero._air_jump and hero.position.y>4.,
+			"an immediate second press after a double jump can still arm the brake")
+	pad.key(KEY_SPACE,false)
+	await start()
+	pad.key(KEY_SPACE,true)
+	await ticks(4)
+	expect(hero.velocity.y>1. and not hero.air_braking,"tap to jump from the deck")
+	pad.key(KEY_SPACE,false)
+	pad.key(KEY_SPACE,true)
+	await ticks(4)
+	expect(hero.velocity.y<8.,"wait for release before spending the air jump")
+	pad.key(KEY_SPACE,false)
+	await ticks(1)
+	expect(hero.velocity.y>9.,"tap in midair for a second jump")
+	await ticks(14)
+	pad.press(KEY_SPACE)
+	await ticks(1)
+	expect(hero.velocity.y<7.,"no third jump")
+	hero.spawn(Vector3(35,15,0))
+	await ticks(8)
+	hero.velocity = Vector3(16,-11,-19)
+	pad.key(KEY_SPACE,true)
+	await ticks(10)
+	expect(hero.velocity.y< -11. and not hero.air_braking,"hold never double jumps")
+	await ticks(60)
+	var drift := hero.velocity.slide(Vector3.UP).length()
+	expect(hero.air_braking and absf(hero.velocity.y+5.)<.01 and drift>3. and drift<4.
+			and absf(hero.air_brake_left-29.)<.001,"brake glides downward and slows sideways drift")
+	pad.key(KEY_SPACE,false)
+	await ticks(30)
+	expect(not hero.air_braking and hero.velocity.y< -9. and absf(hero.air_brake_left-29.5)<.001,
+			"release restores gravity and recharges one second per second")
+	pad.press(KEY_SPACE)
+	await ticks(1)
+	expect(hero.velocity.y>9.,"hold preserved the air jump")
+	await ticks(36)
+	expect(hero.air_brake_left==hero.tuning.brake_capacity,"recharge caps at full")
+	# Reserve a full thirty seconds of clear vertical travel for the glide.
+	hero.position.y = 35.
+	pad.key(KEY_SPACE,true)
+	await ticks(10+30*60)
+	expect(is_zero_approx(hero.air_brake_left) and not hero.dead,"30 seconds of usable brake")
+	await ticks(30)
+	expect(not hero.air_braking and hero.velocity.y< -9.,"empty brake cannot pulse on while held")
+	pad.key(KEY_SPACE,false)
+
+
+func manual_reel():
+	await start()
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	await ticks(36)
+	pad.key(KEY_W,false)
+	await ticks(2)
+	pad.press(KEY_W)
+	await ticks(1)
+	var previous := hero.rope_length
+	pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	await ticks(1)
+	expect(hero.hooked and hero.rope_length>previous+1. and not is_finite(run._climb_to),
+			"wheel takes control during an assisted handoff")
+	pad.key(KEY_ALT,false)
+
+
+func manual():
+	await start()
+	run.aim_help = false
+	await ticks(2)
+	expect(run.aiming_grip<0 and not run.finding_grip(),"no magnetic lock with assist off")
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_W)
+	await ticks(2)
+	expect(run.quick_hook and hero.hooked,"explicit quick casts still work with assist off")
+	await ticks(36)
+	pad.press(KEY_W)
+	await ticks(1)
+	expect(not is_finite(run._climb_to),"no automatic handoff lift with assist off")
+	pad.key(KEY_ALT,false)
+	await ticks(2)
+	var stem: Vector3 = Canopy.Grove.TRUNKS[0]
+	expect(not run.bark_grip(stem+Vector3.RIGHT*7.,stem+Vector3.LEFT*4.).is_finite(),
+			"the far side of a trunk cannot catch a shot")
+	expect(not run.bark_grip(Vector3(0,1,80),world.arena.anchors[0]).is_finite(),
+			"out-of-range catches are rejected")
+
+
+func play():
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	run = world.session
+	hero = run.player
+	pad = Playback.new(root,world)
+	run.bot_random.seed = 17
+	await chords()
+	await handoff()
+	await porch_chords()
+	await missed_switch()
+	await landings()
+	await tap_crossing()
+	await long_landing()
+	await transfers()
+	await recovery()
+	await return_to_porch()
+	await deep_catch()
+	await full_length_swing()
+	await aimed_cast()
+	await trajectory_input()
+	await trajectory()
+	await rope_jump()
+	await brake()
+	await manual_reel()
+	await manual()
+	print("Three Oaks swing  ",checks," checks  ",failures," failures")
+	world.shutdown(1 if failures else 0)
