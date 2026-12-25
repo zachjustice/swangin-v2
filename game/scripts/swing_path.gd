@@ -23,16 +23,14 @@ static func predict(hero: Climber, wind := .0, climb_to := -INF,
 		steering := Vector3.INF, chase = null) -> Forecast:
 	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
-	if not hero.hooked or steering==Vector3.ZERO or not chase or not chase.follows_swing():
-		chase = null
 	return _forecast(hero,wind,climb_to,steering,hero.anchor,null,hero.cast_axis,false,chase)
 
 
 # Release the current line on the next step, without a jump or a recast.
-static func release(hero: Climber, steering: Vector3) -> Forecast:
+static func release(hero: Climber, steering: Vector3, chase = null) -> Forecast:
 	if not hero.hooked or hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
-	return _forecast(hero,.0,-INF,steering,hero.anchor,null,Vector3.ZERO,true)
+	return _forecast(hero,.0,-INF,steering,hero.anchor,null,Vector3.ZERO,true,chase)
 
 
 # Compare fresh catches without changing the live rope or the player's HUD
@@ -62,7 +60,8 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var pull := hero._pending_pull
 	var charge := hero.air_brake_left
 	var plant := hero._brake_left
-	var held := (hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
+	var back_tap := attached and hero.brake_after_tap
+	var held := (back_tap or hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
 	if releasing:
 		v = hero.release_velocity()
 		attached = false
@@ -84,6 +83,9 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 		pull = launch.pending_pull
 		plant = .0
 		held = false
+	var look: Vector2 = chase.held_look(DT) if chase else Vector2.ZERO
+	var heading_step: float = chase.look_turn(look) if chase else .0
+	var follow: bool = attached and wish!=Vector3.ZERO and chase and chase.follows_swing(look)
 	var yaw: float = chase.yaw if chase else .0
 	var wait: float = chase._look_time if chase else .0
 	var hit := KinematicCollision3D.new()
@@ -109,21 +111,32 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			var gain := minf(pull,DT*Climber.TRANSFER_PULL)
 			v -= offset.normalized()*gain
 			pull -= gain
-		var braking := held and charge>.0 and (
-				hero.air_braking or hero._jump_age+(tick+1)*DT>=Climber.BRAKE_HOLD)
+		var braking := false
+		if held and charge>.0:
+			if back_tap:
+				braking = hang>=Climber.CAST_TAP
+			else:
+				braking = hero.air_braking or hero._jump_age+(tick+1)*DT>=Climber.BRAKE_HOLD
 		if braking:
 			charge -= DT
 			held = charge>=.00001
 		elif held:
 			charge = minf(hero.tuning.brake_capacity,charge+DT*hero.tuning.brake_recharge)
-		var steer := Vector3.ZERO if delaying and hang<Climber.CAST_TAP else wish
+		# Each stick turn precedes movement. Only a loaded line turns
+		# existing momentum too, even with the movement stick centered.
+		if heading_step!=.0:
+			wish = wish.rotated(Vector3.UP,heading_step)
+			if attached and hang>.0:
+				swing_turn = clampf(swing_turn+heading_step,-PI,PI)
+		var tapping := delaying and hang<Climber.CAST_TAP
+		var steer := Vector3.ZERO if tapping else wish
 		if plant>.0:
 			var span := minf(plant,DT)
 			v = hero.plant_velocity(feet,v,steer,span)
 			plant -= span
 		var turn := Climber.turn_step(swing_turn,DT)
 		swing_turn -= turn
-		if turn!=.0 or braking:
+		if turn!=.0 or braking or (axis!=Vector3.ZERO and not tapping and wish.dot(axis)<.99):
 			axis = Vector3.ZERO
 		v = hero.flight_velocity(v,steer,DT,attached,braking,turn,axis,(tick+1)*DT,feet)
 		hang += DT
@@ -170,7 +183,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			path.points.append(feet+Climber.CHEST_OFFSET)
 		# Chase advances after movement. A held stick sees this heading
 		# on the next tick, once manual aiming has timed out.
-		if chase:
+		if follow:
 			wait = maxf(.0,wait-DT)
 			if wait==.0:
 				var pan: float = chase.follow_turn(yaw,v,DT)

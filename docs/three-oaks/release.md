@@ -6,7 +6,7 @@ While swinging, the ribbon follows the held line. An open amber diamond marks a 
 
 The trial assumes steady steering, including reverse if you keep pulling back. It includes the rising release assist. Jumping, transferring or striking a rival changes the flight. A missing diamond is inconclusive. The contact might be beyond the horizon, hidden by wood, offscreen or too close to the tether, another cue or a rival.
 
-The ribbon follows the same automatic camera turns as the held controls. Free Look keeps the original bearing. While tracking a rival, the ribbon holds the current bearing and the diamond waits for neutral steering. Pausing hides both aids until the next simulation step.
+Both forecasts assume you keep the sticks where they are. Mouse motion changes the current aim once. Free Look keeps your original bearing. The ribbon follows automatic camera turns and starts braking after a held Alt+S cast clears its tap window. Neither aid predicts a rival’s movement. While tracking a rival, the diamond waits for neutral steering. Pausing hides both aids until the next simulation step.
 
 ## Replay
 

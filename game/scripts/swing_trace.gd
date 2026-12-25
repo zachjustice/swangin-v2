@@ -133,7 +133,7 @@ func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	# With a direction held, a tracked rival can change the bearing.
 	if steer!=Vector3.ZERO and run._chase and run._chase.tracking_rival():
 		return false
-	var path := SwingPath.release(hero,steer)
+	var path := SwingPath.release(hero,steer,run._chase)
 	if not path.contact_tick:
 		return false
 	var at := path.points[-1]
