@@ -387,15 +387,18 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 
 # A small nudge during the glide can push the climber below the frame
 # several ticks later if the camera keeps climbing above the branch.
-func drifting_turn():
-	var sweep := await glide(1,25,.0,50,true)
+func drifting_turn(delay: int, span: int, tick: int, speed := 10.):
+	var sweep := await glide(delay,span,.0,tick,true,speed)
+	var yaw := lens.rotation.y-Canopy.Controller.RADIANS_PER_PIXEL
 	pad.move(Vector2.RIGHT)
 	for f in 36:
 		await process_frame
 		sweep.sample(lens)
+		if f==0:
+			expect(absf(angle_difference(yaw,lens.rotation.y))<.0001,"one pixel of immediate yaw")
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 	pad.key(KEY_SPACE,false)
-	check_pass("Gliding nudge +50",sweep,1.4,1.1,6.)
+	check_pass("Gliding nudge +%d"%tick,sweep,1.4,1.1,6.)
 
 
 # Reverse the camera through a fresh catch. The chest alone can be on
@@ -530,7 +533,8 @@ func inspect():
 	await take_over(5,24,105,KEY_F)
 	var previous := root.size
 	root.size = Vector2i(1280,720)
-	await drifting_turn()
+	await drifting_turn(1,25,50)
+	await drifting_turn(4,17,87,11.)
 	await turning_catch(70)
 	await turning_catch(75)
 	root.size = Vector2i(1440,900)

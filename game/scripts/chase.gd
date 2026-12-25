@@ -877,7 +877,11 @@ func _manual_return(origin: Vector3, desired: Vector3, future: Vector3, steer: V
 			forecast = minf(forecast,_travel(future,arm))
 	_arc = steer
 	if steer.dot(desired.normalized())>.999 and minf(forecast,room)>3.45:
-		_arc = Vector3.ZERO
+		# A slow glide skips the long sweep. Keep rounding the branch
+		# if it would catch the shoulder just after the turn.
+		var glide := future==origin and not _on_line and session.player.velocity.y< -3.
+		if not glide or _travel(origin+session.player.velocity*.167,desired)>3.45:
+			_arc = Vector3.ZERO
 	return _place_arm(origin,arm,room,forecast,dt)
 
 
