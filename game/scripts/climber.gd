@@ -559,6 +559,31 @@ func _tree_contact(dt: float, incoming: Vector3):
 		_jump_buffer = .0
 
 
+# The capsule can slide off a rounded lip in the same tick it lands.
+# Arrest only the extra travel past a real, still walkable contact.
+func _stop_at_rim(before: Vector3) -> void:
+	if get_slide_collision_count()==0:
+		return
+	var hit := get_slide_collision(0)
+	var walk := cos(floor_max_angle)
+	# Shape zero excludes the deck and truss on the same body.
+	if (hit.get_normal().y<walk or hit.get_normal().y>=STEEP_LANDING or hit.get_travel().y>=.0
+			or hit.get_collider_shape_index()!=0 or not hit.get_collider().has_meta(&"bark")):
+		return
+	var probe := KinematicCollision3D.new()
+	var down := Vector3.DOWN*floor_snap_length
+	if test_move(global_transform,down,probe,safe_margin) and probe.get_normal().y>=walk:
+		return
+	var at := global_transform
+	at.origin = before+hit.get_travel()
+	var back := at.origin-global_position
+	if (back.length_squared()<=hit.get_remainder().length_squared()
+			and test_move(at,down,probe,safe_margin) and probe.get_normal().y>=walk
+			and probe.get_collider()==hit.get_collider() and probe.get_collider_shape_index()==0
+			and not test_move(global_transform,back)):
+		move_and_collide(back)
+
+
 func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
 	if _spring_face!=Vector3.ZERO and (_jump_age>=SurfaceGrip.SPRING_WINDOW or grounded
 			or jump or dash!=Vector3.ZERO or stagger>.0 or dead):
@@ -602,6 +627,7 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 	stagger = maxf(.0,stagger-dt/.30)
 	hang_time = hang_time+dt if hooked else 0.
 	_steer = wish
+	var before := global_position
 	var incoming := velocity
 	super(dt,wish,jump,dash,wind)
 	if get_slide_collision_count()>0:
@@ -627,6 +653,9 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 					elif speed<=LANDING_SPEED and wish==Vector3.ZERO and get_floor_normal().y<STEEP_LANDING:
 						# One neutral step can arrest a slow slide off a steep rim.
 						_landing_downhill = get_floor_normal().slide(Vector3.UP).normalized()
+						if (_jump_buffer<=dt and stagger<=.0 and dash==Vector3.ZERO and velocity.y<=.0
+								and incoming.slide(Vector3.UP).length()<=LANDING_SPEED):
+							_stop_at_rim(before)
 			elif air_time>.4 and dash==Vector3.ZERO and wish.dot(velocity)<.15:
 				velocity = velocity.limit_length(12.3)
 		air_time = 0.

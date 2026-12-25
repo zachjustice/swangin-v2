@@ -236,6 +236,47 @@ func trunk():
 			expect(hero.grip.mode==Mode.WALL,"a head-on impact still catches the trunk")
 
 
+# On a steep lip the capsule can slide past its last support on the
+# touchdown tick, before the next neutral step can brake.
+func rim_stops():
+	for test in [[10.3,4,16],[10.75,2,18]]:
+		var speed: float = test[0]
+		var delay: int = test[1]
+		var tap: int = test[2]
+		run.bot_random.seed = 17
+		setup_spring(LOW,Vector3(-speed,-3,0))
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		await impact()
+		await ticks(6)
+		pad.key(KEY_SPACE,true)
+		await ticks(delay)
+		await hold(KEY_W,tap)
+		var planted := false
+		for frame in 90:
+			var before := hero.global_position
+			await physics_frame
+			if not hero.grounded or hero.get_slide_collision_count()==0:
+				continue
+			var hit := hero.get_slide_collision(0)
+			var first := before+hit.get_travel()
+			expect(hit.get_normal().y>=cos(hero.floor_max_angle) and hero.global_position.distance_to(first)<.001,
+					"stop at the first walkable contact")
+			var sweep := (hit.get_travel()+hit.get_remainder())*Engine.physics_ticks_per_second
+			expect(hero.velocity.distance_to(sweep.slide(Vector3.UP))<.001 and hero.velocity.y<=.0,
+					"keep impact speed without adding lift")
+			planted = true
+			for tick in 30:
+				await physics_frame
+				planted = planted and hero.grounded
+			break
+		expect(planted,"hold a neutral landing on the rim at %.2f m/s"%speed)
+		pad.key(KEY_SPACE,false)
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		var short_tap := await recover(LOW,delay,.0,speed,.0,tap-1)
+		var overshoot := await recover(LOW,delay,.0,speed,.0,tap+1)
+		expect(short_tap.result=="land" and overshoot.landed<0,"one tick shorter lands and one longer misses")
+
+
 func repeated_starts():
 	# Even sub-millimetre changes to the capsule can change a grazing
 	# contact. Retry the same jump after four shorter attempts.
@@ -273,6 +314,7 @@ func play():
 			await sweep()
 	else:
 		await repeated_starts()
+		await rim_stops()
 		for delay in [-1,0,1,3,6]:
 			var early := await recover(LOW,delay)
 			expect(early.sides==0 and early.turn in range(1,19) and early.result=="exit",
