@@ -73,7 +73,7 @@ static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vec
 			plant -= span
 		var turn := Climber.turn_step(swing_turn,DT)
 		swing_turn -= turn
-		v = hero.flight_velocity(v,steer,DT,attached,braking,turn,(tick+1)*DT)
+		v = hero.flight_velocity(v,steer,DT,attached,braking,turn,(tick+1)*DT,feet)
 		hang += DT
 
 		# Mirror Actor._constrain_rope, including launch take-up and rotation
