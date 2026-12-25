@@ -223,6 +223,16 @@ func trunk():
 			expect(hero.grip.mode==Mode.WALL,"a head-on impact still catches the trunk")
 
 
+func repeated_starts():
+	# Even sub-millimetre changes to the capsule can change a grazing
+	# contact. Retry the same jump after four shorter attempts.
+	var first := await recover(LOW,0,.0,9.,.0,25)
+	for length in range(5,9):
+		await recover(LOW,0,.0,9.,.0,length)
+	var retry := await recover(LOW,0,.0,9.,.0,25)
+	expect(first==retry,"identical steering and contact after restarting the round")
+
+
 func play():
 	await setup_world()
 	var args := OS.get_cmdline_user_args()
@@ -234,6 +244,7 @@ func play():
 		else:
 			await sweep()
 	else:
+		await repeated_starts()
 		for delay in [-1,0,1,3,6]:
 			var early := await recover(LOW,delay)
 			expect(early.sides==0 and early.turn in range(1,19) and early.result=="exit",
