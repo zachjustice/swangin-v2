@@ -32,3 +32,11 @@ Replacing `--sweep` with `--cost` alternates Q/E every tick. All 192 switches su
 Replace `--sweep` with `--sides` for 840 additional transfers. From each station, cast forward and turn by 0°, ±5°, ±10° or ±20°. Lift W two ticks before tapping A, D, Q or E for seven ticks. Recast at 24, 38, 52, 65 or 81, or dash at 12 and recast at 18, 21, 24, 25 or 28. Compare first contact through 90 ticks with the same script on `13c30bd`, the revision before transfer tuning.
 
 The short test includes seven side transfers to walkable wood. On yellow, turn 10° or 20° left and recast with A at tick 81. Both need 30 more ticks of continuous footing after contact. The [paired replays](traversal.md) `shelf` and `outer` show why a walkable contact alone is a weaker test.
+
+## Interrupting a turn after #5
+
+Hold Alt+W, lift W two ticks before turning and tap W on the turn. From the fork, turn right 90° at tick 38 and tap E four or eight ticks later. From yellow, turn left 90° at 45 and tap W two or four ticks later. All four hit walls at 69–80 ticks on `199fadc`. All four clear on `7bbf249`. The short test also guards the fork E at 12 and the yellow Q at eight, where a wider grip must leave a clear direct cast alone.
+
+For a wider comparison, add yellow right turns at 25 and 28 after dashing at 12. Interrupt all four turns with W, Q or E after each delay of 1–14 ticks. Across 168 attempts with parked bots, first contacts through 90 ticks fell from 72 to 48 with no new contacts. The earlier `13c30bd` missed two fork Q casts that now connect. Of the 166 shared catches, 59 had contacts then. Two clear routes on that build now touch walkable wood, both unchanged from `199fadc`. Playtest the sharpest turn, fork E after 13 ticks at 27.87° in one tick.
+
+Headless frame timings varied under load, so I also timed both selectors in alternating order on identical states. All 192 Q/E switches chose identical grips, with selection p95 of 2.45 → 2.38 ms. The reserve costs more when needed. Over 28 fork E and yellow W interruptions with four samples per state, 22 changed grips and selection p95 rose from 1.74 to 2.79 ms.
