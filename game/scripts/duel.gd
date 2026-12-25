@@ -716,9 +716,11 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 	_quick_pending = KEY_NONE
 	var hero := player as Climber
 	var nearby := _low_handoff(hero,key,view)
-	var pull := Climber.Pull.TRANSFER if hero.hooked else Climber.Pull.NORMAL
+	var pull := Climber.Pull.NORMAL
 	if nearby:
 		pull = Climber.Pull.WINCH
+	elif hero.hooked:
+		pull = Climber.Pull.TRANSFER if key==KEY_W else Climber.Pull.DIRECT
 	# Judge a direction press as a tap. Movement held before the cast
 	# already steers on the first tick.
 	if _tap_direction==key and _local_move==KEYS[key]:
@@ -739,9 +741,8 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 	aim_point = point
 	can_grapple = true
 	var axis := Vector3.ZERO
-	if aim_help and key==KEY_W and not nearby:
+	if aim_help and key==KEY_W and pull==Climber.Pull.NORMAL:
 		axis = _high.straight_axis(hero,point,pull,view*Vector3.FORWARD,movement)
-	hero.let_go(true)
 	hero.launch_hook(point,pull)
 	hero.cast_axis = axis
 	grappled.emit(point)

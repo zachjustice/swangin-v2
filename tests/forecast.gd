@@ -45,7 +45,6 @@ func _compare(label: String, wind := .0, cast := Vector3.INF) -> Path.Forecast:
 	var path := Path.cast(hero,cast,pull,-INF,hero._steer) if cast.is_finite() else Path.predict(hero,wind)
 	_expect(before==_state(),label+" leaves capsule, grip, rope and brake untouched")
 	if cast.is_finite():
-		hero.let_go(true)
 		hero.launch_hook(cast,pull)
 	_expect(path.points.size()>1 and path.points[0]==hero.chest(),label+" starts at the chest")
 	var error := .0
@@ -207,6 +206,14 @@ func _momentum():
 	hero._pull_cooldown = .0
 	hero.velocity = Vector3.FORWARD*18.
 	_compare("transfer moving away from the new grip",.0,hero.chest()+Vector3(9,8,6))
+	hero.spawn(Vector3(74,26,11))
+	hero._coyote_time = .0
+	hero.velocity = Vector3.FORWARD*14.
+	hero.launch_hook(hero.chest()+Vector3(9,8,6),hero.Pull.TRANSFER)
+	_step()
+	_expect(hero._pending_pull>.0 and hero.rope_length>hero.chest().distance_to(hero.anchor),
+			"interrupt an active catch during payout")
+	_compare("recast during payout",.0,hero.chest()+Vector3(-9,8,6))
 	for steer in [Vector3.RIGHT,Vector3.BACK,Vector3.FORWARD.rotated(Vector3.UP,.28)*.5]:
 		hero.spawn(Vector3(74,26,11))
 		hero.velocity = Vector3.FORWARD*25.

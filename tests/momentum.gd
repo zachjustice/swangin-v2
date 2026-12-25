@@ -31,12 +31,12 @@ func _lane(site: int, angle: int, speed: float, hold: int):
 			contact,rise,travel.dot(ahead),travel.dot(side),drift])
 
 
-func _switch(site: int, angle: int, moment: int):
+func _switch(site: int, angle: int, moment: int, dash: bool, hold := 7):
 	await _start(site,PI if site==1 else .0)
 	pad.key(KEY_ALT,true)
 	pad.key(KEY_W,true)
 	for tick in moment:
-		if tick==12 and moment==21:
+		if tick==12 and dash:
 			pad.press(KEY_SHIFT)
 		if tick==moment-2:
 			pad.key(KEY_W,false)
@@ -53,11 +53,11 @@ func _switch(site: int, angle: int, moment: int):
 	var change := .0
 	pad.move(Vector2(-deg_to_rad(angle)/PIXEL,.0))
 	pad.key(KEY_W,true)
-	for tick in range(1,13):
+	for tick in range(1,41):
 		await physics_frame
 		if tick==1:
 			caught = hero.velocity
-		if tick==7:
+		if tick==hold:
 			pad.key(KEY_W,false)
 		if not contact and hero.get_slide_collision_count():
 			contact = tick
@@ -67,11 +67,16 @@ func _switch(site: int, angle: int, moment: int):
 		change = maxf(change,prior.distance_to(hero.velocity))
 		peak = maxf(peak,hero.velocity.length())
 		prior = hero.velocity
+		if tick==12 or tick==40:
+			var label := "SWITCH" if tick==12 else "LATE"
+			if hold>7:
+				label += "_HELD"
+			print("%s,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f"%[
+					label,site,angle,moment,int(dash),int(hero.hooked and hero.anchor!=old),contact,
+					entry.length(),release.length(),caught.length(),prior.length(),peak,
+					entry.distance_to(caught),change,rad_to_deg(entry.angle_to(caught)),turn,heading])
+	pad.key(KEY_W,false)
 	pad.key(KEY_ALT,false)
-	print("SWITCH,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f"%[
-			site,angle,moment,int(moment==21),int(hero.hooked and hero.anchor!=old),contact,
-			entry.length(),release.length(),caught.length(),prior.length(),peak,
-			entry.distance_to(caught),change,rad_to_deg(entry.angle_to(caught)),turn,heading])
 
 
 func _let_go(speed: float, tick: int):
@@ -118,5 +123,11 @@ func _play():
 		for site in 3:
 			for angle in ANGLES+[-90,-45,45,90]:
 				for moment in [21,24,38,52,65,81,96]:
-					await _switch(site,angle,moment)
+					await _switch(site,angle,moment,moment==21)
+			# Direction changes near the end of the initial pull can snap
+			# several ticks later. Check through both the tap and held arcs.
+			for angle in [-90,90]:
+				for moment in [25,28,31]:
+					for hold in [7,40]:
+						await _switch(site,angle,moment,true,hold)
 	world.shutdown(0)
