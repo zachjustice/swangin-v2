@@ -14,6 +14,7 @@ Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at
 | `fast`, `forkdash`, `transfer` | Dash then recast right from yellow or left from the fork at tick 21. For `transfer` recast left on tick 38. Compare the first wall and direction after 90 more ticks. |
 | `crossing` | Seven-tick taps to blue and back. C recenters at tick 317. An active rival can interrupt the return. Check respawns before counting a landing. |
 | `left`, `right` | Diagonal cast, then a deliberate side turn and release. |
+| `cut`, `stop` | Dash at tick 12, release at 21. From tick 25, press D for 12 ticks to turn or S for 27 to brake. Compare speed and heading at tick 36. Recast high at 55. A rival may punish the stop after the catch. |
 | `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
 | `tap` | Same low start as `lip`. Steer one tick after the jump for just 12 ticks, then coast. |

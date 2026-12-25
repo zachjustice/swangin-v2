@@ -7,7 +7,8 @@ const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
-	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140
+	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
+	"cut":98,"stop":98
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -67,9 +68,10 @@ func _prepare():
 		hero.protection = .0
 		run.nearest_pad = 2
 		world.camera.start(false)
-	if route in ["transfer","fast","forkdash"]:
+	var straight := route in ["transfer","fast","forkdash","cut","stop"]
+	if straight:
 		world.camera.auto_pan = false
-	var settle := 40 if route in ["fork","west"] else (12 if route in ["transfer","fast","forkdash"] else 62)
+	var settle := 40 if route in ["fork","west"] else (12 if straight else 62)
 	for tick in settle:
 		await physics_frame
 	match route:
@@ -92,7 +94,7 @@ func _prepare():
 			cam.reset_physics_interpolation()
 			offset = Vector3(9,1,1)
 			focus = Vector3.BACK*3.*sign_z
-		"transfer","fast","forkdash":
+		"transfer","fast","forkdash","cut","stop":
 			# Stay below the fork instead of cutting through the landing.
 			if route!="forkdash":
 				offset = Vector3(4.4,-1.7,3.4)
@@ -138,6 +140,20 @@ func _input_tick(f: int):
 		"fork","west":
 			var press := 30 if route=="west" else 25
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
+		"cut","stop":
+			match f:
+				0:
+					pad.key(KEY_ALT,true)
+					pad.key(KEY_W,true)
+				12: pad.press(KEY_SHIFT)
+				19: pad.key(KEY_W,false)
+				21: pad.key(KEY_ALT,false)
+				25: pad.key(KEY_D if route=="cut" else KEY_S,true)
+				37: if route=="cut": pad.key(KEY_D,false)
+				52: if route=="stop": pad.key(KEY_S,false)
+				55:
+					pad.key(KEY_ALT,true)
+					pad.press(KEY_F)
 		"transfer","fast","forkdash":
 			var switch := 38 if route=="transfer" else 21
 			if f==0:
@@ -200,6 +216,16 @@ func _input_tick(f: int):
 
 func _observe(f: int):
 	match route:
+		"cut","stop":
+			if f==24:
+				_check(dashes==1 and not hero.hooked and hero.velocity.z< -23.,"release into a fast coast")
+			if f==36:
+				if route=="cut":
+					_check(hero.velocity.x>4. and hero.velocity.z< -10.,"turn in free flight")
+				else:
+					_check(hero.velocity.z> -14.,"brake in free flight")
+			if f==55:
+				_check(hero.hooked,"resume swinging after steering")
 		"transfer","fast","forkdash":
 			if f==10:
 				_check(hero.hooked,"first grip")
@@ -305,7 +331,11 @@ func _play():
 			print(f," ",hero.position," v ",hero.velocity," hook ",hero.hooked," grip ",hero.grip.mode," ground ",stable," hits ",hits," dash ",dashes)
 		if saving:
 			_capture(f)
-	if route!="edge" or not live:
+	# Keep recording a rival hit after the test. A KO before the intended
+	# recovery always fails, even when the player has respawned by the end.
+	if live and route in ["cut","stop"]:
+		_check(knocked_out<0 or knocked_out>55,"knocked out before recovering")
+	elif route!="edge" or not live:
 		_check(not hero.dead,"died")
 	if route=="attack":
 		_check(first_hit and dashes==2 and hits==1 and returns==0 and hero.hooked,"expected one hit then a deliberate miss")
