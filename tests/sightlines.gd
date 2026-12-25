@@ -1,6 +1,7 @@
 extends SceneTree
 ## Fly from under the fork to each low catch. Run at 60 Hz. --timing varies
-## the last correction, --sweep varies the approach, --bots keeps rivals active.
+## the correction, --sweep varies the approach, --combined varies both.
+## Add --bots to keep rivals active.
 ## With a renderer, --mask measures actual screen coverage through the foliage.
 
 const Canopy := preload("res://scripts/canopy.gd")
@@ -8,7 +9,7 @@ const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const BLUE := 5
 const YELLOW := 4
-enum Goal { LAND, MISS, SAMPLE }
+enum Goal { LAND, MISS, GRAZE, SAMPLE }
 var world: Canopy
 var lens: Canopy.Chase
 var hero: Canopy.Duel.Climber
@@ -167,6 +168,8 @@ func approach(site: int, delay: int, goal := Goal.LAND, speed := 18., degrees :=
 		expect(step<1. and turn<6.,label+" continuous camera")
 		if goal==Goal.MISS:
 			expect(contact<0,label+" late input can miss")
+		elif goal==Goal.GRAZE:
+			expect(contact>=0 and not stable,label+" catch the far edge outside the target")
 		else:
 			expect(stable,label+" on the limb for half a second")
 	return path
@@ -200,6 +203,11 @@ func play():
 		if "--timing" in args:
 			for delay in range(1,44):
 				await approach(site,delay,Goal.SAMPLE)
+		elif "--combined" in args:
+			for speed in [12.,18.,25.]:
+				for angle in [-20,-10,-5,5,10,20]:
+					for delay in [10,19,22,28,31,40]:
+						await approach(site,delay,Goal.SAMPLE,speed,angle)
 		elif "--sweep" in args:
 			for speed in [12.,18.,25.]:
 				for angle in [-20,-10,-5,0,5,10,20,75]:
@@ -222,9 +230,19 @@ func play():
 			if site==YELLOW:
 				await approach(site,30) # A late turn used to move the eye 4 m in a tick.
 				await approach(site,39,Goal.MISS)
+				# Late diagonal corrections can overshoot an otherwise visible landing.
+				await approach(site,31,Goal.LAND,12.,10)
+				for angle in [5,10,20]:
+					await approach(site,31,Goal.LAND,18.,angle)
+				await approach(site,31,Goal.LAND,25.,-10)
+				await approach(site,40,Goal.MISS,25.,-5)
 			else:
 				await approach(site,25,Goal.LAND,18.,75) # Clear side approach to the same limb.
-	if "--timing" in args or "--sweep" in args:
+				await approach(site,31,Goal.LAND,25.,10)
+				# A glancing slide and a clean miss pass the same inside sprig.
+				await approach(site,39,Goal.GRAZE,25.,18)
+				await approach(site,40,Goal.MISS,25.,20)
+	if "--timing" in args or "--sweep" in args or "--combined" in args:
 		print("Low approach sample complete")
 	elif not failed:
 		print("Low approaches passed")

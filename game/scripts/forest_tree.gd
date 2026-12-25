@@ -163,6 +163,10 @@ func _sprays(arm: Sweep, limb: int):
 	for i in count:
 		var k := roundi((.31 + i * .29) * arm.rows.size())
 		var sign_x := 1. if (limb + i + slot) % 2 else -1.
+		# Keep the inside sprig near the stem. It used to catch the camera
+		# as the climber slid past the eastern rim on a diagonal approach.
+		if low and slot == Giant.Site.EAST and i == 0:
+			k = roundi(.20 * arm.rows.size())
 		# Keep the starting sightline to the duel on the fork open.
 		if slot == Giant.Site.FORK and limb == 0 and i == 1:
 			k = roundi(.73 * arm.rows.size())
