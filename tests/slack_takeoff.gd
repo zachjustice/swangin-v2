@@ -1,16 +1,19 @@
 extends "./swing_poses.gd"
-## crossing --late-return, optionally --recast or --after-release.
+## crossing --late-return jumps with Space. Use --after-release for a later
+## jump, --recast for Alt+E or --dash for Shift.
 
 const TOE := Vector3(0,-.097,-.182)
 var takeoff := 540 if "--after-release" in args else 520
 var recast := "--recast" in args
+var dash := "--dash" in args
 var boots := {}
 
 
 func _input_tick(f: int):
 	super(f)
 	if f==takeoff:
-		pad.press(KEY_E if recast else KEY_SPACE)
+		_expect(int(recast)+int(dash)+int(takeoff==540)<=1,"choose one takeoff")
+		pad.press(KEY_E if recast else (KEY_SHIFT if dash else KEY_SPACE))
 
 
 func _observe(f: int):
@@ -19,7 +22,19 @@ func _observe(f: int):
 		if f<takeoff-1:
 			return
 	elif f==takeoff:
-		_expect(not hero.grounded and hero.hooked==recast,"missed takeoff")
+		var run := world.session
+		_expect(dashes==int(dash),"unexpected dash count")
+		if recast:
+			_expect(hero.hooked and run.quick_hook and run.quick_key==KEY_E
+					and hero.anchor.distance_to(held_anchor)>1.,"missed Alt+E transfer")
+		elif dash:
+			_expect(hero.hooked and run.quick_hook and run.quick_key==KEY_W
+					and hero.anchor==held_anchor,"dash changed grip")
+		else:
+			_expect(not hero.hooked and not run.quick_hook and hero.velocity.y>8.,"missed Space jump")
+	# Shift pushes off the bark one tick after the dash signal.
+	if f==takeoff+int(dash):
+		_expect(not hero.grounded,"missed takeoff")
 	if failed or f>takeoff+12:
 		return
 	_rope(f)
