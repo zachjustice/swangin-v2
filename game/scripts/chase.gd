@@ -793,12 +793,12 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 
 # As a climber drops past an edge, the long boom can cross the same lip
 # a few ticks later. Withdraw at the manual rate while the eye is still clear.
-func _dropping_past_edge() -> bool:
+func _dropping_past_edge(reach := distance) -> bool:
 	if _on_line or session.player.velocity.y>= -8.:
 		return false
 	var deck: Vector3 = Duel.Grove.STATIONS[session.nearest_pad]
 	var chest := session.player.chest()
-	return chest.y<deck.y and chest.distance_squared_to(deck)<distance*distance
+	return chest.y<deck.y and chest.distance_squared_to(deck)<reach*reach
 
 
 func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,tilt: float) -> Vector3:
@@ -919,9 +919,13 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	var remaining := _travel(origin,arm)
 	var future := origin
 	var forecast := arm.length()
+	var beyond := Vector3.ZERO
 	if velocity.length_squared()>28.:
 		# Anticipate fast descents to avoid a sudden cut at impact.
-		var ahead := (velocity*(.202 if velocity.y>5. else .167)).limit_length(3.32)
+		var motion := velocity*(.202 if velocity.y>5. else .167)
+		var ahead := motion.limit_length(3.32)
+		if motion!=ahead:
+			beyond = motion
 		future = origin+ahead
 		forecast = _travel(future,arm)
 		if ahead.y<-.4 and forecast<remaining:
@@ -987,6 +991,12 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	if future!=origin and velocity.y< -4.:
 		# The long forecast can be clear on the far side of a narrow bough.
 		forecast = minf(forecast,_travel(origin.lerp(future,.34),arm))
+		# A fast drop can carry the boom into the lip just beyond the short probe.
+		# Check the whole descent too, unless the feet will land first.
+		if beyond!=Vector3.ZERO and _dropping_past_edge(length):
+			var far_room := _travel(origin+beyond,arm)
+			if far_room<forecast and _sweep(origin-Vector3.UP*.73,beyond)>=1.:
+				forecast = far_room
 	_offset.y += tilt*(1.-.56*absf(_swing_side))
 	# Preserve viewing distance while only the predicted path hits the trunk.
 	if remaining<2.18:
@@ -999,8 +1009,8 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float) -> Vector3:
 	var length := maxf(.01,arm.length())
 	var target := maxf(1.5 if _manual else 2.64,forecast)
-	# Withdraw steadily while there is time to clear the predicted crossing.
-	var speed := 30. if _manual or _dropping_past_edge() else 21.
+	# Judge the lip against the full arm so pulling in cannot slow the retreat.
+	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
 	var eased := (move_toward(distance,target,dt*speed) if target<distance
 			else lerpf(distance,target,1.-exp(-8.3*dt)))
 	distance = minf(remaining,eased)
