@@ -314,6 +314,14 @@ func _observe(f: int):
 	if not failed and route in JUMP_HOLD:
 		var hold: Vector2i = JUMP_HOLD[route]
 		_check(world.session._jump_held()==(f>=hold.x and f<hold.y),"jump hold interrupted at tick %d"%f)
+		_check(hero.hooked==(f<hold.x) and world.session._hook_held==hero.hooked,"rope release at tick %d"%f)
+		var forward := f>=hold.x+70 and f<hold.y
+		if route=="tap":
+			forward = f>=16 and f<28
+		elif route in ["glance","retry"]:
+			forward = (f>=17 and f<29) or (route=="retry" and f>=125 and f<149)
+		var expected := Vector3.LEFT if forward else Vector3.ZERO
+		_check(world.session.held_movement().distance_to(expected)<.001,"steering at tick %d"%f)
 	match route:
 		"glance","retry":
 			if f==15:
