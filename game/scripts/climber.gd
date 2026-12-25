@@ -12,6 +12,7 @@ const CAST_TAP := .20
 const SWING_TURN_RATE := TAU
 const BRAKE_HOLD := .18
 const SPRING_SPEED := 4.5
+const SPRING_AHEAD := 2.5/60. # About one capsule radius at running speed.
 const FlightSettings := preload("res://scripts/flight_settings.gd")
 const SurfaceGrip := preload("res://scripts/surface_grip.gd")
 enum Pull { NORMAL, TRANSFER, WINCH }
@@ -178,7 +179,9 @@ func jump_from_rope(wish := Vector3.ZERO):
 	# enough to let the capsule rise past the edge before it comes back.
 	var push := lerpf(SPRING_SPEED,8.,maxf(.0,-wish.dot(out)))
 	velocity += out*maxf(.0,push-velocity.dot(out))
-	if out!=Vector3.ZERO and test_move(global_transform,Vector3.UP*SurfaceGrip.REACH):
+	# Guard a second encounter within a torso height of takeoff.
+	# A jump still on the wall uses the ordinary collision response.
+	if out!=Vector3.ZERO and get_slide_collision_count()==0 and test_move(global_transform,CHEST_OFFSET):
 		_spring_face = out
 
 
@@ -194,7 +197,7 @@ func _air_velocity(v: Vector3, wish: Vector3, dt: float) -> Vector3:
 
 # Both the capsule and the path display use this step before constraining the rope.
 func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braking: bool,
-		turn := .0, ahead := .0) -> Vector3:
+		turn := .0, ahead := .0, at := Vector3.INF) -> Vector3:
 	# Rotate existing horizontal momentum before the rope sweep. Looking
 	# around adds neither speed nor lift and cannot start a stationary swing.
 	if attached and turn!=.0:
@@ -222,14 +225,35 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 		if wish.length_squared()>.99:
 			target += wish*maxf(.0,flat.dot(wish)-target.length())
 		flat = flat.move_toward(target,tuning.air_accel*dt)
-		# Under a bulging lip, let the spring carry the head past the edge
-		# before steering fully back. Limit only inward acceleration, never
-		# add outward speed or delay steering along the branch.
-		if not attached and _spring_face!=Vector3.ZERO and wish.dot(_spring_face)<.0:
-			var ease := 1.-smoothstep(.12,SurfaceGrip.SPRING_WINDOW,_jump_age+ahead)
-			var coast := minf(SPRING_SPEED,v.dot(_spring_face))-8.*dt
-			flat += _spring_face*maxf(.0,coast-flat.dot(_spring_face))*ease
-	return Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
+	v = Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
+	if (not attached and _spring_face!=Vector3.ZERO and v.y>.0
+			and wish.dot(_spring_face)<.0 and _jump_age+ahead<SurfaceGrip.SPRING_WINDOW):
+		return _round_lip(v,at)
+	return v
+
+
+# Steer around a glancing return to the same face. Use the simulated feet
+# in the forecast so the capsule and the trace see the same obstruction.
+func _round_lip(v: Vector3, at: Vector3) -> Vector3:
+	var from := global_transform
+	if at.is_finite():
+		from.origin = at
+	var hit := KinematicCollision3D.new()
+	if not test_move(from,v*SPRING_AHEAD,hit,safe_margin) or not hit.get_collider().has_meta(&"bark"):
+		return v
+	var n := hit.get_normal()
+	var approach := -v.dot(n)
+	if n.dot(_spring_face)<.65 or approach<=.0 or approach>=.75*v.length():
+		return v
+	# Treat the rounded shoulder as slightly steeper to clear it. Keep
+	# the graze's speed, with just over a millimetre of separation per
+	# tick. Steering into the upper slope must never add lift.
+	if n.y>.0:
+		n.y *= .7
+		n = n.normalized()
+	var slide := (v.slide(n)+n*.08).normalized()*v.length()
+	slide.y = minf(slide.y,v.y)
+	return slide
 
 
 func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Launch:
@@ -427,14 +451,9 @@ func _tree_contact(dt: float, incoming: Vector3):
 
 
 func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
-	if _spring_face!=Vector3.ZERO:
-		if _jump_age>=SurfaceGrip.SPRING_WINDOW or grounded or jump or dash!=Vector3.ZERO or stagger>.0 or dead:
-			_spring_face = Vector3.ZERO
-		elif _jump_age>dt and wish.dot(_spring_face)<.0 and _steer.dot(_spring_face)>=.0:
-			# Check the headroom when steering starts. After coasting clear
-			# the player can turn back at full strength.
-			if not test_move(global_transform,Vector3.UP*SurfaceGrip.REACH-_spring_face*.05):
-				_spring_face = Vector3.ZERO
+	if _spring_face!=Vector3.ZERO and (_jump_age>=SurfaceGrip.SPRING_WINDOW or grounded
+			or jump or dash!=Vector3.ZERO or stagger>.0 or dead):
+		_spring_face = Vector3.ZERO
 	_pull_cooldown = maxf(.0,_pull_cooldown-dt)
 	if _pending_pull>.0:
 		if hooked and wind==.0 and dash==Vector3.ZERO:

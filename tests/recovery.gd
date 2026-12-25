@@ -35,11 +35,13 @@ func forward(stick: float, down: bool):
 # Jump six ticks after a real rope impact. Only viewport inputs from here.
 # Keep the cast held. Use a fixed 42-tick input for low rim attempts so
 # a blocked mantle receives exactly the same input as a successful one.
-func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0) -> Dictionary:
+func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0, tap := 0) -> Dictionary:
 	run.bot_random.seed = 17
 	if speed==.0:
 		speed = 10. if at==LOW else 9.
 	setup_spring(at,Vector3(-speed,-3,0),live)
+	if live:
+		hero.protection = .0
 	world.camera.yaw += deg_to_rad(degrees)
 	if stick==.0:
 		pad.mouse(MOUSE_BUTTON_LEFT,true)
@@ -62,6 +64,8 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0) -
 	for frame in 180:
 		if frame==delay:
 			forward(stick,true)
+		if tap and frame==delay+tap:
+			forward(stick,false)
 		if timed and frame==delay+42:
 			forward(stick,false)
 			jump(stick,false)
@@ -72,8 +76,9 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0) -
 		if delay==3 and not live:
 			if frame==3:
 				arc = Path.predict(hero).points
-			if frame==21 and not sides:
-				expect(arc.size()>6 and arc[6].distance_to(hero.chest())<.01,"spring forecast within 1 cm")
+			var sample := mini(6,(tap-1)/3) if tap else 6
+			if frame==3+sample*3 and not sides and not hero.get_slide_collision_count():
+				expect(arc.size()>sample and arc[sample].distance_to(hero.chest())<.01,"spring forecast within 1 cm")
 		caught = caught or hero.grip.mode==Mode.LEDGE
 		climbed = climbed or hero.grip.mode==Mode.MANTLE
 		if hero.grounded and landed<0:
@@ -113,6 +118,10 @@ func sweep():
 		for delay in range(-1,76):
 			var trial := await recover(start,delay)
 			print("Recovery ",start," ",delay," ",trial.result," ",trial.sides," ",trial.turn," ",trial.landed)
+	for delay in 8:
+		for tap in [6,9,11,12,13,14,15,18,21,24,180]:
+			var trial := await recover(LOW,delay,.0,10.,.0,tap)
+			print("Tap ",delay," ",tap," ",trial.result," ",trial.sides," ",trial.turn," ",trial.landed)
 	for speed: float in [12.,18.,25.]:
 		for heading: float in [-20.,-10.,-5.,.0,5.,10.,20.]:
 			for delay in [1,3]:
@@ -190,6 +199,12 @@ func play():
 			var early := await recover(LOW,delay)
 			expect(early.sides==0 and early.turn in range(1,19) and early.result=="exit",
 					"clear the bulge and steer back without repeated impacts at %d"%delay)
+		# A brief correction has to turn the player before the stick or key
+		# goes neutral. Holding forward for the whole arc hides this failure.
+		for pair in [[1,12],[1,14],[2,11],[3,12],[6,6],[6,9],[1,21],[3,21],[5,18]]:
+			var tap := await recover(LOW,pair[0],.0,10.,.0,pair[1])
+			expect(tap.result=="land" and tap.turn in range(1,pair[0]+pair[1]),
+					"steer at +%d for %d ticks, then coast onto the bough"%pair)
 		var open := await recover(BOUGH,0)
 		expect(open.sides==0 and open.turn in range(1,10),"immediate steering past a vertical face")
 		var fast := await recover(LOW,3,.0,18.)
@@ -208,6 +223,8 @@ func play():
 		Input.joy_connection_changed.emit(7,true)
 		var pad_exit := await recover(LOW,3,.8)
 		expect(pad_exit.sides==0 and pad_exit.turn in range(1,19),"partial stick steers away from the underside")
+		var pad_tap := await recover(LOW,1,1.,10.,.0,12)
+		expect(pad_tap.result=="land","a quick full-stick correction lands after releasing the stick")
 		var pad_return := await recover(LOW,70,1.)
 		expect(pad_return.result=="mantle","trigger and A give the same ledge recovery")
 	print("Spring recovery  ",checks," checks  ",failures," failures")
