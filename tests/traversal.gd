@@ -5,13 +5,16 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
-# Press W again at this tick after turning the view by the specified degrees.
+# Recast at this tick after turning the view by the specified degrees.
 const RECAST := {"transfer":Vector2i(38,-20),"pivot":Vector2i(38,90),
+	"shelf":Vector2i(38,20),"outer":Vector2i(38,-20),
 	"fast":Vector2i(21,20),"forkdash":Vector2i(21,-20)}
+const SIDE_KEYS := {"shelf":KEY_E,"outer":KEY_A}
+const FORK_START := ["forkdash","pivot","outer"]
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
-	"cut":98,"stop":98,"blue":90,"pivot":128
+	"cut":98,"stop":98,"blue":90,"pivot":128,"shelf":168,"outer":168
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -37,6 +40,7 @@ var knocked_out := -1
 var last_eye: Vector3
 var step := 0.
 var first_wall := -1
+var first_surface := -1
 var approach := 18.
 
 
@@ -61,9 +65,9 @@ func _prepare():
 		for brain in run._brains:
 			brain.wait = 100.
 		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west"] else 4])
-		if route in ["crossing","blue"]:
+		if route in ["crossing","blue","shelf","outer"]:
 			run.actors[1].spawn(STATIONS[5])
-	if route in ["forkdash","pivot","blue"]:
+	if route in FORK_START or route=="blue":
 		var start := 1 if route=="blue" else 2
 		if live:
 			run.actors[start].spawn(STATIONS[0])
@@ -72,7 +76,7 @@ func _prepare():
 		hero.protection = .0
 		run.nearest_pad = start
 		world.camera.start(false)
-	var straight := route in ["transfer","fast","forkdash","pivot","cut","stop","blue"]
+	var straight := route in RECAST or route in ["cut","stop","blue"]
 	if straight:
 		world.camera.auto_pan = false
 	var settle := 40 if route in ["fork","west"] else (12 if straight else 62)
@@ -104,10 +108,14 @@ func _prepare():
 			await physics_frame
 			hero.velocity = Basis(Vector3.UP,run._heading())*Vector3.FORWARD*approach
 			offset = Vector3(-5.8,1.,-2.)
-		"transfer","fast","forkdash","pivot","cut","stop":
+		"transfer","fast","forkdash","pivot","cut","stop","shelf","outer":
 			# Stay below the fork instead of cutting through the landing.
 			if route=="pivot":
 				offset = Vector3(-3,1.6,5)
+			elif route=="outer":
+				offset = Vector3(1,1,6)
+			elif route=="shelf":
+				offset = Vector3(-5,1.5,-3)
 			elif route!="forkdash":
 				offset = Vector3(4.4,-1.7,3.4)
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
@@ -171,18 +179,21 @@ func _input_tick(f: int):
 				55:
 					pad.key(KEY_ALT,true)
 					pad.press(KEY_F)
-		"transfer","pivot","fast","forkdash":
+		"transfer","pivot","fast","forkdash","shelf","outer":
 			var recast: Vector2i = RECAST[route]
+			var key: Key = SIDE_KEYS.get(route,KEY_W)
 			if f==0:
 				pad.key(KEY_ALT,true)
 				pad.key(KEY_W,true)
 			if f==12 and recast.x==21:
 				pad.press(KEY_SHIFT)
-			if f==recast.x-2 or f==recast.x+7:
+			if f==recast.x-2:
 				pad.key(KEY_W,false)
 			if f==recast.x:
 				pad.move(Vector2(deg_to_rad(recast.y)/.00244,0))
-				pad.key(KEY_W,true)
+				pad.key(key,true)
+			if f==recast.x+7:
+				pad.key(key,false)
 		"recovery","lip","tap":
 			var jump := 14 if route=="recovery" else 15
 			var stop := 127 if route=="lip" else 140
@@ -255,8 +266,8 @@ func _observe(f: int):
 				_check(hero.velocity.z>=-.1,"stop moving forward before the second catch")
 			if f==55:
 				_check(hero.hooked,"resume swinging after steering")
-		"transfer","pivot","fast","forkdash":
-			if route=="pivot" and f==37:
+		"transfer","pivot","fast","forkdash","shelf","outer":
+			if (route in SIDE_KEYS or route=="pivot") and f==37:
 				_check(absf(hero.velocity.length()-14.05)<.1 and dashes==0,"enter the turn without a dash")
 			if route=="pivot" and f>=38 and f<45:
 				_check(world.session.held_movement().distance_to(Vector3.RIGHT)<.01,"recast 90 degrees right")
@@ -264,7 +275,13 @@ func _observe(f: int):
 				_check(hero.hooked,"first grip")
 				first_anchor = hero.anchor
 			if f==RECAST[route].x:
-				_check(hero.hooked and hero.anchor.distance_to(first_anchor)>1.,"missed recast")
+				var heading := wrapf(world.session._heading()+deg_to_rad(RECAST[route].y),-PI,PI)
+				_check(absf(heading)<.01 and hero.hooked and hero.anchor.distance_to(first_anchor)>1.
+						and world.session.quick_key==SIDE_KEYS.get(route,KEY_W),"missed recast")
+			if route in SIDE_KEYS and f>=38 and first_surface<0 and hero.get_slide_collision_count():
+				first_surface = f
+				_check(hero.get_slide_collision(0).get_normal().y>=cos(hero.floor_max_angle),
+						"side recast hit the wall below the rim")
 		"left","right":
 			if f==54:
 				var side := -1. if route=="left" else 1.
@@ -374,6 +391,8 @@ func _play():
 		_check(first_hit and dashes==2 and hits==1 and returns==0 and hero.hooked,"expected one hit then a deliberate miss")
 	elif route=="pivot":
 		_check(knocked_out<0 and hero.hooked and first_wall<0 and hero.position.x>10.,"swing through the right-angle transfer")
+	elif route in SIDE_KEYS:
+		_check(first_surface>=38 and (knocked_out<0 or knocked_out>first_surface),"lost the walkable first contact")
 	elif route in ["transfer","fast","forkdash"]:
 		var side := 1. if route=="fast" else -1.
 		_check(first_wall==-1 and hero.hooked and side*hero.position.x>3.,"obstructed or off-course transfer")

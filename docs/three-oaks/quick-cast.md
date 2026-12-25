@@ -26,3 +26,9 @@ Omit `--sweep` to check adjacent headings. At 15°, `a621971` cleared the wall b
 Timing and the available branches still matter. From 9° to 10° the catch moves to higher wood, increasing travel from 23.66 to 34.44 m with drift below 3 m. At 14°–16°, transfers at ticks 18 and 21 cleared. Waiting until tick 24 gave a cue 22 ticks later and a wall hit 44 ticks after recasting. On a 20° fork start at 18 m/s, holding clears the wall but releasing at tick 49 hits it at 80.
 
 Replacing `--sweep` with `--cost` alternates Q/E every tick. All 192 switches succeeded in each of three runs per revision. On AC power, median run p95 for a whole headless switch frame rose from 3.35 to 5.14 ms (worst frames 3.83 → 6.28 ms). The extra sweeps run only on assisted directional presses. Rendered match costs need a separate profile.
+
+## Side transfers
+
+Replace `--sweep` with `--sides` for 840 additional transfers. From each station, cast forward and turn by 0°, ±5°, ±10° or ±20°. Lift W two ticks before tapping A, D, Q or E for seven ticks. Recast at 24, 38, 52, 65 or 81, or dash at 12 and recast at 18, 21, 24, 25 or 28. Compare first contact through 90 ticks with the same script on `13c30bd`, the revision before transfer tuning.
+
+The short test includes seven side transfers to walkable wood. On yellow, turn 10° or 20° left and recast with A at tick 81. Both need 30 more ticks of continuous footing after contact. The [paired replays](traversal.md) `shelf` and `outer` show why a walkable contact alone is a weaker test.

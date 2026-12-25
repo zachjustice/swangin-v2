@@ -1,6 +1,7 @@
 extends SceneTree
 ## Replay directional casts in the live arena. --sweep prints the full matrix
-## for a before/after comparison, --live enables opponents, --cost times switches.
+## for a before/after comparison, --sides tests lateral transfers, --live
+## enables opponents and --cost times switches.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
@@ -52,7 +53,8 @@ func _start(site: int, yaw: float):
 	await _ticks(2)
 
 
-func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0, dash := false) -> Vector3:
+func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
+		dash := false, footing := -1) -> Vector3:
 	var yaw := PI if site==1 else .0
 	await _start(site,yaw if switch else yaw+deg_to_rad(angle))
 	pad.key(KEY_ALT,true)
@@ -76,6 +78,7 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 	var first := 0
 	var rise := 0
 	var floor_hit := false
+	var planted := 0
 	var caught := false
 	var lost := hero.dead
 	pad.key(key,true)
@@ -90,6 +93,8 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 		if not first and hero.get_slide_collision_count():
 			first = tick
 			floor_hit = hero.get_slide_collision(0).get_normal().y>=cos(hero.floor_max_angle)
+		if first and hero.grounded and not hero.dead and tick-first==planted:
+			planted += 1
 		if not rise and hero.in_window():
 			rise = tick
 		lost = lost or hero.dead
@@ -101,7 +106,11 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 	var label := "%d,%d,%s,%d,%d,%d,%d"%[site,angle,OS.get_keycode_string(key),hold,speed,switch,int(dash)]
 	print("CAST,",label,",%.2f,%d,%d,%d,%d,%d,%d,%.2f,%.2f"%[entering,int(caught),int(lost),
 			first,int(floor_hit),rise,int(blocked),advance,drift])
-	if "--sweep" not in args:
+	if footing>=0:
+		_expect(caught and not lost and floor_hit,"side transfer reaches walkable wood "+label)
+		if footing>0:
+			_expect(planted>=footing,"keep footing after the side transfer "+label)
+	elif "--sweep" not in args and "--sides" not in args:
 		_expect(caught and not lost and not blocked,"clear the dip "+label)
 		_expect(advance>12. and drift<6.,"follow the requested bearing "+label)
 		_expect(run.bark_grip(from,hero.anchor).distance_to(hero.anchor)<.1,"catch real bark "+label)
@@ -146,6 +155,16 @@ func _sweep():
 			await _cast(site,0,KEY_W,hold)
 
 
+func _sides():
+	for site in 3:
+		for dash in [false,true]:
+			var times := [18,21,24,25,28] if dash else [38,24,52,65,81]
+			for switch in times:
+				for angle in ANGLES:
+					for key in [KEY_A,KEY_D,KEY_Q,KEY_E]:
+						await _cast(site,angle,key,7,.0,switch,dash)
+
+
 func _cost():
 	var times: Array[int] = []
 	var casts := 0
@@ -178,6 +197,8 @@ func _play():
 	print("CAST,site,angle,key,hold,speed,switch,dash,incoming,caught,lost,contact,floor,rise,blocked,progress,cross_track")
 	if "--cost" in args:
 		await _cost()
+	elif "--sides" in args:
+		await _sides()
 	elif "--sweep" in args:
 		await _sweep()
 	else:
@@ -203,5 +224,13 @@ func _play():
 		await _cast(0,20,KEY_E)
 		await _cast(0,20,KEY_W,7,.0,38)
 		await _cast(0,-20,KEY_W,7,.0,21,true)
+		# The first three routes can slide past the edge. The late yellow
+		# transfer stays on top for the contact tick and 30 further ticks.
+		await _cast(0,-20,KEY_E,7,.0,38,false,0)
+		await _cast(0,20,KEY_D,7,.0,38,false,0)
+		await _cast(2,20,KEY_A,7,.0,38,false,0)
+		for angle in [10,20]:
+			await _cast(1,-angle,KEY_D,7,.0,52,false,0)
+			await _cast(0,angle,KEY_A,7,.0,81,false,31)
 	print("Quick Cast  ",failures," failures")
 	world.shutdown(int(failures>0))
