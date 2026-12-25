@@ -18,10 +18,16 @@ var _standing := .0
 class Grip:
 	var point: Vector3
 	var score: float
+	var progress: float
+	var across: float
+	var rose: bool
 
 	func _init(at: Vector3, cost: float):
 		point = at
 		score = cost
+
+	func follows_bearing() -> bool:
+		return progress>8. and across<maxf(4.,progress*.35)
 
 
 func perched(p: Actor, floor_y: float, dt: float) -> bool:
@@ -109,24 +115,27 @@ static func winch_top(hero: Climber, point: Vector3) -> float:
 func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull, steering: Vector3) -> Vector3:
 	var hero: Climber = duel.player
 	var original := grips[0]
-	var choice := original.point
+	var choice: Grip
 	var best := INF
-	var clear_progress := -INF
+	var clear := false
 	var minimum := .0
 	for attempt in 2:
+		var incumbent := choice
 		if attempt==1:
-			if is_finite(best):
+			if incumbent and incumbent.follows_bearing():
 				break
-			# No useful route yet. Try two pitches directly down the
-			# requested lane before settling for the original grip.
-			grips = _probe(duel,bearing,[25.,39.],[0.],2)
+			# A clear pivot can still swing us far off course. Try up to
+			# two grips directly on the bearing, including low wood in gaps.
+			grips = _probe(duel,bearing,[25.,39.,12.],[0.],2)
 		for grip in grips:
 			if grip.score>grips[0].score+10.:
 				continue
 			var climb_to := winch_top(hero,grip.point) if pull==Climber.Pull.WINCH else -INF
 			var path := SwingPath.cast(hero,grip.point,pull,climb_to,steering)
 			var travel := path.points[-1]-path.points[0]
-			var progress := travel.dot(bearing)
+			grip.progress = travel.dot(bearing)
+			grip.across = absf(travel.dot(bearing.cross(Vector3.UP)))
+			grip.rose = path.rose
 			# Preserve an existing release opportunity. For a replacement,
 			# require actual clearance or a walkable landing all the way through.
 			if path.normal!=Vector3.ZERO:
@@ -135,24 +144,29 @@ func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull, stee
 					if landing or path.rose:
 						return grip.point
 					# Avoid a short catch that stops well before the lip.
-					minimum = progress-4.
-				if not landing or is_finite(clear_progress):
+					minimum = grip.progress-4.
+				if not landing or clear:
 					continue
-			var across := absf(travel.dot(bearing.cross(Vector3.UP)))
 			# Preserve clean crossings under small aim changes. Outside a
 			# roughly 20-degree cone, compare alternatives that go at least as far.
 			if grip==original:
-				if progress>8. and across<maxf(4.,progress*.35):
+				if grip.follows_bearing():
 					return grip.point
-				clear_progress = progress
-			elif progress<maxf(clear_progress,minimum):
+				clear = true
+				minimum = maxf(.0,grip.progress)
+			elif grip.progress<minimum:
+				continue
+			# A direct probe must preserve the best hint's release cue,
+			# forward travel and lateral accuracy.
+			if incumbent and (grip.progress<incumbent.progress or grip.across>incumbent.across
+					or (incumbent.rose and not grip.rose)):
 				continue
 			# One metre of lateral drift costs four metres of forward gain.
-			var score := grip.score*.4+across-progress*.25
+			var score := grip.score*.4+grip.across-grip.progress*.25
 			if score<best:
 				best = score
-				choice = grip.point
-	return choice
+				choice = grip
+	return choice.point if choice else original.point
 
 
 func recover(duel) -> Vector3:
