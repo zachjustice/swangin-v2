@@ -16,6 +16,7 @@ If a take reports an interrupted jump hold, repeat it without opening other wind
 | `fast`, `forkdash`, `transfer` | Dash then recast right from yellow or left from the fork at tick 21. For `transfer` recast left on tick 38. Compare the first wall and direction after 90 more ticks. |
 | `crossing` | Seven-tick taps to blue and back. C recenters at tick 317. An active rival can interrupt the return. Check respawns before counting a landing. |
 | `left`, `right` | Diagonal cast, then a deliberate side turn and release. |
+| `curve` | Same opening as `right`. Keep Alt and D held after tick 30. With Auto Pan on, compare the held path at tick 34 against contact at 100. On `906c640` the line expected the wall 11 ticks late. |
 | `blue` | Face the fork at 18 m/s and hold Alt+W for 90 ticks. Compare forward progress from z = −24 and sideways drift from x = −2. Add `--slow` for 12 or `--fast` for 25. |
 | `pivot` | Cast forward from the fork. Lift W at 36, look 90° right and recast at 38 without dashing. Compare the change in velocity on ticks 38–49. |
 | `interrupt` | From the fork, tap W on the 90° turn at 38, then tap E at 46. Compare the next 90 ticks with `199fadc`, which hit wood before the rise. |

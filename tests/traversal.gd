@@ -19,7 +19,7 @@ const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
 	"cut":98,"stop":98,"blue":90,"pivot":128,"shelf":168,"outer":168,
-	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190,"loaded":96
+	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190,"loaded":96,"curve":140
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -273,7 +273,7 @@ func _input_tick(f: int):
 					pad.press(KEY_F)
 		"edge":
 			if f==0 or f==15: pad.key(KEY_W,f==0)
-		"left","right":
+		"left","right","curve":
 			var key := KEY_Q if route=="left" else KEY_E
 			match f:
 				0:
@@ -281,8 +281,10 @@ func _input_tick(f: int):
 					pad.key(key,true)
 				7: pad.key(key,false)
 				30: pad.key(KEY_A if route=="left" else KEY_D,true)
-				55: pad.key(KEY_A if route=="left" else KEY_D,false)
-				95: pad.key(KEY_ALT,false)
+				55:
+					if route!="curve": pad.key(KEY_A if route=="left" else KEY_D,false)
+				95:
+					if route!="curve": pad.key(KEY_ALT,false)
 
 
 func _check_recast(f: int):
@@ -383,10 +385,15 @@ func _observe(f: int):
 				_check(absf(wrapf(world.session._heading()-yaw,-PI,PI))<.001 and
 						world.session.held_movement().distance_to(expected)<.001,
 						"unexpected aim or correction at tick %d"%f)
-		"left","right":
+		"left","right","curve":
 			if f==54:
 				var side := -1. if route=="left" else 1.
 				_check(hero.hooked and side*hero.velocity.x>10.,"no outward turn")
+			if route=="curve" and f>=30 and f<=100 and not failed:
+				# Continue the exact input that the forecast sees at tick 34.
+				var right := Basis(Vector3.UP,world.session._heading()).x
+				_check(hero.hooked and world.session.held_movement().distance_to(right)<.001,
+						"interrupted side hold at tick %d"%f)
 		"crossing":
 			if f==316:
 				_check(stable>=30 and hero.position.z< -20.,"blue porch")
@@ -518,6 +525,7 @@ func _play():
 				_check(planted and not hero.hooked and hero.position.y> -4.6,"low bough")
 			"left","right":
 				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
+			"curve": _check(first_wall==100 and hero.hooked,"steered swing lost its contact")
 			"edge","fork","west","release": _check(planted,"footing after first contact")
 			"low": _check(first_wall>70,"early release should hit the fork")
 	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall,
