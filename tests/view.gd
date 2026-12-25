@@ -511,6 +511,9 @@ func inspect():
 	await turning_catch(75)
 	root.size = Vector2i(1440,900)
 	await turning_catch(70,-1.)
+	await turning_catch(71,-1.)
+	root.size = Vector2i(1024,768)
+	await turning_catch(72,-1.)
 	root.size = previous
 	await side_pass(2,KEY_E)
 	await side_pass(5,KEY_S)

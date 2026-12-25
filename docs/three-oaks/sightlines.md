@@ -45,10 +45,10 @@ Run the headless command above with `tests/view.gd`. The drop checks jump six ti
 
 On that 23-tick glide at 720p, nudging the mouse one pixel right 70 ticks after the jump moved the camera 0.70 m, down from 4.98 m at `25f24af`. Recasting with Alt+F at tick 105 turned it 4.97° in one frame, down from 30.63°. The reticle responds immediately while the boom eases back.
 
-On the 25-tick glide, try the same nudge at tick 54. Bark still pins the camera close enough for the climber to fade out for about 0.18 s. Check whether the next grip stays easy to aim at as the climber returns.
-
 For the live 720p reversals, hold W for 23 ticks starting two ticks after the jump. Turn right at tick 70 or 75, cast with Alt+E two ticks later and reverse the turn after seven ticks. At `ccfa8e0` the raised palm left the frame for 17 and 20 ticks respectively. Both now keep the palm in view through 68 ticks on the line.
 
-At 1440×900, turning left at tick 70 tests a branch just behind the shoulder. Lifting the camera over it reduced the largest step from 2.14 m at `d5000c4` to 0.78 m.
+At 1440×900, turning left at tick 70 tests a branch just behind the shoulder. Lifting the camera over it reduced the largest step from 2.14 m at `d5000c4` to 0.78 m. If the first lift is blocked, a second angle clears the branch at tick 71 (2.06 to 0.76 m) and at tick 72 on 1024×768 (1.92 to 0.85 m), compared with `792cadf`.
 
-On narrower windows, check the edges during a turn at tick 66. At 1024×768 the palm can leave the frame for two ticks on the right turn. On the 25-tick glide, turning left can clip the palm for four ticks and the head for one. At 1440×900 that left turn clips the palm for one tick.
+Check aim as the climber returns from a close-up against bark. A right turn at tick 82 on that 23-tick glide still hides the climber for ticks 94–105 (0.20 s) at all three sizes. On the 25-tick glide, a one-pixel right nudge at tick 54 causes a similar fade for about 0.18 s.
+
+At 1024×768 the palm can leave the frame for two ticks on the right turn at tick 66 and one on the left turn at tick 71. On the 25-tick glide, turning left at tick 66 can clip the palm for four ticks and the head for one. At 1440×900 that left turn clips the palm for one tick.
