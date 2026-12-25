@@ -15,6 +15,7 @@ Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at
 | `crossing` | Seven-tick taps to blue and back. C recenters at tick 317. An active rival can interrupt the return. Check respawns before counting a landing. |
 | `left`, `right` | Diagonal cast, then a deliberate side turn and release. |
 | `blue` | Face the fork at 18 m/s and hold Alt+W for 90 ticks. Compare forward progress from z = −24 and sideways drift from x = −2. Add `--slow` for 12 or `--fast` for 25. |
+| `pivot` | Cast forward from the fork. Lift W at 36, look 90° right and recast at 38 without dashing. Compare the change in velocity on ticks 38–49. |
 | `cut`, `stop` | Dash at tick 12, release at 21. From tick 25, press D for 12 ticks to turn or S for 27 to brake. Compare speed and heading at tick 36. Recast high at 55. A rival may punish the stop after the catch. |
 | `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |

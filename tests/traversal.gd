@@ -5,10 +5,13 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
+# Press W again at this tick after turning the view by the specified degrees.
+const RECAST := {"transfer":Vector2i(38,-20),"pivot":Vector2i(38,90),
+	"fast":Vector2i(21,20),"forkdash":Vector2i(21,-20)}
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
-	"cut":98,"stop":98,"blue":90
+	"cut":98,"stop":98,"blue":90,"pivot":128
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -60,7 +63,7 @@ func _prepare():
 		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west"] else 4])
 		if route in ["crossing","blue"]:
 			run.actors[1].spawn(STATIONS[5])
-	if route in ["forkdash","blue"]:
+	if route in ["forkdash","pivot","blue"]:
 		var start := 1 if route=="blue" else 2
 		if live:
 			run.actors[start].spawn(STATIONS[0])
@@ -69,7 +72,7 @@ func _prepare():
 		hero.protection = .0
 		run.nearest_pad = start
 		world.camera.start(false)
-	var straight := route in ["transfer","fast","forkdash","cut","stop","blue"]
+	var straight := route in ["transfer","fast","forkdash","pivot","cut","stop","blue"]
 	if straight:
 		world.camera.auto_pan = false
 	var settle := 40 if route in ["fork","west"] else (12 if straight else 62)
@@ -101,9 +104,11 @@ func _prepare():
 			await physics_frame
 			hero.velocity = Basis(Vector3.UP,run._heading())*Vector3.FORWARD*approach
 			offset = Vector3(-5.8,1.,-2.)
-		"transfer","fast","forkdash","cut","stop":
+		"transfer","fast","forkdash","pivot","cut","stop":
 			# Stay below the fork instead of cutting through the landing.
-			if route!="forkdash":
+			if route=="pivot":
+				offset = Vector3(-3,1.6,5)
+			elif route!="forkdash":
 				offset = Vector3(4.4,-1.7,3.4)
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
@@ -166,18 +171,17 @@ func _input_tick(f: int):
 				55:
 					pad.key(KEY_ALT,true)
 					pad.press(KEY_F)
-		"transfer","fast","forkdash":
-			var switch := 38 if route=="transfer" else 21
+		"transfer","pivot","fast","forkdash":
+			var recast: Vector2i = RECAST[route]
 			if f==0:
 				pad.key(KEY_ALT,true)
 				pad.key(KEY_W,true)
-			if f==12 and route!="transfer":
+			if f==12 and recast.x==21:
 				pad.press(KEY_SHIFT)
-			if f==switch-2 or f==switch+7:
+			if f==recast.x-2 or f==recast.x+7:
 				pad.key(KEY_W,false)
-			if f==switch:
-				var turn := 20. if route=="fast" else -20.
-				pad.move(Vector2(deg_to_rad(turn)/.00244,0))
+			if f==recast.x:
+				pad.move(Vector2(deg_to_rad(recast.y)/.00244,0))
 				pad.key(KEY_W,true)
 		"recovery","lip","tap":
 			var jump := 14 if route=="recovery" else 15
@@ -251,11 +255,15 @@ func _observe(f: int):
 				_check(hero.velocity.z>=-.1,"stop moving forward before the second catch")
 			if f==55:
 				_check(hero.hooked,"resume swinging after steering")
-		"transfer","fast","forkdash":
+		"transfer","pivot","fast","forkdash":
+			if route=="pivot" and f==37:
+				_check(absf(hero.velocity.length()-14.05)<.1 and dashes==0,"enter the turn without a dash")
+			if route=="pivot" and f>=38 and f<45:
+				_check(world.session.held_movement().distance_to(Vector3.RIGHT)<.01,"recast 90 degrees right")
 			if f==10:
 				_check(hero.hooked,"first grip")
 				first_anchor = hero.anchor
-			if f==(38 if route=="transfer" else 21):
+			if f==RECAST[route].x:
 				_check(hero.hooked and hero.anchor.distance_to(first_anchor)>1.,"missed recast")
 		"left","right":
 			if f==54:
@@ -364,6 +372,8 @@ func _play():
 		_check(not hero.dead,"died")
 	if route=="attack":
 		_check(first_hit and dashes==2 and hits==1 and returns==0 and hero.hooked,"expected one hit then a deliberate miss")
+	elif route=="pivot":
+		_check(knocked_out<0 and hero.hooked and first_wall<0 and hero.position.x>10.,"swing through the right-angle transfer")
 	elif route in ["transfer","fast","forkdash"]:
 		var side := 1. if route=="fast" else -1.
 		_check(first_wall==-1 and hero.hooked and side*hero.position.x>3.,"obstructed or off-course transfer")
