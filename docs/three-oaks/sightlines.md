@@ -46,3 +46,5 @@ Run the headless command above with `tests/view.gd`. The drop checks jump six ti
 On that 23-tick glide at 720p, nudging the mouse one pixel right 70 ticks after the jump moved the camera 0.70 m, down from 4.98 m at `25f24af`. Recasting with Alt+F at tick 105 turned it 4.97° in one frame, down from 30.63°. The reticle responds immediately while the boom eases back.
 
 On the 25-tick glide, try the same nudge at tick 54. Bark still pins the camera close enough for the climber to fade out for about 0.18 s. Check whether the next grip stays easy to aim at as the climber returns.
+
+For the live 720p reversals, hold W for 23 ticks starting two ticks after the jump. Turn right at tick 70 or 75, cast with Alt+E two ticks later and reverse the turn after seven ticks. At `ccfa8e0` the raised palm left the frame for 17 and 20 ticks respectively. Both now keep the palm in view through 68 ticks on the line. At 1024×768, starting the turn at tick 66 still grazes the right edge for two ticks.

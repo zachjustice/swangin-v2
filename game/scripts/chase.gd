@@ -508,6 +508,11 @@ func _frame_limit(local: Vector3) -> Vector3:
 	var z := maxf(.1,local.z)
 	var lower := .684+.24*smoothstep(.0,.32,_grip_bias.length())
 	var limit := Vector3(width*.778*z,vertical*lower*z,z)
+	if _manual and _on_line:
+		# Leave the upper half for the head and raised hand. The arm can
+		# reach well past the chest as the player turns through a catch.
+		var side := width*.38*z
+		return Vector3(clampf(local.x,-side,side),clampf(local.y,.0,limit.y),z)
 	return Vector3(clampf(local.x,-limit.x,limit.x),clampf(local.y,-limit.y,limit.y),z)
 
 

@@ -296,9 +296,15 @@ func climb():
 
 # Jump six ticks after the line takes the climber into the low bough.
 # A late correction lets them glide past the side shoots and under the rim.
-func glide(delay: int, span: int, degrees: float, frames: int) -> Sweep:
-	ready()
-	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
+func glide(delay: int, span: int, degrees: float, frames: int, live := false) -> Sweep:
+	if live:
+		run.bot_random.seed = 16
+		world.start(false)
+		for f in 62:
+			await process_frame
+	else:
+		ready()
+		run.actors[2].spawn(Canopy.Grove.STATIONS[5])
 	var p := run.player as Canopy.Duel.Climber
 	p.spawn(Vector3(5.45,-6.2,16.))
 	lens.start(false)
@@ -308,6 +314,8 @@ func glide(delay: int, span: int, degrees: float, frames: int) -> Sweep:
 	p.reel(5.)
 	p.velocity = Vector3(-10,-3,0)
 	p._air_jump = false
+	if live:
+		p.protection = .0
 	pad.mouse(MOUSE_BUTTON_LEFT,true)
 	var sweep := Sweep.new()
 	for t in range(-15,frames):
@@ -372,6 +380,34 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 	pad.key(KEY_SPACE,false)
 	var action := "mouse" if key==KEY_NONE else OS.get_keycode_string(key)
 	check_pass("Takeover %dx%d +%d %s"%[delay,span,tick,action],sweep,2.4,1.1,6.)
+
+
+# Reverse the camera through a fresh catch. The chest alone can be on
+# screen even when the top edge has cropped the face and the rope hand.
+func turning_catch(tick: int):
+	var sweep := await glide(2,23,.0,tick-2,true)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	var rig := world.rigs[0]
+	var hand := rig.skeleton.find_bone(&"HandR")
+	var clipped := 0
+	for f in range(-2,32):
+		if f>=0 and f<14:
+			pad.move(Vector2(.075 if f<7 else -.075,.0)/Canopy.Controller.RADIANS_PER_PIXEL)
+		if f==2:
+			pad.key(KEY_ALT,true)
+			pad.press(KEY_E)
+		await process_frame
+		sweep.sample(lens)
+		if f>=2:
+			expect(run.player.hooked,"hold through the reversal")
+			var wrist := rig.get_global_transform_interpolated()*rig.skeleton.get_bone_global_pose(hand)
+			if (not lens.is_position_in_frustum(rig.interpolated_face())
+					or not lens.is_position_in_frustum(wrist*Canopy.Explorer.PALM)):
+				clipped += 1
+	pad.key(KEY_ALT,false)
+	pad.key(KEY_SPACE,false)
+	expect(clipped==0,"keep the face and rope hand on screen at +%d (%d clipped)"%[tick,clipped])
+	check_pass("Turning catch +%d"%tick,sweep,1.4,1.1,6.)
 
 
 # Paths where the camera previously caught a narrow bough or a porch lip
@@ -467,6 +503,11 @@ func inspect():
 	await take_over(2,23,105,KEY_F)
 	await take_over(3,27,102,KEY_F)
 	await take_over(5,24,105,KEY_F)
+	var previous := root.size
+	root.size = Vector2i(1280,720)
+	await turning_catch(70)
+	await turning_catch(75)
+	root.size = previous
 	await side_pass(2,KEY_E)
 	await side_pass(5,KEY_S)
 	await side_pass(1,KEY_E)
