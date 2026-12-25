@@ -7,7 +7,7 @@ godot --path game --no-focus --fixed-fps 60 --disable-render-loop --audio-driver
   --resolution 960x540 --script ../tests/traversal.gd -- --no-save --capture fast
 ```
 
-Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at one tick. Play in order at 60 fps. Use `--trace` for per-tick state, `--hidden` for no path or `--live` for three active bots. For measurements alone replace the display flags and `--capture` with `--headless` before `--path`. Baseline runs can intentionally fail the new assertions after writing the frames. The arena uses seed 47 and bot seed 16. Setup can place the climber in midair. Subsequent actions use viewport input.
+Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at one tick. Play in order at 60 fps. Use `--trace` for per-tick state, `--hidden` for no path or `--live` for three active bots. For measurements alone replace the display flags and `--capture` with `--headless` before `--path`. Baseline runs can intentionally fail the new assertions after writing the frames. The arena uses seed 47 and bot seed 16. Seeded player starts have no spawn shield. Check `planted` for continuous living contact through tick +30 and `KO` for the first later knockout (−1 if none). Setup can place the climber in midair. Subsequent actions use viewport input.
 
 | Replace `fast` with | What to watch |
 | --- | --- |
@@ -28,5 +28,5 @@ godot --headless --path game --fixed-fps 60 --script ../tests/porch_sweep.gd -- 
 godot --headless --path game --fixed-fps 60 --script ../tests/turn_sweep.gd -- --no-save
 ```
 
-- `PASS_DATA` varies one input at a time on each leg, isolated and live. The return starts at the baseline blue landing with the defender moved to yellow. A success needs 30 consecutive grounded ticks within 4 m of the target before death or reset. The time limit is 320 ticks. Compare rows by input, including misses.
+- `PASS_DATA` varies one input at a time on each leg, isolated and live. The return starts at the baseline blue landing with the defender moved to yellow. A success needs two distinct grips and half a second of continuous footing within 4 m of the target before death or reset. The time limit is 320 ticks. Compare rows by input, including misses.
 - `TURN` samples steering in clear air at 12, 18 and 25 m/s. Strength is raw stick deflection, with −1 for keyboard. Read heading and horizontal speed at tick 12. For reverse input, compare furthest forward travel in 36 ticks. Both scripts include the active-bot repeat.

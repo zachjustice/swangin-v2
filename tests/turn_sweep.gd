@@ -26,11 +26,21 @@ func _correct(live: bool, speed: float, degrees: int, strength: float):
 	if not live:
 		for brain in world.session._brains:
 			brain.wait = 100.
-	for t in 10:
+	# Even a neutral coast should run against active opponents. Start
+	# the round before placing the player at the common airborne origin.
+	await physics_frame
+	pad.key(KEY_W,true)
+	await physics_frame
+	pad.key(KEY_W,false)
+	for t in 8:
 		await physics_frame
+	if not world.session.started:
+		failed = true
+		push_error("Arena did not start")
 	var hero := world.session.player
 	var start := Vector3(22,12,10)
 	hero.spawn(start)
+	hero.protection = .0
 	hero._coyote_time = 0.
 	hero.velocity = Vector3.FORWARD*speed
 	var cam := world.camera

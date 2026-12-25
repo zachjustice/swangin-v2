@@ -27,7 +27,9 @@ func _pass(live: bool, reverse: bool, delay: int, angle: int, taps: int):
 		# Swap the porch defender with the human for an independent return.
 		if live:
 			run.actors[1].spawn(STATIONS[0])
+			run.actors[1].protection = .0
 		hero.spawn(Vector3(.056,.001,-25.206))
+		hero.protection = .0
 		run.nearest_pad = 1
 		world.camera.start(false)
 	for tick in 62:
@@ -41,6 +43,7 @@ func _pass(live: bool, reverse: bool, delay: int, angle: int, taps: int):
 	var passed := false
 	var target: Vector3 = STATIONS[0 if reverse else 1]
 	var closest := INF
+	var first_anchor := Vector3.INF
 	var hooks := 0
 	pad.key(KEY_ALT,true)
 	for f in 320:
@@ -48,12 +51,16 @@ func _pass(live: bool, reverse: bool, delay: int, angle: int, taps: int):
 		if f==taps or f==transfer+taps: pad.key(KEY_W,false)
 		if f==release: pad.key(KEY_ALT,false)
 		await physics_frame
-		if f==0 or f==transfer: hooks += int(hero.hooked)
+		if f==0 and hero.hooked:
+			first_anchor = hero.anchor
+			hooks += 1
+		if f==transfer and hero.hooked and hero.anchor!=first_anchor:
+			hooks += 1
 		if hero.dead or returns>0: break
 		var distance := hero.position.distance_to(target)
 		closest = minf(closest,distance)
 		planted = planted+1 if hero.grounded and distance<4. else 0
-		if planted>=30:
+		if planted>=31 and hooks==2:
 			passed = true
 			break
 	pad.key(KEY_W,false)
@@ -68,7 +75,7 @@ func _run():
 	current_scene = world
 	pad = Playback.new(root,world)
 	world.session.restored.connect(func(i): returns+=int(i==0))
-	print("PASS_DATA,live,reverse,release_delta,yaw_delta,hold,hooked_ticks,stable,lost,nearest_m")
+	print("PASS_DATA,live,reverse,release_delta,yaw_delta,hold,grips,stable,lost,nearest_m")
 	for live in [false,true]:
 		for reverse in [false,true]:
 			for delay in [-15,-6,-3,0,3,6,15]:

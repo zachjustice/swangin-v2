@@ -21,11 +21,15 @@ var saving := "--capture" in args
 var route := "crossing"
 var hits := 0
 var first_hit := false
+var first_anchor := Vector3.INF
 var dashes := 0
 var failed := false
 var folder: String
 var returns := 0
 var stable := 0
+var touchdown := -1
+var planted := false
+var knocked_out := -1
 var last_eye: Vector3
 var step := 0.
 var first_wall := -1
@@ -159,9 +163,18 @@ func _input_tick(f: int):
 				pad.key(KEY_W,false)
 				pad.key(KEY_SPACE,false)
 		"attack":
-			if f<449:
+			if f<352:
 				pad.demo(f)
+			# Repeat the baseline mouse sweep in pixels. Aiming at a
+			# world angle every frame would hide camera differences.
+			if f>=352 and f<413:
+				pad.move(Vector2(-19.18137,-1.763827))
 			match f:
+				352: pad.key(KEY_S,false)
+				413: pad.move(Vector2(-6.188377,-.56906))
+				417:
+					pad.key(KEY_W,true)
+					pad.key(KEY_ALT,true)
 				470: pad.key(KEY_W,false)
 				473:
 					pad.key(KEY_ALT,false)
@@ -183,6 +196,33 @@ func _input_tick(f: int):
 				30: pad.key(KEY_A if route=="left" else KEY_D,true)
 				55: pad.key(KEY_A if route=="left" else KEY_D,false)
 				95: pad.key(KEY_ALT,false)
+
+
+func _observe(f: int):
+	match route:
+		"transfer","fast","forkdash":
+			if f==10:
+				_check(hero.hooked,"first grip")
+				first_anchor = hero.anchor
+			if f==(38 if route=="transfer" else 21):
+				_check(hero.hooked and hero.anchor.distance_to(first_anchor)>1.,"missed recast")
+		"left","right":
+			if f==54:
+				var side := -1. if route=="left" else 1.
+				_check(hero.hooked and side*hero.velocity.x>10.,"no outward turn")
+		"crossing":
+			if f==316:
+				_check(stable>=30 and hero.position.z< -20.,"blue porch")
+			if f==330:
+				_check(hero.hooked and hero.velocity.z>8.,"failed to launch back")
+		"attack":
+			if f==370:
+				first_hit = hits==1 and dashes==1 and hero.grounded and hero.position.z< -20.
+			if f==490:
+				_check(hero.position.x< -4. and hero.velocity.x< -12.,"no sideways miss")
+		"edge":
+			if f==14:
+				_check(hero.grounded and hero.velocity.z< -1.,"no steering through contact")
 
 
 func _capture(tick: int):
@@ -236,6 +276,9 @@ func _play():
 	world.session.scored.connect(func(w,_v,_at): hits+=int(w==0))
 	world.session.dashed.connect(func(i): dashes+=int(i==0))
 	await _prepare()
+	# Seeded starts need the same vulnerability as an ordinary round.
+	if route!="attack":
+		hero.protection = .0
 	hero.tuning.current_path = "--hidden" not in args
 	for f in LENGTHS[route]:
 		_input_tick(f)
@@ -243,33 +286,41 @@ func _play():
 			await process_frame
 		else:
 			await physics_frame
-		stable = stable+1 if hero.grounded else 0
-		if route=="attack" and f==370:
-			first_hit = hits==1 and dashes==1 and hero.grounded and hero.position.z< -20.
+		if hero.dead and knocked_out<0:
+			knocked_out = f
+		stable = stable+1 if hero.grounded and not hero.dead else 0
+		# Do not count the title, an intermediate fork touch, or a respawn.
+		var target := route not in ["attack","crossing"] or hero.position.z< -20.
+		if stable==1 and touchdown<0 and knocked_out<0 and target:
+			touchdown = f
+		if touchdown>=0 and f==touchdown+30:
+			planted = stable>=31
+		_observe(f)
 		if hero.is_on_wall() and first_wall<0:
 			first_wall = f
-		if f>0 and (route!="attack" or f>=160) and (route!="crossing" or f!=317):
+		if f>0 and knocked_out<0 and (route!="attack" or f>=160) and (route!="crossing" or f!=317):
 			step = maxf(step,last_eye.distance_to(world.camera.position))
 		last_eye = world.camera.position
 		if f%15==0 or "--trace" in args:
 			print(f," ",hero.position," v ",hero.velocity," hook ",hero.hooked," grip ",hero.grip.mode," ground ",stable," hits ",hits," dash ",dashes)
 		if saving:
 			_capture(f)
-		if route=="crossing" and f==316:
-			_check(stable>=30 and hero.position.z< -20.,"blue porch")
-	_check(not hero.dead,"died")
+	if route!="edge" or not live:
+		_check(not hero.dead,"died")
 	if route=="attack":
 		_check(first_hit and dashes==2 and hits==1 and returns==0 and hero.hooked,"expected one hit then a deliberate miss")
-	elif not live:
+	elif route in ["transfer","fast","forkdash"]:
+		var side := 1. if route=="fast" else -1.
+		_check(first_wall==-1 and hero.hooked and side*hero.position.x>3.,"obstructed or off-course transfer")
+	elif route!="crossing" or not live:
 		match route:
 			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
 			"recovery","lip","tap":
-				_check(stable>=30 and not hero.hooked and hero.position.y> -4.6,"low bough")
-			"transfer","fast","forkdash":
-				_check(first_wall==-1 and hero.hooked,"obstructed transfer")
+				_check(planted and not hero.hooked and hero.position.y> -4.6,"low bough")
 			"left","right":
 				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
-			"edge","fork","west","release": _check(stable>=30,"footing")
+			"edge","fork","west","release": _check(planted,"footing after first contact")
 			"low": _check(first_wall>70,"early release should hit the fork")
-	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall)
+	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall,
+			" touchdown ",touchdown," planted ",planted," KO ",knocked_out)
 	world.shutdown(1 if failed else 0)
