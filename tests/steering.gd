@@ -202,6 +202,49 @@ func straight_cast():
 	lens.auto_pan = true
 
 
+func _stick(value: Vector2):
+	for axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
+		var event := InputEventJoypadMotion.new()
+		event.device = 7
+		event.axis = axis
+		event.axis_value = value.x if axis==JOY_AXIS_LEFT_X else value.y
+		root.push_input(event)
+
+
+# After a fast release, a firmer five-degree correction should never
+# slow the player more. Check either side of the full-stick threshold.
+func dash_trim():
+	lens.auto_pan = false
+	var speed := .0
+	var travel := .0
+	for strength in [.59,.8,.95,.99,.995,.996,1.]:
+		await start()
+		controls.move(Vector2(wrapf(lens.yaw,-PI,PI)/PIXEL,.0))
+		await ticks(2)
+		controls.key(KEY_ALT,true)
+		controls.key(KEY_W,true)
+		await ticks(12)
+		controls.press(KEY_SHIFT)
+		await ticks(7)
+		controls.key(KEY_W,false)
+		await ticks(2)
+		controls.key(KEY_ALT,false)
+		await ticks(23)
+		var from := hero.position
+		expect(hero.velocity.y< -3. and hero.velocity.z< -23.9,"descending dash approach")
+		_stick(Vector2.UP.rotated(deg_to_rad(5.))*strength)
+		await ticks(12)
+		_stick(Vector2.ZERO)
+		var flat := hero.velocity.slide(Vector3.UP)
+		expect(absf(rad_to_deg(atan2(flat.x,-flat.z))-5.)<.1,"follow a slight stick turn")
+		expect(flat.length()>=speed and from.z-hero.position.z>=travel,"stronger input keeps pace")
+		if strength>=.995:
+			expect(flat.length()>23.5 and flat.length()-speed<.2,"smooth near full input")
+		speed = flat.length()
+		travel = from.z-hero.position.z
+	lens.auto_pan = true
+
+
 func camera_modes():
 	lens.auto_pan = false
 	# The chord wins over a rebound digit. A digit on its own still works.
@@ -277,5 +320,6 @@ func play():
 	await swing()
 	await camera_modes()
 	await straight_cast()
+	await dash_trim()
 	print("Camera steering  ",checks," checks  ",failures," failures")
 	world.shutdown(int(failures>0))

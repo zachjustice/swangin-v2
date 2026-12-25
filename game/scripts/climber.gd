@@ -289,10 +289,16 @@ func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float, at: Ve
 	# into forward motion can overshoot the lip. Cancel that drift on
 	# a rise or fall, easing in around a quarter of running speed.
 	var arc := smoothstep(.9,1.1,absf(vertical)/(run_speed*.25))
-	var cruising := smoothstep(run_speed*.95,run_speed,flat.dot(wish))
+	var forward := flat.dot(heading)
+	var cruising := smoothstep(run_speed*.95,run_speed,forward)
 	var drift := flat.cross(heading).length()
 	var trim := 1.-smoothstep(run_speed*.5,run_speed*.65,drift)
-	return brake.lerp(corrected,fast*(1.-opposed)*(1.-arc*cruising*trim))
+	# Trim only the sideways component. The stick still controls
+	# pace through the same response as a free turn.
+	var along := heading*maxf(target.length(),forward)
+	var aligned := flat.move_toward(along,brake_step).limit_length(pace)
+	corrected = corrected.lerp(aligned,arc*cruising*trim)
+	return brake.lerp(corrected,fast*(1.-opposed))
 
 
 # Steer around a glancing return to the same face. Use the simulated feet
