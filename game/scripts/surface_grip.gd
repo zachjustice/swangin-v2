@@ -6,6 +6,7 @@ const Actor := preload("res://scripts/actor.gd")
 const GAP := .54
 const REACH := 1.8
 const PULL_TIME := .6
+const RIM_CLEARANCE := .16
 const SPRING_WINDOW := .26
 const CATCH_WINDOW := .12
 enum Mode { FREE, WALL, LEDGE, MANTLE }
@@ -21,6 +22,7 @@ var _cooldown := .0
 var _swing_face := Vector3.ZERO
 var _contact_time := .0
 var _start := Vector3.ZERO
+var _lean := Vector3.ZERO
 var _age := .0
 var _query := PhysicsRayQueryParameters3D.new()
 
@@ -215,11 +217,25 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool):
 	if pull:
 		var above := p.global_transform
 		var lift := maxf(top.y,lip.y)+.16-p.position.y
-		if p.test_move(above,Vector3.UP*lift):
+		var hit := KinematicCollision3D.new()
+		_lean = Vector3.ZERO
+		if p.test_move(above,Vector3.UP*lift,hit):
+			# A rounded rim can bulge just past the resting capsule. Lean
+			# clear of living bark (Heartwood shape zero). The deck and
+			# trusses share its collider. A roof or rail must still block.
 			blocked = true
-			return
+			if hit.get_collider_shape_index()!=0 or not hit.get_collider().has_meta(&"bark"):
+				return
+			if hit.get_normal().dot(normal)<.75:
+				return
+			_lean = normal*RIM_CLEARANCE
+			if p.test_move(above,_lean):
+				return
+			above.origin += _lean
+			if p.test_move(above,Vector3.UP*lift):
+				return
 		above.origin.y += lift
-		if p.test_move(above,(top-p.position).slide(Vector3.UP)):
+		if p.test_move(above,(top-above.origin).slide(Vector3.UP)):
 			blocked = true
 			return
 		blocked = false
@@ -230,9 +246,11 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool):
 
 func _mantle(p: Actor, dt: float):
 	progress = minf(1.,progress+dt/PULL_TIME)
-	var target := _start.lerp(top,smoothstep(.45,1.,progress))
+	var rise := .14 if _lean!=Vector3.ZERO else .0
+	var start := _start+_lean*smoothstep(.0,.14,progress)
+	var target := start.lerp(top,smoothstep(.45,1.,progress))
 	var peak := maxf(top.y,lip.y)+.16
-	target.y = lerpf(_start.y,peak,smoothstep(.0,.62,progress))
+	target.y = lerpf(_start.y,peak,smoothstep(rise,.62,progress))
 	target.y = lerpf(target.y,top.y+.035,smoothstep(.81,1.,progress))
 	_travel(p,target-p.position)
 	if progress>=1.:

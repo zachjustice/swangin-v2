@@ -11,6 +11,7 @@ const CAST_TAP := .20
 # A quarter turn takes at least a quarter second, even on a mouse flick.
 const SWING_TURN_RATE := TAU
 const BRAKE_HOLD := .18
+const SPRING_SPEED := 4.5
 const FlightSettings := preload("res://scripts/flight_settings.gd")
 const SurfaceGrip := preload("res://scripts/surface_grip.gd")
 enum Pull { NORMAL, TRANSFER, WINCH }
@@ -32,6 +33,7 @@ var air_brake_left := _brake_capacity
 var air_braking := false
 var _jump_age := -1.
 var _jump_cut := INF
+var _spring_face := Vector3.ZERO
 var _air_tap := false
 var _air_jump := true
 var _exhausted := false
@@ -79,6 +81,7 @@ func spawn(at: Vector3) -> void:
 func clear_jump():
 	_jump_age = -1.
 	_jump_cut = INF
+	_spring_face = Vector3.ZERO
 	_air_tap = false
 	air_braking = false
 	_exhausted = false
@@ -173,8 +176,10 @@ func jump_from_rope(wish := Vector3.ZERO):
 	velocity.y = maxf(velocity.y,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
 	# Allow immediate steering. Counter a held input into the bark just
 	# enough to let the capsule rise past the edge before it comes back.
-	var push := lerpf(4.5,8.,maxf(.0,-wish.dot(out)))
+	var push := lerpf(SPRING_SPEED,8.,maxf(.0,-wish.dot(out)))
 	velocity += out*maxf(.0,push-velocity.dot(out))
+	if out!=Vector3.ZERO and test_move(global_transform,Vector3.UP*SurfaceGrip.REACH):
+		_spring_face = out
 
 
 static func turn_step(remaining: float, dt: float) -> float:
@@ -188,7 +193,8 @@ func _air_velocity(v: Vector3, wish: Vector3, dt: float) -> Vector3:
 
 
 # Both the capsule and the path display use this step before constraining the rope.
-func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braking: bool, turn := .0) -> Vector3:
+func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braking: bool,
+		turn := .0, ahead := .0) -> Vector3:
 	# Rotate existing horizontal momentum before the rope sweep. Looking
 	# around adds neither speed nor lift and cannot start a stationary swing.
 	if attached and turn!=.0:
@@ -216,6 +222,13 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 		if wish.length_squared()>.99:
 			target += wish*maxf(.0,flat.dot(wish)-target.length())
 		flat = flat.move_toward(target,tuning.air_accel*dt)
+		# Under a bulging lip, let the spring carry the head past the edge
+		# before steering fully back. Limit only inward acceleration, never
+		# add outward speed or delay steering along the branch.
+		if not attached and _spring_face!=Vector3.ZERO and wish.dot(_spring_face)<.0:
+			var ease := 1.-smoothstep(.12,SurfaceGrip.SPRING_WINDOW,_jump_age+ahead)
+			var coast := minf(SPRING_SPEED,v.dot(_spring_face))-8.*dt
+			flat += _spring_face*maxf(.0,coast-flat.dot(_spring_face))*ease
 	return Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
 
 
@@ -410,6 +423,14 @@ func _tree_contact(dt: float, incoming: Vector3):
 
 
 func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
+	if _spring_face!=Vector3.ZERO:
+		if _jump_age>=SurfaceGrip.SPRING_WINDOW or grounded or jump or dash!=Vector3.ZERO or stagger>.0 or dead:
+			_spring_face = Vector3.ZERO
+		elif _jump_age>dt and wish.dot(_spring_face)<.0 and _steer.dot(_spring_face)>=.0:
+			# Check the headroom when steering starts. After coasting clear
+			# the player can turn back at full strength.
+			if not test_move(global_transform,Vector3.UP*SurfaceGrip.REACH-_spring_face*.05):
+				_spring_face = Vector3.ZERO
 	_pull_cooldown = maxf(.0,_pull_cooldown-dt)
 	if _pending_pull>.0:
 		if hooked and wind==.0 and dash==Vector3.ZERO:

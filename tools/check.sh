@@ -42,6 +42,7 @@ check flight tests/movement_review 'Movement review' -- --flight --no-save
 check brake tests/movement_review 'Movement review' -- --brake --no-save
 check impact tests/movement_review 'Movement review' -- --impact --no-save
 check climbing tests/climbing 'Climbing  '
+check spring tests/recovery 'Spring recovery  ' -- --no-save
 check grips tests/movement_review 'Movement review' -- --climb --no-save
 check view tests/view 'Three Oaks camera passed'
 check arena tests/gameplay 'Canopy Adventure  '
