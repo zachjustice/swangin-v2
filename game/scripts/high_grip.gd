@@ -54,6 +54,12 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 	# Only an explicit assisted directional cast pays for route comparisons.
 	# The opening camera polls the same bearings before the player acts.
 	var limit := SHORTLIST if not high and duel.aim_help and steering.is_finite() else 1
+	# While a turning catch is paying out, the nearby grips may all put
+	# the inherited motion into the same wall. Reserve one more hint.
+	var interrupted := (limit>1 and p.hooked and p.hang_time<Climber.CAST_INTERVAL
+			and p.rope_length>origin.distance_to(p.anchor)+p.safe_margin)
+	if interrupted:
+		limit += 1
 	var grips: Array[Grip] = []
 	var inside: Grip
 	var closest := INF
@@ -96,16 +102,24 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 			grips.insert(i,grip)
 			if grips.size()>limit:
 				grips.pop_back()
+	var reserve: Array[Grip] = []
+	if interrupted and grips.size()>SHORTLIST and grips[-1]!=inside:
+		reserve.append(grips.pop_back())
 	if inside and not grips.has(inside):
 		grips.append(inside)
+	for i in range(grips.size()-1,0,-1):
+		if grips[i].score>grips[0].score+10.:
+			if interrupted:
+				reserve.push_front(grips[i])
+			grips.remove_at(i)
 	if grips.is_empty():
 		# At the edges of the grove a useful piece of wood may fall between hints.
-		grips = _probe(duel,bearing,[76.,63.,52.] if high else [39.,54.,25.,70.],FAN,limit)
+		grips = _probe(duel,bearing,[76.,63.,52.] if high else [39.,54.,25.,70.],FAN,mini(limit,SHORTLIST))
 	if not grips:
 		return Vector3.INF
 	if limit==1:
 		return grips[0].point
-	return _route(duel,grips,bearing,pull,steering)
+	return _route(duel,grips,bearing,pull,steering,reserve)
 
 
 # Test a held forward input on the chosen grip. Keep the natural arc
@@ -125,14 +139,15 @@ static func winch_top(hero: Climber, point: Vector3) -> float:
 	return minf(point.y-3.5,hero.position.y+1.65)
 
 
-func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull, steering: Vector3) -> Vector3:
+func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull,
+		steering: Vector3, reserve: Array[Grip]) -> Vector3:
 	var hero: Climber = duel.player
 	var original := grips[0]
 	var choice: Grip
 	var best := INF
 	var clear := false
 	var minimum := .0
-	for attempt in 2:
+	for attempt in 3:
 		var incumbent := choice
 		if attempt==1:
 			if incumbent and incumbent.follows_bearing():
@@ -140,9 +155,12 @@ func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull, stee
 			# A clear pivot can still swing us far off course. Try up to
 			# two grips directly on the bearing, including low wood in gaps.
 			grips = _probe(duel,bearing,[25.,39.,12.],[0.],2)
+		elif attempt==2:
+			# Keep wider hints in reserve until direct probes fail.
+			if choice or not reserve:
+				break
+			grips = reserve
 		for grip in grips:
-			if grip.score>grips[0].score+10.:
-				continue
 			var climb_to := winch_top(hero,grip.point) if pull==Climber.Pull.WINCH else -INF
 			var path := SwingPath.cast(hero,grip.point,pull,climb_to,steering)
 			var travel := path.points[-1]-path.points[0]
