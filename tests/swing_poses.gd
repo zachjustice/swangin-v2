@@ -15,7 +15,7 @@ func _joint(key: StringName) -> Transform3D:
 	return rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(key))
 
 
-func _rope(tick: int):
+func _rope(tick: int, stacked := false):
 	var link := world.lines[0]
 	if not link.visible:
 		return
@@ -30,7 +30,7 @@ func _rope(tick: int):
 	var segment := Geometry3D.get_closest_point_to_segment(grip,a,b)
 	_expect(grip.distance_to(segment)<.002,"rope off glove at %d"%tick)
 	_expect(b.distance_to(hero.anchor)<a.distance_to(hero.anchor),"rope direction at %d"%tick)
-	if route=="release" and tick in [55,65]:
+	if stacked:
 		var palm := Canopy.Explorer.PALM
 		palm.x *= -1.
 		var lower := rig.get_global_transform_interpolated()*_joint("HandL")*palm
@@ -68,7 +68,7 @@ func _run(name: String, skin: String, frames: int):
 		var anchor := hero.anchor
 		_input_tick(f)
 		await physics_frame
-		_rope(f)
+		_rope(f,route=="release" and f in [55,65])
 		var left := _joint("BootL").origin
 		var right := _joint("BootR").origin
 		var wrist := _joint("HandR").origin
@@ -118,6 +118,41 @@ func _run(name: String, skin: String, frames: int):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
+func _loaded_transfer(tick: int, key: Key):
+	route = "release"
+	world.camera.auto_pan = true
+	await _prepare()
+	hero.protection = .0
+	hero.tuning.current_path = false
+	var previous := Vector3.ZERO
+	var origin := Vector3.ZERO
+	var worst := .0
+	for f in tick+18:
+		var anchor := hero.anchor
+		_input_tick(f)
+		if f==tick:
+			pad.key(KEY_ALT,true)
+			pad.key(key,true)
+		if f==tick+6: pad.key(key,false)
+		if f==tick+8: pad.press(KEY_W)
+		await physics_frame
+		if f<tick-1: continue
+		_rope(f,f==tick-1 and tick<=65)
+		if f==tick or f==tick+8:
+			_expect(hero.hooked and hero.anchor!=anchor,"immediate loaded recast at %d"%f)
+		var wrist := _joint("HandL").origin
+		if f==tick-1:
+			origin = wrist
+		else:
+			worst = maxf(worst,previous.distance_to(wrist))
+		if f==tick+7:
+			_expect(wrist.distance_to(origin)>.48,"supporting hand stayed on the old grip")
+		previous = wrist
+	_expect(worst<.20,"supporting hand jumped %.3f m on %s at %d"%[worst,OS.get_keycode_string(key),tick])
+	pad.key(KEY_ALT,false)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+
 func _play():
 	seed(47)
 	world = load("res://scenes/main.tscn").instantiate()
@@ -128,6 +163,9 @@ func _play():
 	hero = world.session.player
 	rig = world.rigs[0]
 	await _run("release","raccoon",124)
+	await _loaded_transfer(63,KEY_E)
+	await _loaded_transfer(65,KEY_Q)
+	await _loaded_transfer(70,KEY_R)
 	await _run("blue","panda",72)
 	await _run("fast","bear",62)
 	await _run("left","squirrel",97)

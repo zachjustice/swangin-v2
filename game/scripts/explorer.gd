@@ -313,9 +313,12 @@ func _physics_process(dt: float) -> void:
 	_gestures(dt)
 	_strike.follow(actor,global_transform,nearby,dt)
 	_support_load *= 1.-_strike.weight*(1.-_strike.knee)
-	# The lower glove peels off as the chest opens, or before the next
-	# line takes weight. Preserve the original load on the fall capsules.
-	_assist = _support_load*(1.-maxf(_arc.rise,_arc.transfer)*(1.-_wall.weight))
+	# A recast can start with both gloves stacked. Peel the lower glove
+	# away at the unload rate while the throwing hand takes the new line.
+	# Keep the original load on the fall capsules.
+	var hold := _support_load*(1.-maxf(_arc.rise,_arc.transfer)*(1.-_wall.weight))
+	var rate := 5. if _arc.transfer>.0 else 8.
+	_assist = minf(_support_load,move_toward(_assist,hold,dt*rate))
 	_prepare_landing(dt)
 
 	# Blend poses across ticks to avoid snapping from a run to a full hang.
