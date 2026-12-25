@@ -149,6 +149,7 @@ func _input_tick(f: int):
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
 		"blue":
 			if f==0:
+				_check(hero.velocity.distance_to(Vector3.BACK*approach)<.01,"requested speed toward the fork")
 				pad.key(KEY_ALT,true)
 				pad.key(KEY_W,true)
 		"cut","stop":
@@ -228,6 +229,9 @@ func _input_tick(f: int):
 func _observe(f: int):
 	match route:
 		"blue":
+			var run := world.session
+			_check(run.quick_hook and run.quick_key==KEY_W and run.held_movement().distance_to(Vector3.BACK)<.01,
+					"hold Quick Cast forward for the entire pass")
 			_check(hero.hooked and not hero.is_on_wall() and knocked_out<0,"unobstructed swing from blue")
 			if f==0:
 				_check(hero.velocity.z>10.,"forward grip from blue")

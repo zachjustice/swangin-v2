@@ -255,10 +255,11 @@ func _check_brake():
 	# ordinary flight with the steering that the capsule actually received.
 	var wish := player._steer
 	var flight := player.flight_velocity(sampled_velocity,wish,dt,false,player.air_braking)
-	if ((player.velocity-flight)*PLANAR).length()>.005:
+	var extra := (player.velocity-flight)*PLANAR
+	if extra.length()>.005:
 		brake_ticks += 1
 		var direction := (sampled_velocity*PLANAR).normalized()
-		if sampled_time-last_hit>.26 or wish.dot(direction)>-.45:
+		if sampled_time-last_hit>.26 or wish.dot(direction)>-.45 or extra.dot(direction)>-.001:
 			if not brake_fault:
 				push_error("Unexpected counterdash braking at %.2fs"%duel.elapsed)
 			brake_fault = true
