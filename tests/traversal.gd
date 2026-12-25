@@ -5,7 +5,10 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
-const LENGTHS := {"crossing":643,"recovery":175,"attack":600,"lip":200,"fork":88,"west":88,"transfer":128,"edge":60,"left":140,"right":140}
+const LENGTHS := {
+	"crossing":643,"recovery":175,"attack":600,"lip":200,"fork":88,"west":88,
+	"transfer":128,"fast":111,"edge":60,"left":140,"right":140
+}
 var world: Canopy
 var hero: Canopy.Duel.Climber
 var pad: Playback
@@ -52,9 +55,9 @@ func _prepare():
 		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","west"] else 4])
 		if route=="crossing":
 			run.actors[1].spawn(STATIONS[5])
-	if route=="transfer":
+	if route in ["transfer","fast"]:
 		world.camera.auto_pan = false
-	var settle := 40 if route in ["fork","west"] else (12 if route=="transfer" else 62)
+	var settle := 40 if route in ["fork","west"] else (12 if route in ["transfer","fast"] else 62)
 	for tick in settle:
 		await physics_frame
 	match route:
@@ -77,7 +80,9 @@ func _prepare():
 			cam.reset_physics_interpolation()
 			offset = Vector3(9,1,1)
 			focus = Vector3.BACK*3.*sign_z
-		"transfer":
+		"transfer","fast":
+			# Stay below the fork instead of cutting through the landing.
+			offset = Vector3(4.4,-1.7,3.4)
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
@@ -115,15 +120,19 @@ func _input_tick(f: int):
 		"fork","west":
 			var press := 30 if route=="west" else 25
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
-		"transfer":
-			match f:
-				0:
-					pad.key(KEY_ALT,true)
-					pad.key(KEY_W,true)
-				36,45: pad.key(KEY_W,false)
-				38:
-					pad.move(Vector2(-deg_to_rad(20)/.00244,0))
-					pad.key(KEY_W,true)
+		"transfer","fast":
+			var switch := 21 if route=="fast" else 38
+			if f==0:
+				pad.key(KEY_ALT,true)
+				pad.key(KEY_W,true)
+			if f==12 and route=="fast":
+				pad.press(KEY_SHIFT)
+			if f==switch-2 or f==switch+7:
+				pad.key(KEY_W,false)
+			if f==switch:
+				var turn := 20. if route=="fast" else -20.
+				pad.move(Vector2(deg_to_rad(turn)/.00244,0))
+				pad.key(KEY_W,true)
 		"recovery","lip":
 			var jump := 15 if route=="lip" else 14
 			var stop := 157 if route=="lip" else 140

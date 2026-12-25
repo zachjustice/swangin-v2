@@ -1,0 +1,30 @@
+# Replaying Three Oaks
+
+Use Godot 4.8 and run `make check` first. For [issue #1](https://github.com/zachjustice/swangin-v2/issues/1), the shared game baseline is `b76b6bc`. It already includes held-forward jumping and landing control. To compare an older game, copy the same three test scripts below into its `tests/` folder. Keep the game's own scripts and assets.
+
+```sh
+godot --path game --no-focus --fixed-fps 60 --disable-render-loop --audio-driver Dummy \
+  --resolution 960x540 --script ../tests/traversal.gd -- --no-save --capture fast
+```
+
+Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at one tick. Play in order at 60 fps. Use `--trace` for per-tick state, `--hidden` for no path or `--live` for three active bots. For measurements alone replace the display flags and `--capture` with `--headless` before `--path`. The arena uses seed 47 and bot seed 16. Setup can place the climber in midair. Subsequent actions use viewport input.
+
+| Replace `fast` with | What to watch |
+| --- | --- |
+| `fast`, `transfer` | Dash then recast right on tick 21, or recast left on tick 38. Compare the first wall and direction after 90 more ticks. |
+| `crossing` | Seven-tick taps to blue and back. C recenters at tick 317. An active rival can interrupt the return. Check respawns before counting a landing. |
+| `left`, `right` | Diagonal cast, then a deliberate side turn and release. |
+| `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |
+| `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
+| `edge` | Approach two metres off center at 18 m/s. Add `--slow` for 12 or `--fast` for 25. |
+| `attack` | Start from the title with three bots. Hit at the blue porch, dash sideways past the next rival and cast up at tick 500. |
+
+## Sensitivity checks
+
+```sh
+godot --headless --path game --fixed-fps 60 --script ../tests/porch_sweep.gd -- --no-save
+godot --headless --path game --fixed-fps 60 --script ../tests/turn_sweep.gd -- --no-save
+```
+
+- `PASS_DATA` varies one input at a time on each leg, isolated and live. The return starts at the baseline blue landing with the defender moved to yellow. A success needs 30 consecutive grounded ticks within 4 m of the target before death or reset. The time limit is 320 ticks. Compare rows by input, including misses.
+- `TURN` samples steering in clear air at 12, 18 and 25 m/s. Strength is raw stick deflection, with −1 for keyboard. Read heading and horizontal speed at tick 12. For reverse input, compare furthest forward travel in 36 ticks. Both scripts include the active-bot repeat.
