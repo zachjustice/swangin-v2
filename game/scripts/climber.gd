@@ -6,6 +6,7 @@ const BRAKE_ACCELERATION := 64.
 const REACH_TO_FLOOR := 1.1
 const LANDING_TIME := .15
 const LANDING_SPEED := 4.
+const STEEP_LANDING := .85 # About 32 degrees above horizontal.
 const CAST_INTERVAL := .36
 const CAST_TAP := .20
 # A quarter turn takes at least a quarter second, even on a mouse flick.
@@ -45,6 +46,7 @@ var strike_eta := INF
 var _descended := false
 var _brake_left := 0.
 var _landing_left := .0
+var _landing_downhill := Vector3.ZERO
 var _bark_normal := Vector3.ZERO
 var _plant_left := 0.
 var _pull_cooldown := 0.
@@ -73,6 +75,7 @@ func spawn(at: Vector3) -> void:
 	strike_eta = INF
 	_brake_left = 0.
 	_landing_left = .0
+	_landing_downhill = Vector3.ZERO
 	_bark_normal = Vector3.ZERO
 	_plant_left = 0.
 	_pull_cooldown = 0.
@@ -243,15 +246,26 @@ func _round_lip(v: Vector3, at: Vector3) -> Vector3:
 		return v
 	var n := hit.get_normal()
 	var approach := -v.dot(n)
-	if n.dot(_spring_face)<.65 or approach<=.0 or approach>=.75*v.length():
+	# Only graze within about 25 degrees of the surface. Turning a steep
+	# impact sideways here would take too much height out of the jump.
+	if n.dot(_spring_face)<.65 or approach<=.0 or approach>=.42*v.length():
 		return v
-	# Treat the rounded shoulder as slightly steeper to clear it. Keep
-	# the graze's speed, with just over a millimetre of separation per
-	# tick. Steering into the upper slope must never add lift.
-	if n.y>.0:
+	# Approach vertical bark over an eighth of a second so the hands
+	# stay in reach. Blend into a slide over the first three degrees.
+	var gap := -hit.get_travel().dot(n)-safe_margin
+	var along := v.slide(n)-n*clampf(gap*8.,.0,approach)
+	var slope := smoothstep(.0,.05,absf(n.y))
+	var separate := .08
+	if n.y<.0:
+		# Keep a quarter of the approach on a light brush. A firmer
+		# strike needs a small rebound to clear the underside.
+		separate = approach*lerpf(-.25,.04,smoothstep(2.9,3.1,approach))
+	else:
+		# Ease around the upper slope without converting pressure into lift.
 		n.y *= .7
 		n = n.normalized()
-	var slide := (v.slide(n)+n*.08).normalized()*v.length()
+	var slide := (v.slide(n)+n*separate).normalized()*v.length()
+	slide = along.lerp(slide,slope)
 	slide.y = minf(slide.y,v.y)
 	return slide
 
@@ -298,6 +312,7 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	_pull_cooldown = CAST_INTERVAL
 	_brake_left = 0.
 	_landing_left = .0
+	_landing_downhill = Vector3.ZERO
 	_plant_left = 0.
 	released = false
 	good_release = false
@@ -459,9 +474,14 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 		else:
 			_pending_pull = .0
 	var airborne := not grounded
-	if _landing_left>.0:
+	if _landing_left>.0 or _landing_downhill!=Vector3.ZERO:
 		if airborne or dead or hooked or jump or _jump_buffer>dt or dash!=Vector3.ZERO or velocity.y>.0:
 			_landing_left = .0
+		elif _landing_downhill!=Vector3.ZERO:
+			# Only brake the downhill drift if still neutral on the next
+			# step. A fresh direction takes effect at full strength.
+			if wish==Vector3.ZERO and stagger<=.0 and velocity.length()<=LANDING_SPEED:
+				velocity -= _landing_downhill*maxf(.0,velocity.dot(_landing_downhill))
 		else:
 			# Leave a short stride to react, then let normal ground acceleration
 			# return to a run. A change of direction is still immediate.
@@ -470,6 +490,7 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 			velocity.z = flat.z
 			wish = wish.limit_length(LANDING_SPEED/run_speed)
 			_landing_left = maxf(.0,_landing_left-dt)
+		_landing_downhill = Vector3.ZERO
 	if _brake_left>0.:
 		if dead or jump or dash!=Vector3.ZERO:
 			_brake_left = .0
@@ -483,6 +504,7 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 	var incoming := velocity
 	super(dt,wish,jump,dash,wind)
 	if get_slide_collision_count()>0:
+		_spring_face = Vector3.ZERO
 		swing_turn = .0
 	if dash!=Vector3.ZERO:
 		_plant_left = .0
@@ -497,8 +519,12 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 				# Preserve the speed of a strike on this sweep. Ignore small steps
 				# and let a live dash finish before applying any landing brake.
 				var speed := velocity.slide(Vector3.UP).length()
-				if air_time>=.16 and dash_cooldown<=DASH_PERIOD-.45 and speed>=run_speed*.75:
-					_landing_left = LANDING_TIME
+				if air_time>=.16 and dash_cooldown<=DASH_PERIOD-.45:
+					if speed>=run_speed*.75:
+						_landing_left = LANDING_TIME
+					elif speed<=LANDING_SPEED and wish==Vector3.ZERO and get_floor_normal().y<STEEP_LANDING:
+						# One neutral step can arrest a slow slide off a steep rim.
+						_landing_downhill = get_floor_normal().slide(Vector3.UP).normalized()
 			elif air_time>.4 and dash==Vector3.ZERO and wish.dot(velocity)<.15:
 				velocity = velocity.limit_length(12.3)
 		air_time = 0.

@@ -3,6 +3,8 @@ extends "./climbing.gd"
 
 const LOW := BOUGH-Vector3.UP*1.5
 const Path := Canopy.SwingTrace.SwingPath
+# Tap lengths that left the climber hanging on b76b6bc, by steering delay.
+const HANGS := [[10,13],[11,11],[10,10],[7,11],[6,9],[5,9],[5,5],[5,5]]
 var live := false
 
 
@@ -35,7 +37,8 @@ func forward(stick: float, down: bool):
 # Jump six ticks after a real rope impact. Only viewport inputs from here.
 # Keep the cast held. Use a fixed 42-tick input for low rim attempts so
 # a blocked mantle receives exactly the same input as a successful one.
-func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0, tap := 0) -> Dictionary:
+func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
+		tap := 0, resume := false) -> Dictionary:
 	run.bot_random.seed = 17
 	if speed==.0:
 		speed = 10. if at==LOW else 9.
@@ -65,6 +68,10 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0, t
 		if frame==delay:
 			forward(stick,true)
 		if tap and frame==delay+tap:
+			forward(stick,false)
+		if resume and frame==110 and landed<0:
+			forward(stick,true)
+		if resume and frame==152:
 			forward(stick,false)
 		if timed and frame==delay+42:
 			forward(stick,false)
@@ -119,9 +126,12 @@ func sweep():
 			var trial := await recover(start,delay)
 			print("Recovery ",start," ",delay," ",trial.result," ",trial.sides," ",trial.turn," ",trial.landed)
 	for delay in 8:
-		for tap in [6,9,11,12,13,14,15,18,21,24,180]:
+		for tap in range(5,31):
 			var trial := await recover(LOW,delay,.0,10.,.0,tap)
 			print("Tap ",delay," ",tap," ",trial.result," ",trial.sides," ",trial.turn," ",trial.landed)
+		for tap in range(HANGS[delay][0],HANGS[delay][1]+1):
+			var trial := await recover(LOW,delay,.0,10.,.0,tap,true)
+			print("Resume ",delay," ",tap," ",trial.result," ",trial.landed)
 	for speed: float in [12.,18.,25.]:
 		for heading: float in [-20.,-10.,-5.,.0,5.,10.,20.]:
 			for delay in [1,3]:
@@ -201,10 +211,18 @@ func play():
 					"clear the bulge and steer back without repeated impacts at %d"%delay)
 		# A brief correction has to turn the player before the stick or key
 		# goes neutral. Holding forward for the whole arc hides this failure.
-		for pair in [[1,12],[1,14],[2,11],[3,12],[6,6],[6,9],[1,21],[3,21],[5,18]]:
+		for pair in [[0,23],[1,12],[1,14],[2,11],[2,12],[3,12],[4,10],[6,6],[6,9],[1,21],[3,21],[5,18]]:
 			var tap := await recover(LOW,pair[0],.0,10.,.0,pair[1])
 			expect(tap.result=="land" and tap.turn in range(1,pair[0]+pair[1]),
 					"steer at +%d for %d ticks, then coast onto the bough"%pair)
+		# A slower approach hits a steeper part of the underside.
+		for speed in [9.,9.5,10.1,10.5,11.]:
+			var coast := await recover(LOW,1,.0,speed,.0,19)
+			expect(coast.result=="land","steer and coast after a %.1f m/s approach"%speed)
+		# Let the hands settle. A second press should finish the climb.
+		for pair in [[0,10],[0,12],[3,7],[4,7],[4,8],[4,9],[5,6]]:
+			var retry := await recover(LOW,pair[0],.0,10.,.0,pair[1],true)
+			expect(retry.result in ["land","mantle"],"recover after a pause at +%d for %d ticks"%pair)
 		var open := await recover(BOUGH,0)
 		expect(open.sides==0 and open.turn in range(1,10),"immediate steering past a vertical face")
 		var fast := await recover(LOW,3,.0,18.)
@@ -225,6 +243,9 @@ func play():
 		expect(pad_exit.sides==0 and pad_exit.turn in range(1,19),"partial stick steers away from the underside")
 		var pad_tap := await recover(LOW,1,1.,10.,.0,12)
 		expect(pad_tap.result=="land","a quick full-stick correction lands after releasing the stick")
+		for pair in [[.6,2,12],[.8,0,24],[.8,4,10],[.8,5,18]]:
+			var partial := await recover(LOW,pair[1],pair[0],10.,.0,pair[2])
+			expect(partial.result=="land","coast onto the bough with %.1f stick at +%d for %d ticks"%pair)
 		var pad_return := await recover(LOW,70,1.)
 		expect(pad_return.result=="mantle","trigger and A give the same ledge recovery")
 	print("Spring recovery  ",checks," checks  ",failures," failures")
