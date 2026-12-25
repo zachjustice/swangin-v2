@@ -109,6 +109,12 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 			_expect(entering>20. and rise>0 and drift<3.,"redirect a fast handoff before the lip")
 		elif switch:
 			_expect(advance>22.,"clear the near branch on the second swing")
+		# On the fork a tempting early cue still led into the same wall.
+		# A replacement must clear it through the whole comparison.
+		if site==2:
+			_expect(not first,"keep the fork route clear after the release cue")
+			if dash or speed==25.:
+				_expect(advance>26. and drift<5.,"carry momentum past the fork on the requested bearing")
 	return hero.anchor
 
 
@@ -183,6 +189,8 @@ func _play():
 			_expect(grip.distance_to(center)<.1,"stable pivot with small bearing changes")
 		await _cast(1,-20,KEY_W,3,18.)
 		await _cast(2,20,KEY_W,7,18.)
+		await _cast(2,20,KEY_W,7,25.)
+		await _cast(2,20,KEY_W,7,.0,21,true)
 		await _cast(0,20,KEY_E)
 		await _cast(0,20,KEY_W,7,.0,38)
 		await _cast(0,-20,KEY_W,7,.0,21,true)
