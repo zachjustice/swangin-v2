@@ -898,12 +898,6 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 		return _manual_return(origin,desired,future,steer,dt)
 	var room := _clear_arc(origin,prev,choice,steer)
 	var adjusted := _arc
-	var angle := atan2(adjusted.x,adjusted.z)
-	# Carry the shoulder offset around the turn, limiting it on vertical climbs.
-	var lateral := clampf(wrapf(atan2(desired.x,desired.z)-yaw,-PI,PI),-.42,.42)
-	var vertical := clampf(pitch+tilt+asin(clampf(want.y,-1.,1.)),-.17,.26)
-	var align := wrapf(angle-lateral-yaw,-PI,PI)
-	_offset = Vector2(align,vertical-pitch-asin(clampf(adjusted.y,-1.,1.)))
 	if adjusted.dot(want)>.998 and room>3.45:
 		_arc = Vector3.ZERO
 	var eased := lerpf(distance,minf(4.71,desired.length()),1.-exp(-8.3*dt))
@@ -912,6 +906,18 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	# Stay on the longer chase boom when there is still room to ease in.
 	if room>=4.8 and eased>room:
 		room = _travel(origin,adjusted*eased)
+		# A graze can register only on the longer sweep. Hold the last
+		# angle if the entire boom still fits there.
+		if room<MIN_AUTO_ARM and _sweep(origin,prev*eased)>=1.:
+			_arc = prev
+			adjusted = prev
+			room = eased
+	var angle := atan2(adjusted.x,adjusted.z)
+	# Carry the shoulder offset around the turn, limiting it on vertical climbs.
+	var lateral := clampf(wrapf(atan2(desired.x,desired.z)-yaw,-PI,PI),-.42,.42)
+	var vertical := clampf(pitch+tilt+asin(clampf(want.y,-1.,1.)),-.17,.26)
+	var align := wrapf(angle-lateral-yaw,-PI,PI)
+	_offset = Vector2(align,vertical-pitch-asin(clampf(adjusted.y,-1.,1.)))
 	distance = minf(room,eased)
 	hero_occlusion = 1.-smoothstep(1.14,2.36,distance)
 	hero_visible = hero_occlusion<.999

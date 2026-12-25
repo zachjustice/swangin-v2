@@ -296,7 +296,7 @@ func climb():
 
 # Jump six ticks after the line takes the climber into the low bough.
 # A late correction lets them glide past the side shoots and under the rim.
-func glide(delay: int, span: int, degrees: float, frames: int, live := false) -> Sweep:
+func glide(delay: int, span: int, degrees: float, frames: int, live := false, speed := 10.) -> Sweep:
 	if live:
 		run.bot_random.seed = 16
 		world.start(false)
@@ -312,27 +312,30 @@ func glide(delay: int, span: int, degrees: float, frames: int, live := false) ->
 	lens._look_time = 3.
 	p.launch_hook(run._ray(p.chest(),Vector3(7,10.5,20.3)).position)
 	p.reel(5.)
-	p.velocity = Vector3(-10,-3,0)
+	p.velocity = Vector3(-speed,-3,0)
 	p._air_jump = false
 	if live:
 		p.protection = .0
 	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	for t in 20:
+		await process_frame
+		if p.get_slide_collision_count():
+			break
+	expect(p.hooked and p.get_slide_collision_count()>0,"swing against the bough")
 	var sweep := Sweep.new()
-	for t in range(-15,frames):
+	for t in range(-6,frames):
 		if t==0:
 			pad.key(KEY_SPACE,true)
 		if t==delay or t==delay+span:
 			pad.key(KEY_W,t==delay)
 		await process_frame
-		if t==-7:
-			expect(p.hooked and p.get_slide_collision_count()>0,"swing against the bough")
 		if t>=0:
 			sweep.sample(lens)
 	return sweep
 
 
-func bough_drop(delay: int, span: int, degrees := .0):
-	var sweep := await glide(delay,span,degrees,120)
+func bough_drop(delay: int, span: int, degrees := .0, speed := 10.):
+	var sweep := await glide(delay,span,degrees,120,false,speed)
 	var p := run.player
 	pad.key(KEY_SPACE,false)
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
@@ -516,6 +519,7 @@ func inspect():
 	await bough_drop(1,23,5.)
 	await bough_drop(3,27)
 	await bough_drop(5,24)
+	await bough_drop(4,17,.0,11.)
 	await take_over(2,23,66)
 	await take_over(2,23,70)
 	await take_over(2,23,70,KEY_F,true)
