@@ -5,6 +5,7 @@ const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
 const WINDUP := .11
 const FOLLOW := .14
+const PLANT := .08
 
 var load := .0
 var kick := .0
@@ -14,6 +15,9 @@ var brace := .0
 var landing := .0
 var contact := 1.
 var rim := .0
+var footing := preload("res://scripts/explorer_ground.gd").new()
+var planted := .0
+var _stance_time := .0
 var _elapsed := INF
 var _anchor := Vector3.INF
 
@@ -26,6 +30,9 @@ func reset():
 	landing = .0
 	contact = 1.
 	rim = .0
+	footing.reset()
+	planted = .0
+	_stance_time = .0
 	transfer = .0
 	_elapsed = INF
 	_anchor = Vector3.INF
@@ -75,6 +82,27 @@ func follow(actor: Actor, handoff: float, release: float, lift: float, dt: float
 	load = move_toward(load,trail,dt*9.)
 	kick = move_toward(kick,drive,dt*15.)
 	rise = move_toward(rise,opening,dt*8.)
+
+
+# Once a slack line leaves the weight on the boots, fit the visible
+# stance to the bark independently of the suspended collision pose.
+func settle(actor: Actor, frame: Basis, speed: float, dt: float):
+	var still := actor.grounded and speed<.5
+	var slack := still and actor.hooked and actor.rope_length>actor.chest().distance_to(actor.anchor)+.12
+	if not slack and _stance_time==.0:
+		return
+	# Keep the boot down while grip and floor tilt catch up after letting go.
+	if slack:
+		_stance_time = .45 if _stance_time>=PLANT else _stance_time+dt
+	else:
+		if not still or actor.hooked:
+			_stance_time = minf(_stance_time,PLANT)
+		_stance_time = maxf(.0,_stance_time-dt)
+	planted = smoothstep(.034,PLANT,_stance_time)
+	if _stance_time>.0:
+		footing.follow(actor,frame,1.,dt)
+	else:
+		footing.reset()
 
 
 func landing_step(boot: Vector3, side: float, leading: bool) -> Vector3:

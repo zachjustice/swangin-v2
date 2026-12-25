@@ -529,6 +529,7 @@ func _reset_motion():
 func _locomotion(speed: float, dt: float):
 	var settled := (1.-_pace)*(1.-_grip)*(1.-_flight) if actor.grounded else .0
 	_ground.follow(actor,global_basis,settled,dt)
+	_arc.settle(actor,global_basis,speed,dt)
 	var incline := _ground.incline
 	var cycle := _stride*TAU
 	var run := _pace*(1.0-_flight)
@@ -891,15 +892,26 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	# Keep the old mass and velocity at a knockout. This second solve only
 	# dresses the visible boots, and never feeds back into ground contacts.
 	if _wall.weight==.0 and _climb.weight==.0 and _strike.weight==.0 and _dive.weight==.0:
-		if actor.grounded and actor.hooked:
-			var weight := smoothstep(.025,.105,_arc.contact)
-			var stance := _arc.landing_step(previous,s,leading).lerp(ground_step,weight)
-			stance.y += _ground.slope[i].y*(weight if _arc.rim!=.0 else 1.)
+		if actor.grounded and (actor.hooked or _arc.planted>.0):
+			var stance := ankle
+			var boot_angles := angles
+			if actor.hooked:
+				var weight := smoothstep(.025,.105,_arc.contact)
+				stance = _arc.landing_step(previous,s,leading).lerp(ground_step,weight)
+				stance.y += _ground.slope[i].y*(weight if _arc.rim!=.0 else 1.)
+				var plant := -_arc.rim*.51 if _arc.rim!=.0 else (.0 if leading else -.44)
+				boot_angles = Vector3(plant,-s*.08,.0).lerp(ground_angles,weight)
+			var desired := _ground.orient(i,boot_angles)
+			if _arc.planted>.0:
+				var support := _arc.footing.place(i,ground_step,self,true,dt,true)
+				stance = stance.lerp(support,_arc.planted)
+				if actor.hooked:
+					# Clear the uphill toe while stepping onto steep bark.
+					stance.y += .04*sin(PI*_arc.planted)
+				desired = desired.slerp(_arc.footing.orient(i,ground_angles),_arc.planted)
 			if not _first:
 				stance = previous.move_toward(stance,14.*dt)
-			var plant := -_arc.rim*.51 if _arc.rim!=.0 else (.0 if leading else -.44)
-			var boot_angles := Vector3(plant,-s*.08,.0).lerp(ground_angles,weight)
-			boot = _solve_leg(label,pelvis,stance-hip,pole,_ground.orient(i,boot_angles),true)
+			boot = _solve_leg(label,pelvis,stance-hip,pole,desired,true)
 		elif not actor.grounded and (hang>.0 or _release_time>.0 or _arc.brace>.0):
 			var weight := 1.-smoothstep(.73,1.,_burst)
 			var shape := ankle.lerp(_arc.ankle(ankle,s,leading),weight)

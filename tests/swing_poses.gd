@@ -3,6 +3,8 @@ extends "./traversal.gd"
 
 var rig: Canopy.Explorer
 var failures := 0
+var _last := {}
+var _settled_ticks := 0
 
 
 func _expect(ok: bool, reason: String):
@@ -47,6 +49,48 @@ func _sole_gap() -> float:
 		if hit and hit.normal.y>.55:
 			nearest = minf(nearest,absf(sole.y-hit.position.y))
 	return nearest
+
+
+func _on_bark(boot: Transform3D) -> bool:
+	# The capsule can stand on a curved lip while a toe clips the visible
+	# bark. Sample heel, midsole and toe of the same boot against its mesh.
+	var up := Vector3.UP*.35
+	for point in [Vector3(0,-.107,.031),Vector3(0,-.107,0),
+			Vector3(0,-.102,-.148),Vector3(0,-.097,-.182)]:
+		var at := rig.to_global(boot*point)
+		var hit := world.session._ray(at+up,at-up)
+		if not hit or not hit.collider.has_meta(&"bark"):
+			return false
+		var wood: TriangleMesh = hit.collider.get_meta(&"bark")
+		var local: Vector3 = at-hit.collider.global_position
+		var surface := wood.intersect_segment(local+up,local-up)
+		if not surface or surface.normal.y<.5 or absf(local.y-surface.position.y)>.04:
+			return false
+	return true
+
+
+func _observe(f: int):
+	super(f)
+	if f==LENGTHS[route]-1 and not failed:
+		_expect(_settled_ticks==72,"missed part of the fork stance")
+		if not failed:
+			print("Slack stance passed on 29 attached and 43 released ticks")
+	if failed or f<488 or f>580:
+		return
+	rig = world.rigs[0]
+	for key in [&"BootL",&"BootR",&"HandL",&"HandR"]:
+		var at := _joint(key).origin
+		var limit := .26 if key in [&"BootL",&"BootR"] else .34
+		if _last.has(key):
+			_expect(at.distance_to(_last[key])<limit,"%s jumped at %d"%[key,f])
+		_last[key] = at
+	if f<509:
+		return
+	_expect(hero.grounded and hero.hooked==(f<538),"lost fork stance at %d"%f)
+	if hero.hooked:
+		_expect(hero.rope_length>hero.chest().distance_to(hero.anchor)+.12,"lost slack at %d"%f)
+	_expect(_on_bark(_joint("BootL")) or _on_bark(_joint("BootR")),"unsupported soles at %d"%f)
+	_settled_ticks += 1
 
 
 func _run(name: String, skin: String, frames: int):
@@ -154,6 +198,9 @@ func _loaded_transfer(tick: int, key: Key):
 
 
 func _play():
+	if "--late-return" in args:
+		await super()
+		return
 	seed(47)
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
