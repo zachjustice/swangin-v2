@@ -231,6 +231,18 @@ func repeated_starts():
 		await recover(LOW,0,.0,9.,.0,length)
 	var retry := await recover(LOW,0,.0,9.,.0,25)
 	expect(first==retry,"identical steering and contact after restarting the round")
+	# A mid-round respawn can start from any facing, without the usual
+	# return to the porch that a fresh round performs before setup.
+	var start: Transform3D
+	for dx in [.0,1785.]:
+		world.start(false)
+		pad.move(Vector2(dx,.0))
+		await ticks(3)
+		hero.spawn(LOW)
+		if dx==.0:
+			start = hero.global_transform
+		else:
+			expect(hero.global_transform==start,"same collision transform after turning and respawning")
 
 
 func play():
