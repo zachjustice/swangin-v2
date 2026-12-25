@@ -16,9 +16,11 @@ Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at
 | `left`, `right` | Diagonal cast, then a deliberate side turn and release. |
 | `blue` | Face the fork at 18 m/s and hold Alt+W for 90 ticks. Compare forward progress from z = −24 and sideways drift from x = −2. Add `--slow` for 12 or `--fast` for 25. |
 | `pivot` | Cast forward from the fork. Lift W at 36, look 90° right and recast at 38 without dashing. Compare the change in velocity on ticks 38–49. |
+| `interrupt` | From the fork, tap W on the 90° turn at 38, then tap E at 46. Compare the next 90 ticks with `199fadc`, which hit wood before the rise. |
 | `shelf`, `outer` | Start from yellow or the fork. Lift W at 36, turn 20° right and tap E, or 20° left and tap A, at tick 38. The first contact is walkable. Check separately whether you stay on it. |
 | `cut`, `stop` | Dash at tick 12, release at 21. From tick 25, press D for 12 ticks to turn or S for 27 to brake. Compare speed and heading at tick 36. Recast high at 55. A rival may punish the stop after the catch. |
 | `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |
+| `oblique` | Approach blue at 25 m/s and +18°. Steer at 39 and slip past the rim. Compare the camera step at 62 with `18347de`. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
 | `tap` | Same low start as `lip`. Steer one tick after the jump for just 12 ticks, then coast. |
 | `low`, `release` | Release a manual cast at tick 70 into the fork or at 87 onto its top. |
@@ -34,3 +36,7 @@ godot --headless --path game --fixed-fps 60 --script ../tests/turn_sweep.gd -- -
 
 - `PASS_DATA` varies one input at a time on each leg, isolated and live. The return starts at the baseline blue landing with the defender moved to yellow. A success needs two distinct grips and half a second of continuous footing within 4 m of the target before death or reset. The time limit is 320 ticks. Compare rows by input, including misses.
 - `TURN` samples steering in clear air at 12, 18 and 25 m/s. Strength is raw stick deflection, with −1 for keyboard. Read heading and horizontal speed at tick 12. For reverse input, compare furthest forward travel in 36 ticks. Both scripts include the active-bot repeat.
+
+## Match controls
+
+`make check` requires the simulated player to win the five-KO Regular match. It also runs a ten-KO Novice bout with `--check-brake`. That second test requires a finished round, consistent score and logbook, and at least one measured counterdash brake. Any explorer can win it. The brake must oppose travel during the short recovery window after scoring. A timeout or an unexpected impulse fails the test.
