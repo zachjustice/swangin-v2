@@ -155,6 +155,27 @@ func manual_orbit():
 	for tick in 30:
 		await process_frame
 	expect(lens.distance>4.6 and lens.hero_visible,"return to third person in clear space")
+	# Check a faster reversal in Free Look while tracking a visible opponent.
+	# The reticle should follow the mouse even when the boom has to shorten.
+	pad.mouse(MOUSE_BUTTON_RIGHT,true)
+	for tick in 12:
+		await process_frame
+	expect(run.lock_index>0 and lens._tracking>.9,"track across the porch")
+	pad.key(KEY_CTRL,true)
+	var facing := p.rotation.y
+	heading = lens.yaw
+	var worst := .0
+	for step: float in [5.,-5.]:
+		for tick in 30:
+			pad.move(Vector2(deg_to_rad(step)/Canopy.Controller.RADIANS_PER_PIXEL,.0))
+			heading -= deg_to_rad(step)
+			await process_frame
+			worst = maxf(worst,absf(angle_difference(heading,lens.rotation.y)))
+			expect(absf(angle_difference(facing,p.rotation.y))<.001,"glancing preserves facing")
+	print(lens.VIEW_NAMES[lens.swing_view]," 150° reversal error %.3f°"%rad_to_deg(worst))
+	expect(worst<.001 and run.free_look and lens._tracking==.0,"manual glance overrides tracking")
+	pad.key(KEY_CTRL,false)
+	pad.mouse(MOUSE_BUTTON_RIGHT,false)
 
 
 func post():
@@ -346,7 +367,10 @@ func inspect():
 	lens = world.camera
 	await opening()
 	await railing()
-	await manual_orbit()
+	for view in 3:
+		world._select_view(view)
+		await manual_orbit()
+	world._select_view(Canopy.Chase.SwingView.STEADY)
 	post()
 	await swing_framing()
 	await climb()

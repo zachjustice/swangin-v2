@@ -791,6 +791,16 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 	return room
 
 
+# As a climber drops past an edge, the long boom can cross the same lip
+# a few ticks later. Withdraw at the manual rate while the eye is still clear.
+func _dropping_past_edge() -> bool:
+	if _on_line or session.player.velocity.y>= -8.:
+		return false
+	var deck: Vector3 = Duel.Grove.STATIONS[session.nearest_pad]
+	var chest := session.player.chest()
+	return chest.y<deck.y and chest.distance_squared_to(deck)<distance*distance
+
+
 func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,tilt: float) -> Vector3:
 	var want := desired.normalized()
 	var prev := _arc
@@ -815,6 +825,8 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	if adjusted.dot(want)>.998 and room>3.45:
 		_arc = Vector3.ZERO
 	var eased := lerpf(distance,minf(4.71,desired.length()),1.-exp(-8.3*dt))
+	if distance>4.71 and _dropping_past_edge():
+		eased = minf(eased,move_toward(distance,4.71,30.*dt))
 	# Stay on the longer chase boom when there is still room to ease in.
 	if room>=4.8 and eased>room:
 		room = _travel(origin,adjusted*eased)
@@ -988,7 +1000,8 @@ func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt
 	var length := maxf(.01,arm.length())
 	var target := maxf(1.5 if _manual else 2.64,forecast)
 	# Withdraw steadily while there is time to clear the predicted crossing.
-	var eased := (move_toward(distance,target,dt*(30. if _manual else 21.)) if target<distance
+	var speed := 30. if _manual or _dropping_past_edge() else 21.
+	var eased := (move_toward(distance,target,dt*speed) if target<distance
 			else lerpf(distance,target,1.-exp(-8.3*dt)))
 	distance = minf(remaining,eased)
 	var destination := origin+arm*(distance/length)

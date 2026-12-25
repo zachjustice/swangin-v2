@@ -141,12 +141,23 @@ func _sprays(arm: Sweep, limb: int):
 		facing = (Vector3.RIGHT - Vector3.BACK * .86).normalized()
 		spread *= .77
 		turn = .93
-	_bouquet(tip.center, facing, spread, 11, false)
-	_bouquet(arm.rows[-3].center, -facing, spread * .77, 6, true)
+	# Hang the side shoots below both low catches. A shoot at eye level
+	# can force a camera detour just as the climber plants on the rim.
+	var low := outlying and limb == 3
+	var tip_spread := spread
+	if low and slot == Giant.Site.EAST:
+		# The eastern tip points straight at the fork. Fan the foliage
+		# either side of the landing and keep its central tuft small.
+		facing = away
+		turn = 1.51
+		tip_spread *= .30
+	_bouquet(tip.center, facing, tip_spread, 11, false)
+	_bouquet(arm.rows[-3].center, -facing, tip_spread * .77, 6, true)
 	for s: float in [-1., 1.]:
 		var start := arm.rows[-4 if s < .0 else -2].center
 		var dir := facing.rotated(Vector3.UP, s * turn)
-		_shoot(start, dir, rng.randf_range(.53, 1.12) * spread, .83 if s < .0 else .46)
+		var rise := .83 if s < .0 else .46
+		_shoot(start, dir, rng.randf_range(.53, 1.12) * spread, -.73 if low else rise)
 	# Small offshoots follow bends and break the silhouette near the trunk.
 	var count := 2 if arm.rows.size() > 21 else 1
 	for i in count:
