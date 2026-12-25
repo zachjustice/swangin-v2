@@ -1,0 +1,239 @@
+extends SceneTree
+## Fixed input traces for Three Oaks. Run at 60 Hz with --no-save.
+## Add --live for three bots, --hidden for no path, --capture for paired frames.
+const Canopy := preload("res://scripts/canopy.gd")
+const Playback := preload("res://scripts/playback.gd")
+const CaptureInput := preload("./capture_input.gd")
+const STATIONS := Canopy.Grove.STATIONS
+const LENGTHS := {"crossing":643,"recovery":175,"attack":600,"lip":200,"fork":88,"transfer":128,"edge":60,"left":140,"right":140}
+var world: Canopy
+var hero: Canopy.Duel.Climber
+var pad: Playback
+var lens := Camera3D.new()
+var focus := Vector3.ZERO
+var offset := Vector3(6,.6,1)
+var args := OS.get_cmdline_user_args()
+var live := "--live" in args
+var saving := "--capture" in args
+var route := "crossing"
+var hits := 0
+var first_hit := false
+var dashes := 0
+var failed := false
+var folder: String
+var returns := 0
+var stable := 0
+var last_eye: Vector3
+var step := 0.
+var first_wall := -1
+
+
+func _initialize():
+	_play.call_deferred()
+
+
+func _check(ok: bool, reason: String):
+	if not ok:
+		push_error(route+" "+reason)
+		failed = true
+
+
+func _prepare():
+	var run := world.session
+	run.bot_random.seed = 16
+	if route=="attack":
+		# Enter from the title using the same opening as the match recorder.
+		return
+	world.start(false)
+	if not live:
+		for brain in run._brains:
+			brain.wait = 100.
+		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip"] else 4])
+		if route=="crossing":
+			run.actors[1].spawn(STATIONS[5])
+	if route=="transfer":
+		world.camera.auto_pan = false
+	var settle := 40 if route=="fork" else (12 if route=="transfer" else 62)
+	for tick in settle:
+		await physics_frame
+	match route:
+		"fork":
+			hero.spawn(Vector3(-1,-3.85,-2.5))
+			hero.velocity = Vector3(5.2,7.75,-18)
+			hero._coyote_time = 0.
+			hero.protection = 0.
+			var cam := world.camera
+			cam.start(false)
+			cam.yaw = 0.
+			cam.pitch = -.21
+			cam._look_time = 2.
+			cam._dolly = 0.
+			cam._speed = 18.
+			cam._focus = hero.position
+			cam.rotation = Vector3(cam.pitch,0,0)
+			cam.position = hero.position+Vector3.UP*2.45+cam.basis.x*.8+cam.basis.z*5.8
+			cam.reset_physics_interpolation()
+			offset = Vector3(9,1,1)
+			focus = Vector3.FORWARD*3.
+		"transfer":
+			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
+			await physics_frame
+			await physics_frame
+		"recovery","lip":
+			hero.spawn(Vector3(5.45,-6.2 if route=="lip" else -4.7,16))
+			world.camera.start(false)
+			world.camera.yaw = PI*.5
+			world.camera._look_time = 3.
+			var wood := run._ray(hero.chest(),Vector3(7,10.5,20.3))
+			hero.launch_hook(wood.position)
+			hero.reel(5.)
+			hero.velocity = Vector3(-10 if route=="lip" else -9,-3,0)
+			hero._air_jump = false
+			offset = Vector3(1,.4,-4)
+		"edge":
+			hero.spawn(STATIONS[2]+Vector3(2,1,1.8))
+			hero.air_time = .45
+			hero.velocity = Vector3(0,-9,-18)
+			world.camera.start(false)
+			world.camera.yaw = 0.
+			world.camera._look_time = 3.
+
+
+func _input_tick(f: int):
+	match route:
+		"crossing":
+			# The two 7-tick taps on each leg are fixed at the baseline
+			# rise +12. Never adapt the input to the build being measured.
+			match f:
+				0,325: pad.key(KEY_ALT,true)
+				197,523: pad.key(KEY_ALT,false)
+				317: pad.press(KEY_C)
+			if f in [0,86,325,413]: pad.key(KEY_W,true)
+			if f in [7,93,332,420]: pad.key(KEY_W,false)
+		"fork":
+			if f in [0,1,25,43]: pad.key(KEY_W,f in [0,25])
+		"transfer":
+			match f:
+				0:
+					pad.key(KEY_ALT,true)
+					pad.key(KEY_W,true)
+				36,45: pad.key(KEY_W,false)
+				38:
+					pad.move(Vector2(-deg_to_rad(20)/.00244,0))
+					pad.key(KEY_W,true)
+		"recovery","lip":
+			var jump := 15 if route=="lip" else 14
+			var stop := 157 if route=="lip" else 140
+			if f==0: pad.mouse(MOUSE_BUTTON_LEFT,true)
+			if f==jump: pad.key(KEY_SPACE,true)
+			if f==jump+70: pad.key(KEY_W,true)
+			if f==stop:
+				pad.key(KEY_W,false)
+				pad.key(KEY_SPACE,false)
+		"attack":
+			if f<449:
+				pad.demo(f)
+			match f:
+				470: pad.key(KEY_W,false)
+				473:
+					pad.key(KEY_ALT,false)
+					pad.key(KEY_D,true)
+				476: pad.press(KEY_SHIFT)
+				489: pad.key(KEY_D,false)
+				500:
+					pad.key(KEY_ALT,true)
+					pad.press(KEY_F)
+		"edge":
+			if f==0 or f==15: pad.key(KEY_W,f==0)
+		"left","right":
+			var key := KEY_Q if route=="left" else KEY_E
+			match f:
+				0:
+					pad.key(KEY_ALT,true)
+					pad.key(key,true)
+				7: pad.key(key,false)
+				30: pad.key(KEY_A if route=="left" else KEY_D,true)
+				55: pad.key(KEY_A if route=="left" else KEY_D,false)
+				95: pad.key(KEY_ALT,false)
+
+
+func _capture(tick: int):
+	# Render twice without advancing the scene. The camera used for input
+	# is restored before the next tick, even in a covered window.
+	RenderingServer.force_draw(false)
+	var chase := root.get_texture().get_image()
+	world.hud.hide()
+	var at := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
+	lens.look_at_from_position(at+offset,at+focus)
+	lens.force_update_transform()
+	lens.make_current()
+	RenderingServer.force_draw(false)
+	var side := root.get_texture().get_image()
+	world.camera.make_current()
+	world.hud.show()
+	var size := chase.get_size()
+	var both := Image.create_empty(size.x*2,size.y,false,chase.get_format())
+	both.blit_rect(chase,Rect2i(Vector2i.ZERO,size),Vector2i.ZERO)
+	both.blit_rect(side,Rect2i(Vector2i.ZERO,size),Vector2i(size.x,0))
+	_check(both.save_jpg(folder.path_join("%04d.jpg"%tick),.94)==OK,"frame write")
+
+
+func _play():
+	for arg in args:
+		if arg in LENGTHS:
+			route = arg
+	if route=="attack":
+		live = true
+	if saving:
+		folder = ProjectSettings.globalize_path("res://../build/traversal/"+route)
+		_check(DisplayServer.get_name()!="headless" and DirAccess.make_dir_recursive_absolute(folder)==OK,"capture needs a display and writable directory")
+		if failed:
+			quit(1)
+			return
+	seed(47)
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	root.add_child(CaptureInput.new())
+	if world.sounds:
+		world.sounds.stop_all()
+	world.add_child(lens)
+	lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	lens.fov = 45.
+	pad = Playback.new(root,world)
+	hero = world.session.player
+	world.session.restored.connect(func(i): returns+=int(i==0))
+	world.session.scored.connect(func(w,_v,_at): hits+=int(w==0))
+	world.session.dashed.connect(func(i): dashes+=int(i==0))
+	await _prepare()
+	hero.tuning.current_path = "--hidden" not in args
+	for f in LENGTHS[route]:
+		_input_tick(f)
+		if route=="attack":
+			await process_frame
+		else:
+			await physics_frame
+		stable = stable+1 if hero.grounded else 0
+		if route=="attack" and f==370:
+			first_hit = hits==1 and dashes==1 and hero.grounded and hero.position.z< -20.
+		if hero.is_on_wall() and first_wall<0:
+			first_wall = f
+		if f>0 and (route!="attack" or f>=160) and (route!="crossing" or f!=317):
+			step = maxf(step,last_eye.distance_to(world.camera.position))
+		last_eye = world.camera.position
+		if f%15==0 or "--trace" in args:
+			print(f," ",hero.position," v ",hero.velocity," hook ",hero.hooked," grip ",hero.grip.mode," ground ",stable," hits ",hits," dash ",dashes)
+		if saving:
+			_capture(f)
+		if route=="crossing" and f==316:
+			_check(stable>=30 and hero.position.z< -20.,"blue porch")
+	_check(not hero.dead,"died")
+	if route=="attack":
+		_check(first_hit and dashes==2 and hits==1 and returns==0 and hero.hooked,"expected one hit then a deliberate miss")
+	elif not live:
+		match route:
+			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
+			"recovery": _check(stable>=30 and not hero.hooked and hero.position.y> -4.6,"low bough")
+			"edge","fork": _check(stable>=30,"footing")
+	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall)
+	world.shutdown(1 if failed else 0)
