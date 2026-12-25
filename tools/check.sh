@@ -58,6 +58,7 @@ check homebound tests/traversal 'Traversal crossing live true' -- --no-save cros
 check poses-slack tests/swing_poses 'Slack stance passed' -- --no-save crossing --late-return
 check slack-jump tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden
 check slack-recast tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden --recast
+check slack-dash tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden --dash
 check slack-released tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden --after-release
 check counter tests/traversal 'Traversal attack' -- --no-save attack --live
 check bout tests/bout 'RESULT Regular' -- --regular --seed=16
