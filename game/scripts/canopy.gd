@@ -241,7 +241,10 @@ func pause(value: bool):
 		set_process(false)
 		hud.fade = .0
 		camera.far = OPEN_VIEW[-1]
-	if not value:
+	if value:
+		# Path settings can change while the simulation is stopped.
+		trace.hide()
+	else:
 		session.resume_inputs()
 	hud.change(Interface.Page.PAUSE if value else Interface.Page.PLAY)
 	_capture(not value)

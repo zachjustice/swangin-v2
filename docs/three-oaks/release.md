@@ -6,6 +6,8 @@ While swinging, the ribbon follows the held line. An open amber diamond marks a 
 
 The trial assumes steady steering, including reverse if you keep pulling back. It includes the rising release assist. Jumping, transferring or striking a rival changes the flight. A missing diamond is inconclusive. The contact might be beyond the horizon, hidden by wood, offscreen or too close to another cue or a rival.
 
+The ribbon follows the same automatic camera turns as the held controls. Free Look keeps the original bearing. While tracking a rival, the ribbon holds the current bearing and the diamond waits for neutral steering. Pausing hides both aids until the next simulation step.
+
 ## Replay
 
 Compare the [paired chase and side captures](traversal.md) at `20e2702` with the same command plus `--release-preview` on this build. Pause one frame before the decision tick. The [test](../../tests/release_preview.gd) tries both actions for up to 90 ticks.

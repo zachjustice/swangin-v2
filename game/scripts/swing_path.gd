@@ -19,10 +19,13 @@ class Forecast:
 	var rose := false # A fresh catch reached its release window before contact.
 
 
-static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vector3.INF) -> Forecast:
+static func predict(hero: Climber, wind := .0, climb_to := -INF,
+		steering := Vector3.INF, chase = null) -> Forecast:
 	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
-	return _forecast(hero,wind,climb_to,steering,hero.anchor,null,hero.cast_axis)
+	if not hero.hooked or steering==Vector3.ZERO or not chase or not chase.follows_swing():
+		chase = null
+	return _forecast(hero,wind,climb_to,steering,hero.anchor,null,hero.cast_axis,false,chase)
 
 
 # Release the current line on the next step, without a jump or a recast.
@@ -41,7 +44,7 @@ static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: fl
 
 
 static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vector3,
-		anchor: Vector3, launch: Climber.Launch, axis: Vector3, releasing := false) -> Forecast:
+		anchor: Vector3, launch: Climber.Launch, axis: Vector3, releasing := false, chase = null) -> Forecast:
 	var path := Forecast.new()
 	path.steps = CAST_STEPS if launch else clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
 	var from := hero.global_transform
@@ -81,6 +84,8 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 		pull = launch.pending_pull
 		plant = .0
 		held = false
+	var yaw: float = chase.yaw if chase else .0
+	var wait: float = chase._look_time if chase else .0
 	var hit := KinematicCollision3D.new()
 	var descended := false
 	path.points.append(hero.chest())
@@ -163,5 +168,14 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			path.rose = Climber.rising(descended,hang,v)
 		if (tick+1)%TICKS==0:
 			path.points.append(feet+Climber.CHEST_OFFSET)
+		# Chase advances after movement. A held stick sees this heading
+		# on the next tick, once manual aiming has timed out.
+		if chase:
+			wait = maxf(.0,wait-DT)
+			if wait==.0:
+				var pan: float = chase.follow_turn(yaw,v,DT)
+				if pan!=.0:
+					wish = wish.rotated(Vector3.UP,pan)
+					yaw += pan
 		from.origin = feet
 	return path
