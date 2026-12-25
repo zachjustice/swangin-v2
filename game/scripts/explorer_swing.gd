@@ -18,6 +18,8 @@ var rim := .0
 var footing := preload("res://scripts/explorer_ground.gd").new()
 var planted := .0
 var _stance_time := .0
+var _release := .0
+var toe_time := .0
 var _elapsed := INF
 var _anchor := Vector3.INF
 
@@ -33,6 +35,8 @@ func reset():
 	footing.reset()
 	planted = .0
 	_stance_time = .0
+	_release = .0
+	toe_time = .0
 	transfer = .0
 	_elapsed = INF
 	_anchor = Vector3.INF
@@ -89,20 +93,32 @@ func follow(actor: Actor, handoff: float, release: float, lift: float, dt: float
 func settle(actor: Actor, frame: Basis, speed: float, dt: float):
 	var still := actor.grounded and speed<.5
 	var slack := still and actor.hooked and actor.rope_length>actor.chest().distance_to(actor.anchor)+.12
+	toe_time = maxf(.0,toe_time-dt)
 	if not slack and _stance_time==.0:
 		return
 	# Keep the boot down while grip and floor tilt catch up after letting go.
 	if slack:
-		_stance_time = .45 if _stance_time>=PLANT else _stance_time+dt
+		_release = .37
+	elif still and not actor.hooked:
+		_release = maxf(.0,_release-dt)
 	else:
-		if not still or actor.hooked:
-			_stance_time = minf(_stance_time,PLANT)
-		_stance_time = maxf(.0,_stance_time-dt)
+		if planted>.0:
+			toe_time = .11
+		_release = .0
+	_stance_time = move_toward(_stance_time,PLANT if _release>.0 else .0,dt)
 	planted = smoothstep(.034,PLANT,_stance_time)
 	if _stance_time>.0:
 		footing.follow(actor,frame,1.,dt)
 	else:
 		footing.reset()
+
+
+func toe_off(previous: Transform3D, target: Transform3D, dt: float) -> Transform3D:
+	# Bound toe travel as the sole rolls from the slope into the air.
+	var turn := previous.basis.get_rotation_quaternion().angle_to(target.basis.get_rotation_quaternion())
+	var travel := previous.origin.distance_to(target.origin)+.21*turn
+	var weight := maxf(travel/(12.*dt),turn/(28.*dt))
+	return previous.interpolate_with(target,1./weight) if weight>1. else target
 
 
 func landing_step(boot: Vector3, side: float, leading: bool) -> Vector3:

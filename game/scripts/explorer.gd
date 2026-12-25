@@ -887,7 +887,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 		offset = _climb.foot(i,ankle)-hip
 		angles = _climb.boot(i,angles)
 		pole = _climb.knee(i,s,pole)
-	var previous := _frames[_bones["Boot"+label]].origin
+	var last_boot := _frames[_bones["Boot"+label]]
+	var previous := last_boot.origin
 	var boot := _solve_leg(label,pelvis,offset,pole,_ground.orient(i,angles),false)
 	# Keep the old mass and velocity at a knockout. This second solve only
 	# dresses the visible boots, and never feeds back into ground contacts.
@@ -921,6 +922,10 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			if shape!=ankle or pitch!=angles.x:
 				angles.x = pitch
 				boot = _solve_leg(label,pelvis,shape-hip,pole,_ground.orient(i,angles),true)
+	if _arc.toe_time>.0 and not _first:
+		var leaving := _arc.toe_off(last_boot,boot,dt)
+		if leaving!=boot:
+			boot = _solve_leg(label,pelvis,leaving.origin-hip,pole,leaving.basis,true)
 	tips[i*2+1] = to_global(boot*Vector3(0,-.038,-.177))
 
 
