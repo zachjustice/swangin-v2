@@ -217,6 +217,10 @@ func _input_tick(f: int):
 func _observe(f: int):
 	match route:
 		"cut","stop":
+			if f<=20:
+				_check(hero.hooked,"keep the opening grip through the dash")
+			if f==21:
+				_check(not hero.hooked,"release the first line on tick 21")
 			if f==24:
 				_check(dashes==1 and not hero.hooked and hero.velocity.z< -23.,"release into a fast coast")
 			if f==36:
@@ -224,6 +228,8 @@ func _observe(f: int):
 					_check(hero.velocity.x>4. and hero.velocity.z< -10.,"turn in free flight")
 				else:
 					_check(hero.velocity.z> -14.,"brake in free flight")
+			if route=="stop" and f==51:
+				_check(hero.velocity.z>=-.1,"stop moving forward before the second catch")
 			if f==55:
 				_check(hero.hooked,"resume swinging after steering")
 		"transfer","fast","forkdash":
