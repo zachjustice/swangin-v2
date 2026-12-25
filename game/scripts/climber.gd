@@ -58,9 +58,10 @@ var _pending_pull := 0.
 
 
 func spawn(at: Vector3) -> void:
-	# Start from an upright unit capsule. Reusing the previous yaw can
-	# introduce scale drift when Actor sets facing and resets interpolation.
-	basis = Basis.IDENTITY
+	if player_controlled:
+		# Reusing the previous yaw can change the capsule scale. Reset
+		# before Actor sets facing and interpolation, leaving bots alone.
+		basis = Basis.IDENTITY
 	super(at)
 	grip.reset()
 	warn = 0.
