@@ -5,7 +5,7 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
-const LENGTHS := {"crossing":643,"recovery":175,"attack":600,"lip":200,"fork":88,"transfer":128,"edge":60,"left":140,"right":140}
+const LENGTHS := {"crossing":643,"recovery":175,"attack":600,"lip":200,"fork":88,"west":88,"transfer":128,"edge":60,"left":140,"right":140}
 var world: Canopy
 var hero: Canopy.Duel.Climber
 var pad: Playback
@@ -53,28 +53,29 @@ func _prepare():
 			run.actors[1].spawn(STATIONS[5])
 	if route=="transfer":
 		world.camera.auto_pan = false
-	var settle := 40 if route=="fork" else (12 if route=="transfer" else 62)
+	var settle := 40 if route in ["fork","west"] else (12 if route=="transfer" else 62)
 	for tick in settle:
 		await physics_frame
 	match route:
-		"fork":
-			hero.spawn(Vector3(-1,-3.85,-2.5))
-			hero.velocity = Vector3(5.2,7.75,-18)
+		"fork","west":
+			var sign_z := 1. if route=="west" else -1.
+			hero.spawn(Vector3(sign_z,-3.85,2.5*sign_z))
+			hero.velocity = Vector3(5.2,7.75,18*sign_z)
 			hero._coyote_time = 0.
 			hero.protection = 0.
 			var cam := world.camera
 			cam.start(false)
-			cam.yaw = 0.
+			cam.yaw = PI if route=="west" else 0.
 			cam.pitch = -.21
 			cam._look_time = 2.
 			cam._dolly = 0.
 			cam._speed = 18.
 			cam._focus = hero.position
-			cam.rotation = Vector3(cam.pitch,0,0)
+			cam.rotation = Vector3(cam.pitch,cam.yaw,0)
 			cam.position = hero.position+Vector3.UP*2.45+cam.basis.x*.8+cam.basis.z*5.8
 			cam.reset_physics_interpolation()
 			offset = Vector3(9,1,1)
-			focus = Vector3.FORWARD*3.
+			focus = Vector3.BACK*3.*sign_z
 		"transfer":
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
@@ -110,8 +111,9 @@ func _input_tick(f: int):
 				317: pad.press(KEY_C)
 			if f in [0,86,325,413]: pad.key(KEY_W,true)
 			if f in [7,93,332,420]: pad.key(KEY_W,false)
-		"fork":
-			if f in [0,1,25,43]: pad.key(KEY_W,f in [0,25])
+		"fork","west":
+			var press := 30 if route=="west" else 25
+			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
 		"transfer":
 			match f:
 				0:
@@ -234,6 +236,6 @@ func _play():
 		match route:
 			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
 			"recovery": _check(stable>=30 and not hero.hooked and hero.position.y> -4.6,"low bough")
-			"edge","fork": _check(stable>=30,"footing")
+			"edge","fork","west": _check(stable>=30,"footing")
 	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall)
 	world.shutdown(1 if failed else 0)
