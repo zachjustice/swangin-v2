@@ -28,6 +28,7 @@ If a take reports an interrupted jump hold, repeat it without opening other wind
 | `drop` | Approach yellow at 25 m/s and −5°. Steer at 39 and miss the rim. Compare the apparent player size at 62–63 with `5136a28`. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
 | `tap` | Same low start as `lip`. Steer one tick after the jump for just 12 ticks, then coast. |
+| `rim` | Approach at 10.75 m/s. Jump at 14 and hold W on ticks 16–33. Both runs touch at 76. On `f570054` the feet slide past the edge on that tick and the hands catch at 78. Now the feet stay planted. |
 | `glance`, `retry` | Approach at 9.75 m/s. Jump at 15 and tap W for 12 ticks starting at 17. At `b76b6bc` the player stands at 76. Now the player touches at 76 and catches the rim at 77. In `retry`, hold W from 125 through 148. Check the final stable count after climbing. |
 | `low`, `release` | Release a manual cast at tick 70 into the fork or at 87 onto its top. |
 | `edge` | Approach two metres off center at 18 m/s. Add `--slow` for 12 or `--fast` for 25. |

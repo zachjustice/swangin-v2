@@ -13,13 +13,13 @@ const RECAST := {"transfer":Vector2i(38,-20),"pivot":Vector2i(38,90),
 const SIDE_KEYS := {"shelf":KEY_E,"outer":KEY_A}
 const RIM_YAW := {"oblique":deg_to_rad(18.),"drop":PI+deg_to_rad(-5.)}
 const JUMP_HOLD := {"recovery":Vector2i(14,140),"lip":Vector2i(15,127),
-	"tap":Vector2i(15,140),"glance":Vector2i(15,190),"retry":Vector2i(15,190)}
+	"tap":Vector2i(15,140),"glance":Vector2i(15,190),"retry":Vector2i(15,190),"rim":Vector2i(14,160)}
 const FORK_START := ["forkdash","pivot","outer","interrupt"]
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
 	"cut":98,"stop":98,"blue":90,"pivot":128,"shelf":168,"outer":168,
-	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190,"loaded":96,"curve":140
+	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190,"loaded":96,"curve":140,"rim":160
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -76,7 +76,7 @@ func _external_offset() -> Vector3:
 		"outer": return Vector3(1.5,1.6,5.5)
 		"shelf": return Vector3(-5,1.5,-3)
 		"tap": return Vector3(2.85,.6,-4.94)
-		"recovery","lip","glance","retry": return Vector3(1,.4,-4)
+		"recovery","lip","glance","retry","rim": return Vector3(1,.4,-4)
 	return Vector3(6,.6,1)
 
 
@@ -91,7 +91,7 @@ func _prepare():
 	if not live:
 		for brain in run._brains:
 			brain.wait = 100.
-		var yellow := route in ["recovery","lip","tap","glance","retry","west","drop"]
+		var yellow := route in JUMP_HOLD or route in ["west","drop"]
 		run.actors[2].spawn(STATIONS[5 if yellow else 4])
 		if route in ["crossing","blue","shelf","outer"]:
 			run.actors[1].spawn(STATIONS[5])
@@ -148,7 +148,7 @@ func _prepare():
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
-		"recovery","lip","tap","glance","retry":
+		"recovery","lip","tap","glance","retry","rim":
 			hero.spawn(Vector3(5.45,-6.2 if route!="recovery" else -4.7,16))
 			world.camera.start(false)
 			world.camera.yaw = PI*.5
@@ -159,6 +159,8 @@ func _prepare():
 			hero.velocity = Vector3(-10 if route!="recovery" else -9,-3,0)
 			if route in ["glance","retry"]:
 				hero.velocity.x = -9.75
+			elif route=="rim":
+				hero.velocity.x = -10.75
 			hero._air_jump = false
 		"edge":
 			hero.spawn(STATIONS[2]+Vector3(2,1,approach*.1))
@@ -236,12 +238,14 @@ func _input_tick(f: int):
 				pad.press(KEY_E)
 			if route!="interrupt" and f==recast.x+7:
 				pad.key(key,false)
-		"recovery","lip","tap","glance","retry":
+		"recovery","lip","tap","glance","retry","rim":
 			var hold: Vector2i = JUMP_HOLD[route]
 			if f==0: pad.mouse(MOUSE_BUTTON_LEFT,true)
 			if f==hold.x: pad.key(KEY_SPACE,true)
 			if f==hold.y: pad.key(KEY_SPACE,false)
-			if route in ["glance","retry"]:
+			if route=="rim":
+				if f in [16,34]: pad.key(KEY_W,f==16)
+			elif route in ["glance","retry"]:
 				# Try a second press 110 ticks after the jump.
 				if f in [17,29]: pad.key(KEY_W,f==17)
 				if route=="retry" and f in [125,149]: pad.key(KEY_W,f==125)
@@ -305,7 +309,6 @@ func _check_recast(f: int):
 	_check(run.held_movement().distance_to(Basis(Vector3.UP,yaw)*axis)<.001,
 			"unexpected steering at tick %d"%f)
 	_check(hero.hooked and run.quick_hook and run.quick_key==key,"lost Quick Cast at tick %d"%f)
-	_check(dashes==int(turn.x==21 and f>=12),"unexpected dash count at tick %d"%f)
 	if f==turn.x or (route=="interrupt" and f==46):
 		_check(hero.anchor.distance_to(held_anchor)>1.,"missed recast")
 	elif f>0:
@@ -320,9 +323,17 @@ func _check_recast(f: int):
 
 
 func _observe(f: int):
-	# No trace uses a manual reel. Quick Cast consumes its own Q and E.
 	if not failed:
+		# Quick Cast consumes its own Q and E. The scripted reverse inputs
+		# come after release. On a rope S brakes without changing held_movement.
 		_check(world.session.reel_input==.0,"unexpected reel at tick %d"%f)
+		_check(not (hero.hooked and hero.air_braking),"unexpected rope brake at tick %d"%f)
+		var expected := int(route in ["fast","forkdash","cut","stop"] and f>=12)
+		if route=="attack":
+			expected = int(f>=313)+int(f>=476)
+		_check(dashes==expected,"unexpected dash count at tick %d"%f)
+		_check(not world.session.free_look and (route=="attack" or world.session.lock_index<=0),
+				"unexpected camera input at tick %d"%f)
 	# Desktop focus changes can clear the jump button even in a covered
 	# capture window. Reject that take before it can count as a different arc.
 	if not failed and route in JUMP_HOLD:
@@ -332,6 +343,8 @@ func _observe(f: int):
 		var forward := f>=hold.x+70 and f<hold.y
 		if route=="tap":
 			forward = f>=16 and f<28
+		elif route=="rim":
+			forward = f>=16 and f<34
 		elif route in ["glance","retry"]:
 			forward = (f>=17 and f<29) or (route=="retry" and f>=125 and f<149)
 		var expected := Vector3.LEFT if forward else Vector3.ZERO
@@ -542,9 +555,11 @@ func _play():
 			"left","right":
 				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
 			"loaded": _check(first_wall==84,"unexpected contact after the second grip change")
+			"rim": _check(first_wall==7 and touchdown==76 and planted,"slid off the rounded rim")
 			"curve": _check(first_wall==100 and hero.hooked,"steered swing lost its contact")
-			"edge","fork","west","release": _check(planted,"footing after first contact")
-			"low": _check(first_wall>70,"early release should hit the fork")
+			"edge","fork","west": _check(planted,"footing after first contact")
+			"release": _check(touchdown==120 and planted,"late release should plant on the fork")
+			"low": _check(first_wall==91,"early release should hit the fork")
 	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall,
 			" touchdown ",touchdown," planted ",planted," KO ",knocked_out)
 	world.shutdown(1 if failed else 0)
