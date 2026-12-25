@@ -382,25 +382,42 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 	check_pass("Takeover %dx%d +%d %s"%[delay,span,tick,action],sweep,2.4,1.1,6.)
 
 
+# A small nudge during the glide can push the climber below the frame
+# several ticks later if the camera keeps climbing above the branch.
+func drifting_turn():
+	var sweep := await glide(1,25,.0,50,true)
+	pad.move(Vector2.RIGHT)
+	for f in 36:
+		await process_frame
+		sweep.sample(lens)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.key(KEY_SPACE,false)
+	check_pass("Gliding nudge +50",sweep,1.4,1.1,6.)
+
+
 # Reverse the camera through a fresh catch. The chest alone can be on
 # screen even when the top edge has cropped the face and the rope hand.
-func turning_catch(tick: int, direction := 1.):
+func turning_catch(tick: int, direction := 1., let_go := false):
 	var sweep := await glide(2,23,.0,tick-2,true)
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 	var rig := world.rigs[0]
 	var hand := rig.skeleton.find_bone(&"HandR")
 	var clipped := 0
+	var pixels := direction*(23. if let_go else .075/Canopy.Controller.RADIANS_PER_PIXEL)
 	for f in range(-2,32):
 		if f>=0 and f<14:
-			var turn := direction*(.075 if f<7 else -.075)
-			pad.move(Vector2(turn/Canopy.Controller.RADIANS_PER_PIXEL,.0))
+			pad.move(Vector2(pixels if f<7 else -pixels,.0))
 		if f==2:
 			pad.key(KEY_ALT,true)
 			pad.press(KEY_E)
+		if let_go and f==6:
+			pad.key(KEY_ALT,false)
 		await process_frame
 		sweep.sample(lens)
-		if f>=2:
-			expect(run.player.hooked,"hold through the reversal")
+		if let_go and f>=6:
+			expect(not run.player.hooked,"release just before reversing")
+		elif f>=2:
+			expect(run.player.hooked,"hold through the turn")
 			var wrist := rig.get_global_transform_interpolated()*rig.skeleton.get_bone_global_pose(hand)
 			if (not lens.is_position_in_frustum(rig.interpolated_face())
 					or not lens.is_position_in_frustum(wrist*Canopy.Explorer.PALM)):
@@ -408,6 +425,8 @@ func turning_catch(tick: int, direction := 1.):
 	pad.key(KEY_ALT,false)
 	pad.key(KEY_SPACE,false)
 	var label := "Turning catch +%d %s"%[tick,"left" if direction<.0 else "right"]
+	if let_go:
+		label += " early release"
 	expect(clipped==0,"keep the face and rope hand on screen during %s (%d clipped)"%[label,clipped])
 	check_pass(label,sweep,1.4,1.1,6.)
 
@@ -507,11 +526,15 @@ func inspect():
 	await take_over(5,24,105,KEY_F)
 	var previous := root.size
 	root.size = Vector2i(1280,720)
+	await drifting_turn()
 	await turning_catch(70)
 	await turning_catch(75)
 	root.size = Vector2i(1440,900)
 	await turning_catch(70,-1.)
 	await turning_catch(71,-1.)
+	world._select_view(Canopy.Chase.SwingView.BANKED)
+	await turning_catch(71,-1.,true)
+	world._select_view(Canopy.Chase.SwingView.STEADY)
 	root.size = Vector2i(1024,768)
 	await turning_catch(72,-1.)
 	root.size = previous

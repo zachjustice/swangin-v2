@@ -857,11 +857,16 @@ func _manual_return(origin: Vector3, desired: Vector3, future: Vector3, steer: V
 	if room<distance-.65 and _overhead<.01:
 		var previous := (position-origin).normalized()*reach
 		var clear := _travel(origin,previous)
-		# As the catch lifts the climber, try the smaller rise first so
-		# clearing a thin branch shifts the framing as little as possible.
-		if _on_line and clear<=room+.3:
+		# Try the smaller rise first to limit the shift past a thin branch.
+		if clear<=room+.3:
 			for lift: float in [.22,.52]:
 				previous = arm+Vector3.UP*lift
+				# After release, a rising camera can push the falling
+				# climber below the frame. Keep the glide margins.
+				if not _on_line:
+					var local := view.transposed()*previous
+					if _frame_limit(local)!=local:
+						break
 				clear = _travel(origin,previous)
 				if clear>room+.3:
 					break
