@@ -7,7 +7,7 @@ const Path := Canopy.SwingTrace.SwingPath
 # means no contact in the next 1.5 seconds. A top touch can still slip.
 const CUTS := [
 	["low",67,0,-91], ["low",70,0,-91],
-	["release",76,0,99], ["release",87,0,120],
+	["release",81,0,105], ["release",87,0,120],
 	["shelf",51,81,-71], ["shelf",57,81,-72],
 	["outer",60,108,0], ["outer",72,108,0],
 ]
@@ -212,6 +212,12 @@ func _camera_steering():
 
 
 func _transitions():
+	# Let the supporting hand cross the predicted contact without
+	# flashing a diamond through the cable on frame 75.
+	await _arrive("release",65)
+	for frame in range(65,87):
+		await physics_frame
+		_check(_marked()==(preview and (frame<=72 or frame>=77)),"cable clearance at frame %d"%frame)
 	await _arrive("release",67)
 	pad.press(KEY_ESCAPE)
 	await process_frame
@@ -267,7 +273,7 @@ func _transitions():
 	var handoff := _release()
 	pad.key(KEY_ALT,false)
 	await _compare(handoff,false)
-	await _arrive("release",76)
+	await _arrive("release",81)
 	pad.press(KEY_R)
 	await physics_frame
 	_check(hero.dead and not trace.visible and not _marked() and _release().points.is_empty(),"knockout")

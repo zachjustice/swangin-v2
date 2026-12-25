@@ -71,6 +71,7 @@ func _ready():
 		add_child(fx)
 		fx.setup(actor,rig)
 	_dress_cast()
+	trace.rope = lines[0].rope
 	add_child(trace)
 	if not headless:
 		trace.prime(session.player.chest())
