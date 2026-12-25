@@ -246,7 +246,7 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 			# Preserve the jump-off, held jump and controlled glide.
 			flat = flat.move_toward(target,tuning.air_accel*dt)
 		else:
-			flat = _steer_air(flat,wish,target,dt,at)
+			flat = _steer_air(flat,wish,target,dt,at,v.y)
 	v = Vector3(flat.x,v.y,flat.z).limit_length(SPEED_LIMIT)
 	if (not attached and _spring_face!=Vector3.ZERO and v.y>.0
 			and wish.dot(_spring_face)<.0 and _jump_age+ahead<SurfaceGrip.SPRING_WINDOW):
@@ -256,13 +256,14 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 
 # Turn momentum in the horizontal plane. Steer at a bounded lateral
 # acceleration, so a fast pass needs more room than a slow one.
-func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float, at: Vector3) -> Vector3:
+func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float, at: Vector3, vertical: float) -> Vector3:
 	var speed := flat.length()
 	var strength := minf(1.,wish.length())
 	var pressure := strength*(2.-strength)
 	var step := tuning.air_accel*dt
 	var fast := smoothstep(run_speed*.65,run_speed,speed)
-	var opposed := smoothstep(.0,.7,-flat.normalized().dot(wish.normalized()))
+	var heading := wish.normalized()
+	var opposed := smoothstep(.0,.7,-flat.normalized().dot(heading))
 	# Pulling halfway back engages normal braking. The extra pressure
 	# matters most when arresting a fast pass.
 	# Inside planting range the strike and landing brakes own the stop.
@@ -284,7 +285,14 @@ func _steer_air(flat: Vector3, wish: Vector3, target: Vector3, dt: float, at: Ve
 	var change := step*pressure if speed<target.length() else step*AIR_TURN_GAIN*2.*strength*(1.-strength)
 	var pace := move_toward(speed,target.length(),change)
 	var corrected := flat.rotated(Vector3.UP,angle).normalized()*pace
-	return brake.lerp(corrected,fast*(1.-opposed))
+	# Approaching a landing at running speed, turning a small drift
+	# into forward motion can overshoot the lip. Cancel that drift on
+	# a rise or fall, easing in around a quarter of running speed.
+	var arc := smoothstep(.9,1.1,absf(vertical)/(run_speed*.25))
+	var cruising := smoothstep(run_speed*.95,run_speed,flat.dot(wish))
+	var drift := flat.cross(heading).length()
+	var trim := 1.-smoothstep(run_speed*.5,run_speed*.65,drift)
+	return brake.lerp(corrected,fast*(1.-opposed)*(1.-arc*cruising*trim))
 
 
 # Steer around a glancing return to the same face. Use the simulated feet

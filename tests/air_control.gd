@@ -68,6 +68,16 @@ func corrections():
 			farthest = maxf(farthest,-hero.position.z)
 		var ordinary := speed*speed/(2.*hero.tuning.air_accel)
 		expect(farthest<ordinary*.85 and hero.velocity.z>0.,"brake before running back")
+	# A one-tick cue, coast and correction on descent mirror the two
+	# low approaches. Removing drift must not add forward travel.
+	for side in [-1.,1.]:
+		fall(Vector3(side*5.2,7.75,-18.))
+		fly(1,Vector3.FORWARD)
+		expect(absf(hero.velocity.z+18.)<.01,"keep the approach pace while rising")
+		fly(30)
+		fly(12,Vector3.FORWARD)
+		expect(hero.velocity.slide(Vector3.UP).distance_to(Vector3.FORWARD*18.)<.01,
+				"remove drift without overshooting the landing")
 	fall(Vector3.FORWARD*25.)
 	var aim := Vector3.FORWARD.rotated(Vector3.UP,.3)
 	fly(12,aim*.5)

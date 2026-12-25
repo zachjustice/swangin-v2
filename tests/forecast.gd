@@ -219,6 +219,10 @@ func _momentum():
 		hero.velocity = Vector3.FORWARD*25.
 		hero._steer = steer
 		_compare("fast correction "+str(steer))
+	hero.spawn(Vector3(74,26,11))
+	hero.velocity = Vector3(5.2,-2.,-18.)
+	hero._steer = Vector3.FORWARD
+	_compare("correcting a drift on descent")
 	hero.spawn(Duel.Grove.STATIONS[1]-Vector3.UP*.03)
 	hero.grounded = true
 	hero.velocity = Vector3.BACK*18.

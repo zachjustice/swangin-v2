@@ -8,7 +8,7 @@ godot --headless --path game --fixed-fps 60 --script ../tests/momentum.gd -- --n
 
 ## Free flight
 
-A full correction rotates horizontal speed. Pulling back blends into braking. At low speed ordinary acceleration takes over. Within 1.1 m of walkable ground the regular landing and strike brakes handle the stop. Holding jump, braking on the line or gliding uses the existing controls.
+An intentional cut rotates horizontal speed. Pulling back blends into braking. At low speed ordinary acceleration takes over. Within 1.1 m of walkable ground the regular landing and strike brakes handle the stop. Holding jump, braking on the line or gliding uses the existing controls.
 
 In [turn_sweep](../../tests/turn_sweep.gd), 114 trials covered 12, 18 and 25 m/s. Opponents parked and active gave the same results. Keyboard matched full stick. Every direction registered on the first tick. Neutral input kept all horizontal speed.
 
@@ -19,6 +19,8 @@ In [turn_sweep](../../tests/turn_sweep.gd), 114 trials covered 12, 18 and 25 m/s
 | 25 | 17° → 64° | 15.96 → 25 | 5.58 → 3.91 | 5.58 → 4.56 |
 
 Across ±5°, 10° and 20° (36 attempts per strength), full stick kept 100% of speed at tick 12, up from 98.2%. At 60% raw stick, mean heading error fell from 4.02° to zero and mean speed retained rose from 49.7% to 62.3%. Sustained partial input still commands a lower speed. In [air_control](../../tests/air_control.gd) a half-strength correction from 25 m/s retains 18.25 m/s after 12 ticks and settles at 6 m/s by tick 36.
+
+On a rise or descent, a small correction at cruising speed removes lateral drift without adding forward travel. To reproduce, use the low approaches from [sightlines](../../tests/sightlines.gd) at 18 m/s with 5.2 m/s drift. Tap W once, coast and hold W again until tick 43. From blue, −15° at 31 and −35° at 37 both land at 45. From yellow, +20° at 31 lands at 46. Each stays planted for 30 ticks. A 36-tick full side cut can travel up to 8 cm farther forward than before this landing adjustment.
 
 For paired footage, `cut` releases a dash at tick 21 and holds D for 12 ticks at 25. It turned 19° at 15.14 m/s before. Now it turns 64° at 24 m/s and clears the limb before recasting at 55. In `stop`, S reverses travel after 22 ticks and 3.62 m, formerly 27 ticks and 5.13 m.
 
@@ -36,7 +38,7 @@ Each `SWITCH` run changes bearing on tick 24, 38, 52, 65, 81 or 96, or at 21 aft
 
 For those transfers, the 95th percentile of the largest horizontal heading step fell from 21.05° to 18.55°. The worst remained 143.55° at the fork on tick 96. At that nearly vertical launch, horizontal speed started at 0.63 m/s against 11.85 m/s upward.
 
-`LATE` follows each of the same transfers through tick 40. Across the 205 clear arcs the largest 3D turn fell from 42.51° to 29.44°. Another 36 switches turn ±90° on ticks 25, 28 or 31 after dashing at 12, tapping W for seven ticks or holding for 40. These matched the prior motion, including 11 contacts. The yellow right turn at 28 stayed within 12.54° per tick throughout.
+`LATE` follows each of the same transfers through tick 40. Across the 205 clear arcs the largest 3D turn fell from 42.51° to 29.44°. Another 36 switches turn ±90° on ticks 25, 28 or 31 after dashing at 12, tapping W for seven ticks or holding for 40. All 11 contacts matched. Peak turns differed by at most 0.01°. The yellow right turn at 28 stayed within 12.54° per tick throughout.
 
 At the fork, turn right 90° and recast at 38. The first tick carries 13.48 of 14.05 m/s into the swing, formerly 12.19. The largest turn over 12 ticks falls from 42.51° to 5.22° in 3D and from 29.61° to 4.65° horizontally. Check the tighter turn and the slightly slower exit by hand (10.56 m/s at tick 12, formerly 11.07).
 
