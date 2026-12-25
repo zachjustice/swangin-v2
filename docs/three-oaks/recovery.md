@@ -2,7 +2,9 @@
 
 After a rope impact, jump and steer back. When the capsule starts under a lip, it checks about half a metre ahead at running speed. A glancing return to the wood redirects the rise along the surface. The turn adds neither speed nor lift. Coasting, head-on impacts and steering in open air keep their usual response.
 
-A climber hanging under a rounded rim can lean out 16 cm before pulling up. The capsule must clear each sweep. Rails and roofs still block the climb. After a slow, neutral landing on a steep edge, the next neutral step brakes downhill drift. Steering takes effect immediately. Strike speed and fast landing controls stay unchanged.
+A climber hanging under a rounded rim can lean out 16 cm before pulling up. The capsule must clear each sweep. Rails and roofs still block the climb.
+
+On a slow, neutral landing, the capsule can slide off a steep bough within one tick. If the slide loses support and the path back is clear, the climber stops at the first walkable bark contact. The next neutral step brakes downhill drift. Steering takes effect immediately. Strike speed and fast landing controls stay unchanged.
 
 ## Repeat the comparison
 
@@ -48,4 +50,6 @@ Check how early releases feel. Of 82 former high exits at 10 m/s, 72 still clear
 
 For sensitivity near the rim, try 9.75 m/s at +3 for 21 ticks and 10.5 m/s at +4 for 17–18 ticks. Check whether the changed arc gives enough warning to recast.
 
-The shorter `make check` replay covers partial and full stick, a held trigger and A, fast stops and run-throughs on both porches, dives, a trunk graze and a head-on catch.
+The `make check` replay guards two narrow landings at the lower start. At 10.30 m/s, press W at +4 for 16 ticks to plant at +67. At 10.75 m/s, press W at +2 for 18 ticks to plant at +62. In both cases one tick shorter lands and one tick longer overshoots.
+
+It also covers partial and full stick, a held trigger and A, fast stops and run-throughs on both porches, dives, a trunk graze and a head-on catch.
