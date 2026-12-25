@@ -649,17 +649,18 @@ func _guide():
 	for i in controls.size():
 		_guide_row(c,-127+i*38 if _using_pad() else 21+i*23,controls[i])
 	_row("BACK",c+Vector2(-342,292),225)
-	var key := c+Vector2(-65,292)
+	var key := c+Vector2(-65,281)
 	draw_line(key+Vector2.LEFT*14.,key+Vector2.RIGHT*14.,MINT,3.,true)
 	_text("Flight path",key+Vector2(24,6),18,IVORY,false,false,TYPE)
 	key.x += 158.
 	draw_line(key+Vector2.LEFT*30.,key+Vector2.LEFT*6.,MINT,3.,true)
 	draw_circle(key,6.,MINT,false,2.5,true)
-	_text("Landing",key+Vector2(16,6),18,IVORY,false,false,TYPE)
+	_text("Walkable",key+Vector2(16,6),18,IVORY,false,false,TYPE)
 	key.x += 137.
 	draw_line(key+Vector2.LEFT*30.,key,Color("ff394c"),3.,true)
 	_collision_mark(key)
-	_text("Collision",key+Vector2(16,6),18,IVORY,false,false,TYPE)
+	_text("Too steep",key+Vector2(16,6),18,IVORY,false,false,TYPE)
+	_text("First contact only. You can still slip.",c+Vector2(132,314),18,PALE,true,false,TYPE)
 
 
 func _guide_row(c: Vector2,y: float,row: Array):
