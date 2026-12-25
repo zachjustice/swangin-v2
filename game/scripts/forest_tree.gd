@@ -180,6 +180,9 @@ func _sprays(arm: Sweep, limb: int):
 			strength *= .33
 		if slot == Giant.Site.FORK and limb < 2:
 			strength *= .73
+		# Leave the camera room to follow a high catch around the trunk.
+		if slot == Giant.Site.FORK and limb == 4 and i == 0:
+			strength *= .66
 		_shoot(point - side * .21, dir, strength, rng.randf_range(.34, 1.19))
 		arm.shelter(k, sign_x * 1.02, strength, .3, .93)
 
