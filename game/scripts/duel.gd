@@ -858,7 +858,7 @@ func _control(delta: float) -> void:
 	else:
 		hero.swing_turn = .0
 	_free_turn = .0
-	hero.player_step(delta,movement,Vector2(_local_move.x,-_local_move.z),jump,dash,wind)
+	hero.player_step(delta,movement,Vector2(_local_move.x,-_local_move.z),jump,dash,wind,_wheel!=.0)
 	if intro<=.0 and hero.grip.mode==Climber.SurfaceGrip.Mode.FREE:
 		hero.rotation.y = heading
 	_active = _active or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE

@@ -4,7 +4,7 @@ After a rope impact, jump and steer back. When the capsule starts under a lip, i
 
 A climber hanging under a rounded rim can lean out 16 cm before pulling up. The capsule must clear each sweep. Rails and roofs still block the climb.
 
-On a slow, neutral landing, the capsule can slide off a steep bough within one tick. If the slide loses support and the path back is clear, the climber stops at the first walkable bark contact. The next neutral step brakes downhill drift. Steering takes effect immediately. Strike speed and fast landing controls stay unchanged.
+On a slow, neutral landing, the capsule can slide off a steep bough within one tick. If the slide loses support and the path back is clear, the climber stops at the first walkable bark contact. At a seam, any walkable face in that contact can support the player. The next neutral step brakes downhill drift. A held line allows this stop only when it stays slack by a full tick at top speed, with no steering or reeling. Steering takes effect immediately. Strike speed and fast landing controls stay unchanged.
 
 ## Repeat the comparison
 

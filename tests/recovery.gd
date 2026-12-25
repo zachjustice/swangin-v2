@@ -3,6 +3,7 @@ extends "./climbing.gd"
 ## even after touchdown. --stick and --nearby use fixed durations. Add --live for bots.
 
 const LOW := BOUGH-Vector3.UP*1.5
+const FORK_EDGE := Vector3(1.733795,2.586259,-2.799149)
 const Path := Canopy.SwingTrace.SwingPath
 # Tap lengths that left the climber hanging on b76b6bc, by steering delay.
 const HANGS := [[10,13],[11,11],[10,10],[7,11],[6,9],[5,9],[5,5],[5,5]]
@@ -277,6 +278,61 @@ func rim_stops():
 		expect(short_tap.result=="land" and overshoot.landed<0,"one tick shorter lands and one longer misses")
 
 
+# Replay the approach to the middle fork one tick before contact.
+# The first triangle is too steep but two neighbours support a foot.
+func approach_fork(mode: String, slack := .88532):
+	setup_fall(Vector3.UP*35.)
+	await ticks(2)
+	hero.global_position = FORK_EDGE+Vector3.LEFT*.01 if mode=="outside" else FORK_EDGE
+	if mode!="free":
+		hero.launch_hook(Vector3(.305579,18.21974,.218018))
+		hero.reel(slack)
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+	hero.velocity = Vector3(-.395608,-5.864524,.320496)
+	hero.air_time = .4
+
+
+func fork_landing():
+	# At .75 m the line is clear at first but inside the one-tick margin on arrival.
+	for mode in ["slack","free","outside","taut","near","recast"]:
+		await approach_fork(mode,.0 if mode=="taut" else (.75 if mode=="near" else .88532))
+		var rope := hero.rope_length
+		await physics_frame
+		if mode=="outside":
+			expect(not hero.grounded,"no foothold past the last walkable face")
+		elif mode in ["taut","near"]:
+			expect(hero.hooked and hero._landing_downhill==Vector3.ZERO,"no brake near the rope limit")
+		elif mode=="recast":
+			hero.launch_hook(hero.anchor+Vector3.RIGHT*3.)
+			expect(hero._landing_downhill==Vector3.ZERO and hero._landing_left==.0,"fresh casts clear both landing brakes")
+		else:
+			var hit := hero.get_slide_collision(0) if hero.get_slide_collision_count()>0 else null
+			expect(hit and hero.global_position.distance_to(FORK_EDGE+hit.get_travel())<.001,"stop on the first supported sweep")
+			var planted := hero.grounded and hero.velocity.length()>.0
+			for tick in 30:
+				await physics_frame
+				planted = planted and hero.grounded and hero.velocity.is_zero_approx()
+			expect(planted and hero.hooked==(mode=="slack") and hero.rope_length==rope,"hold the fork without reeling")
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+	# Start with enough slack that the wheel cannot pull the line taut.
+	for delay in [0,1]:
+		for button in [KEY_E,KEY_Q,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			var wheel: bool = button in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]
+			var direction := -1. if button in [KEY_Q,MOUSE_BUTTON_WHEEL_UP] else 1.
+			await approach_fork("slack",2.88532)
+			var rope := hero.rope_length
+			await ticks(delay)
+			if wheel: pad.mouse(button,true)
+			else: pad.key(button,true)
+			await physics_frame
+			expect(hero.hooked and (hero.rope_length-rope)*direction>.0 and hero._landing_downhill==Vector3.ZERO
+					and hero.velocity.length()>.0,"manual reel on or after contact keeps control")
+			if wheel: pad.mouse(button,false)
+			else: pad.key(button,false)
+			pad.mouse(MOUSE_BUTTON_LEFT,false)
+
+
 func repeated_starts():
 	# Even sub-millimetre changes to the capsule can change a grazing
 	# contact. Retry the same jump after four shorter attempts.
@@ -315,6 +371,9 @@ func play():
 	else:
 		await repeated_starts()
 		await rim_stops()
+		await fork_landing()
+		var seam := await recover(LOW,2,.0,9.75,.0,12)
+		expect(seam.result=="land","stand where a second face of the low bough supports the capsule")
 		for delay in [-1,0,1,3,6]:
 			var early := await recover(LOW,delay)
 			expect(early.sides==0 and early.turn in range(1,19) and early.result=="exit",

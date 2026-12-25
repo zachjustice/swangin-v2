@@ -415,7 +415,7 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	_descended = false
 
 
-func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vector3, wind: float):
+func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vector3, wind: float, wheeled := false):
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		if dash!=Vector3.ZERO:
 			grip.release()
@@ -432,7 +432,7 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 			return
 		jump = false
 	var incoming := velocity
-	step(dt,wish,jump,dash,wind)
+	step(dt,wish,jump,dash,wind,wheeled)
 	grip.catch_contact(self,incoming,wish,dt)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		air_braking = false
@@ -561,38 +561,61 @@ func _tree_contact(dt: float, incoming: Vector3):
 		_jump_buffer = .0
 
 
+# Even a full tick at top speed must leave the line slack.
+func _line_clear(at: Vector3, dt: float) -> bool:
+	return rope_length>(at+CHEST_OFFSET).distance_to(anchor)+SPEED_LIMIT*dt
+
+
+# A sweep can touch several faces of a rounded edge. The first normal can
+# be a wall even when a neighbouring triangle supports the capsule.
+func _supported(hit: KinematicCollision3D, tree: Object = null) -> bool:
+	var walk := cos(floor_max_angle)
+	for i in hit.get_collision_count():
+		if hit.get_normal(i).y<walk:
+			continue
+		if not tree or (hit.get_collider(i)==tree and hit.get_collider_shape_index(i)==0
+				and hit.get_normal(i).y<STEEP_LANDING):
+			return true
+	return false
+
+
 # The capsule can slide off a rounded lip in the same tick it lands.
 # Arrest only the extra travel past a real, still walkable contact.
-func _stop_at_rim(before: Vector3) -> void:
+func _stop_at_rim(before: Vector3, dt: float) -> bool:
 	if get_slide_collision_count()==0:
-		return
+		return false
 	var hit := get_slide_collision(0)
-	var walk := cos(floor_max_angle)
-	# Shape zero excludes the deck and truss on the same body.
-	if (hit.get_normal().y<walk or hit.get_normal().y>=STEEP_LANDING or hit.get_travel().y>=.0
-			or hit.get_collider_shape_index()!=0 or not hit.get_collider().has_meta(&"bark")):
-		return
+	var tree := hit.get_collider()
+	if hit.get_travel().y>=.0 or not tree.has_meta(&"bark") or not _supported(hit,tree):
+		return false
 	var probe := KinematicCollision3D.new()
 	var down := Vector3.DOWN*floor_snap_length
-	if test_move(global_transform,down,probe,safe_margin) and probe.get_normal().y>=walk:
-		return
+	if test_move(global_transform,down,probe,safe_margin,false,6) and _supported(probe):
+		return false
 	var at := global_transform
 	at.origin = before+hit.get_travel()
+	if hooked and not _line_clear(at.origin,dt):
+		return false
 	var back := at.origin-global_position
 	if (back.length_squared()<=hit.get_remainder().length_squared()
-			and test_move(at,down,probe,safe_margin) and probe.get_normal().y>=walk
-			and probe.get_collider()==hit.get_collider() and probe.get_collider_shape_index()==0
+			and test_move(at,down,probe,safe_margin,false,6) and _supported(probe,tree)
 			and not test_move(global_transform,back)):
-		move_and_collide(back)
+		return not move_and_collide(back)
+	return false
 
 
-func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
+func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, wheeled := false) -> void:
 	if _spring_face!=Vector3.ZERO and (_jump_age>=SurfaceGrip.SPRING_WINDOW or grounded
 			or jump or dash!=Vector3.ZERO or stagger>.0 or dead):
 		_spring_face = Vector3.ZERO
 	if cast_axis!=Vector3.ZERO and (swing_turn!=.0 or wind!=.0 or dash!=Vector3.ZERO or air_braking
 			or stagger>.0 or dead or (steer_after_tap==Vector3.ZERO and wish.dot(cast_axis)<.99)):
 		cast_axis = Vector3.ZERO
+	# Only a passive line can leave a landing to the neutral brake.
+	var slack := (hooked and player_controlled and wind==.0 and not wheeled and wish==Vector3.ZERO
+			and _take_up==.0
+			and _pending_pull==.0 and not air_braking and swing_turn==.0
+			and _line_clear(global_position,dt))
 	_pull_cooldown = maxf(.0,_pull_cooldown-dt)
 	if _pending_pull>.0:
 		if hooked and wind==.0 and dash==Vector3.ZERO:
@@ -603,13 +626,17 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 			_pending_pull = .0
 	var airborne := not grounded
 	if _landing_left>.0 or _landing_downhill!=Vector3.ZERO:
-		if airborne or dead or hooked or jump or _jump_buffer>dt or dash!=Vector3.ZERO or velocity.y>.0:
+		if airborne or dead or (hooked and not slack) or jump or _jump_buffer>dt or dash!=Vector3.ZERO or velocity.y>.0:
 			_landing_left = .0
 		elif _landing_downhill!=Vector3.ZERO:
 			# Only brake the downhill drift if still neutral on the next
 			# step. A fresh direction takes effect at full strength.
 			if wish==Vector3.ZERO and stagger<=.0 and velocity.length()<=LANDING_SPEED:
 				velocity -= _landing_downhill*maxf(.0,velocity.dot(_landing_downhill))
+				# Hooked motion skips the usual ground friction. Apply at
+				# most one tick of gravity to the residual sideways drift.
+				if hooked:
+					velocity = velocity.move_toward(Vector3.ZERO,GRAVITY*dt)
 		else:
 			# Leave a short stride to react, then let normal ground acceleration
 			# return to a run. A change of direction is still immediate.
@@ -644,20 +671,20 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> v
 	if grounded and not dead:
 		_air_jump = true
 		air_braking = false
-		if airborne and not hooked:
+		if airborne and (not hooked or slack):
 			if player_controlled:
 				# Preserve the speed of a strike on this sweep. Ignore small steps
 				# and let a live dash finish before applying any landing brake.
 				var speed := velocity.slide(Vector3.UP).length()
 				if air_time>=.16 and dash_cooldown<=DASH_PERIOD-.45:
-					if speed>=run_speed*.75:
+					if speed>=run_speed*.75 and not hooked:
 						_landing_left = LANDING_TIME
 					elif speed<=LANDING_SPEED and wish==Vector3.ZERO and get_floor_normal().y<STEEP_LANDING:
-						# One neutral step can arrest a slow slide off a steep rim.
-						_landing_downhill = get_floor_normal().slide(Vector3.UP).normalized()
-						if (_jump_buffer<=dt and stagger<=.0 and dash==Vector3.ZERO and velocity.y<=.0
-								and incoming.slide(Vector3.UP).length()<=LANDING_SPEED):
-							_stop_at_rim(before)
+						# Only brake a slack line after losing support in the slide.
+						var stopped := (_jump_buffer<=dt and stagger<=.0 and dash==Vector3.ZERO and velocity.y<=.0
+								and incoming.slide(Vector3.UP).length()<=LANDING_SPEED and _stop_at_rim(before,dt))
+						if stopped or not hooked:
+							_landing_downhill = get_floor_normal().slide(Vector3.UP).normalized()
 			elif air_time>.4 and dash==Vector3.ZERO and wish.dot(velocity)<.15:
 				velocity = velocity.limit_length(12.3)
 		air_time = 0.
