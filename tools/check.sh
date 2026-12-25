@@ -63,6 +63,7 @@ check slack-dash tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossin
 check slack-released tests/slack_takeoff 'Slack takeoff passed' -- --no-save crossing --late-return --hidden --after-release
 check counter tests/traversal 'Traversal attack' -- --no-save attack --live
 check trunk tests/trunk 'Traversal attack' -- --no-save
+check trunk-turn tests/trunk 'Traversal attack' -- --no-save --nudge
 check bout tests/bout 'RESULT Regular' -- --regular --seed=16
 check counterdash tests/bout 'Counterdash brake verified' -- --novice --target=10 --seed=16 --check-brake --no-save
 check sound tools/soundtrack_check 'Arena audio check passed'

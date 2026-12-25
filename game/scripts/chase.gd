@@ -883,7 +883,8 @@ func _manual_return(origin: Vector3, desired: Vector3, future: Vector3, steer: V
 	# Hold a clearer angle for a moment while pulling in for the blocked
 	# one. A vertical shot has already moved the eye toward the player.
 	if room<distance-.65 and _overhead<.01:
-		var previous := (position-origin).normalized()*reach
+		var shoulder := (position-origin).normalized()*reach
+		var previous := shoulder
 		var clear := _travel(origin,previous)
 		# Try the smaller rise first to limit the shift past a thin branch.
 		if clear<=room+.3:
@@ -898,6 +899,13 @@ func _manual_return(origin: Vector3, desired: Vector3, future: Vector3, steer: V
 				clear = _travel(origin,previous)
 				if clear>room+.3:
 					break
+			# Carry the shoulder over a flexible shoot during a turn.
+			# A sharp reversal can clamp the old shoulder down to the player.
+			if _on_line and distance>=MIN_AUTO_ARM and clear<=room+.3:
+				var lifted := shoulder+Vector3.UP*.52
+				previous = view*_frame_limit(view.transposed()*lifted)
+				if previous.length()>=distance-.65 and _clear_past_tip(origin,previous):
+					clear = previous.length()
 		if clear>room+.3:
 			arm = previous
 			steer = arm.normalized()
