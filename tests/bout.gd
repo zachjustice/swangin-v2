@@ -49,7 +49,6 @@ var brake_checks := 0
 var brake_ticks := 0
 var brake_fault := false
 var sampled_velocity := Vector3.ZERO
-var sampled_input := Vector3.ZERO
 var sampled_time := .0
 
 
@@ -234,15 +233,10 @@ func _restore(index: int):
 
 
 func _sample_brake():
-	# Track controls and free-flight velocity past the KO recovery window to catch lingering brakes.
+	# Keep sampling past the KO recovery window to catch lingering brakes.
 	sampled_velocity = Vector3.ZERO
 	if duel.elapsed-last_hit>.47 or player.grounded or player.hooked or grapple:
 		return
-	var wish := Vector3.ZERO
-	for key in Duel.KEYS:
-		if keys.get(key,false):
-			wish += Duel.KEYS[key]
-	sampled_input = Basis(Vector3.UP,scene.camera.rotation.y)*wish.normalized()
 	sampled_velocity = player.velocity
 	sampled_time = duel.elapsed
 
@@ -257,11 +251,14 @@ func _check_brake():
 			or absf(change.y+Duel.Actor.GRAVITY*dt)>.005):
 		return
 	brake_checks += 1
-	# Anything faster than steering alone needs a legitimate landing brake.
-	if (change*PLANAR).length()>(player.tuning.air_accel+.1)*dt:
+	# The rendered camera can trail a mouse turn by one step. Compare against
+	# ordinary flight with the steering that the capsule actually received.
+	var wish := player._steer
+	var flight := player.flight_velocity(sampled_velocity,wish,dt,false,player.air_braking)
+	if ((player.velocity-flight)*PLANAR).length()>.005:
 		brake_ticks += 1
 		var direction := (sampled_velocity*PLANAR).normalized()
-		if sampled_time-last_hit>.26 or sampled_input.dot(direction)>-.45:
+		if sampled_time-last_hit>.26 or wish.dot(direction)>-.45:
 			if not brake_fault:
 				push_error("Unexpected counterdash braking at %.2fs"%duel.elapsed)
 			brake_fault = true
