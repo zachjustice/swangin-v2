@@ -135,7 +135,7 @@ func _input_tick(f: int):
 				pad.key(KEY_W,true)
 		"recovery","lip":
 			var jump := 15 if route=="lip" else 14
-			var stop := 157 if route=="lip" else 140
+			var stop := 127 if route=="lip" else 140
 			if f==0: pad.mouse(MOUSE_BUTTON_LEFT,true)
 			if f==jump: pad.key(KEY_SPACE,true)
 			if f==jump+70: pad.key(KEY_W,true)
