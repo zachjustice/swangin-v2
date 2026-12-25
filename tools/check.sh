@@ -54,6 +54,8 @@ check shared tests/classic_gameplay 'Gameplay passed'
 check recovery tests/replay 'Recorder collected'
 check match tests/replay 'Recorder collected' -- --demo
 check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
+check homebound tests/traversal 'Traversal crossing live true' -- --no-save crossing --live --early-return
+check fork-return tests/traversal 'Traversal crossing live true' -- --no-save crossing --late-return
 check counter tests/traversal 'Traversal attack' -- --no-save attack --live
 check bout tests/bout 'RESULT Regular' -- --regular --seed=16
 check counterdash tests/bout 'Counterdash brake verified' -- --novice --target=10 --seed=16 --check-brake --no-save

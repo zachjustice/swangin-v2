@@ -1,6 +1,7 @@
 extends SceneTree
 ## Fixed input traces for Three Oaks. Run at 60 Hz with --no-save.
 ## Add --live for three bots, --hidden for no path, --capture for paired frames.
+## Crossing also has --early-return to yellow and --late-return onto the fork.
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
@@ -39,6 +40,8 @@ var failed := false
 var folder: String
 var returns := 0
 var stable := 0
+var porch_ticks := 0
+var return_shift := 0
 var touchdown := -1
 var planted := false
 var knocked_out := -1
@@ -65,7 +68,7 @@ func _check(ok: bool, reason: String):
 func _external_offset() -> Vector3:
 	match route:
 		"attack": return Vector3(4.94,1.6,-2.85)
-		"crossing": return Vector3(5.7,2.75,0)
+		"crossing": return Vector3(-4.94,2.75,-2.85) if return_shift>0 else Vector3(5.7,2.75,0)
 		"fork","west","oblique","drop": return Vector3(9,1,1)
 		"transfer","fast","cut","stop": return Vector3(4.94,2.75,2.85)
 		"blue": return Vector3(5.7,.6,0)
@@ -83,7 +86,7 @@ func _external_offset() -> Vector3:
 func _prepare():
 	var run := world.session
 	offset = _external_offset()
-	run.bot_random.seed = 16
+	run.bot_random.seed = 2 if return_shift>0 else 16
 	if route=="attack":
 		# Enter from the title using the same opening as the match recorder.
 		return
@@ -158,7 +161,7 @@ func _prepare():
 			hero.reel(5.)
 			hero.velocity = Vector3(-10 if route!="recovery" else -9,-3,0)
 			if route in ["glance","retry"]:
-				hero.velocity.x = -9.75
+				hero.velocity.x = -9.9
 			elif route=="rim":
 				hero.velocity.x = -10.75
 			hero._air_jump = false
@@ -176,6 +179,7 @@ func _input_tick(f: int):
 		"crossing":
 			# The two 7-tick taps on each leg are fixed at the baseline
 			# rise +12. Never adapt the input to the build being measured.
+			f = _crossing_tick(f)
 			match f:
 				0,325: pad.key(KEY_ALT,true)
 				197,523: pad.key(KEY_ALT,false)
@@ -289,6 +293,43 @@ func _input_tick(f: int):
 					if route!="curve": pad.key(KEY_A if route=="left" else KEY_D,false)
 				95:
 					if route!="curve": pad.key(KEY_ALT,false)
+
+
+# Shift every input on the way back, including the camera turn. The
+# player has already released at 197 and will not turn until at least 302.
+func _crossing_tick(f: int) -> int:
+	return f if f<280 else f-return_shift
+
+
+func _check_crossing(f: int):
+	var tick := _crossing_tick(f)
+	var back := tick>=317
+	var near := hero.position.distance_to(STATIONS[0 if back else 1])<4.
+	porch_ticks = porch_ticks+1 if near and stable>0 else 0
+	if tick==316:
+		_check(knocked_out<0 and planted and porch_ticks>=31,"blue porch")
+	if tick==330:
+		_check(hero.hooked and hero.velocity.z>8.,"failed to launch back")
+	if return_shift>0 and f==519:
+		# Scoring on the way back shortens this leg. The slack rope
+		# stays attached while the player settles on the fork at 489.
+		_check(knocked_out<0 and hits==1 and stable>=31 and hero.position.distance_to(STATIONS[2])<4.,
+				"lost footing on the fork after the hit")
+	if not failed and knocked_out<0:
+		var holding := tick<197 or (tick>=325 and tick<523)
+		var run := world.session
+		if tick==317:
+			_check(cos(run._heading())< -.99,"face yellow porch")
+		var tapping := (tick<7 or (tick>=86 and tick<93) or
+				(tick>=325 and tick<332) or (tick>=413 and tick<420))
+		var forward := Basis(Vector3.UP,run._heading())*Vector3.FORWARD
+		_check(run.held_movement().distance_to(forward if tapping else Vector3.ZERO)<.001,
+				"crossing steering at tick %d"%f)
+		_check(run.quick_hook==holding and hero.hooked==holding and
+				(not holding or run.quick_key==KEY_W),"crossing hold at tick %d"%f)
+		if holding and tick not in [0,325]:
+			_check((hero.anchor!=held_anchor)==(tick in [86,413]),"crossing grip at tick %d"%f)
+		held_anchor = hero.anchor
 
 
 func _check_recast(f: int):
@@ -424,10 +465,7 @@ func _observe(f: int):
 					_check((hero.anchor!=held_anchor)==(f==30),"unexpected side grip at tick %d"%f)
 				held_anchor = hero.anchor
 		"crossing":
-			if f==316:
-				_check(stable>=30 and hero.position.z< -20.,"blue porch")
-			if f==330:
-				_check(hero.hooked and hero.velocity.z>8.,"failed to launch back")
+			_check_crossing(f)
 		"attack":
 			if f==370:
 				first_hit = hits==1 and dashes==1 and hero.grounded and hero.position.z< -20.
@@ -470,6 +508,12 @@ func _play():
 			route = arg
 	if route=="attack":
 		live = true
+	if route=="crossing":
+		if "--early-return" in args:
+			return_shift = -15
+		elif "--late-return" in args:
+			return_shift = 15
+			live = true
 	if saving:
 		folder = ProjectSettings.globalize_path("res://../build/traversal/"+route)
 		_check(DisplayServer.get_name()!="headless" and DirAccess.make_dir_recursive_absolute(folder)==OK,"capture needs a display and writable directory")
@@ -515,7 +559,7 @@ func _play():
 		_observe(f)
 		if hero.is_on_wall() and first_wall<0:
 			first_wall = f
-		if f>0 and knocked_out<0 and (route!="attack" or f>=160) and (route!="crossing" or f!=317):
+		if f>0 and knocked_out<0 and (route!="attack" or f>=160) and (route!="crossing" or f!=317+return_shift):
 			step = maxf(step,last_eye.distance_to(world.camera.position))
 		last_eye = world.camera.position
 		if f%15==0 or "--trace" in args:
@@ -526,7 +570,7 @@ func _play():
 	# recovery always fails, even when the player has respawned by the end.
 	if live and route in ["cut","stop"]:
 		_check(knocked_out<0 or knocked_out>55,"knocked out before recovering")
-	elif route!="edge" or not live:
+	elif not live or (route!="edge" and return_shift<=0):
 		_check(not hero.dead,"died")
 	if route=="attack":
 		_check(first_hit and dashes==2 and hits==1 and returns==0 and hero.hooked,"expected one hit then a deliberate miss")
@@ -546,9 +590,13 @@ func _play():
 	elif route in ["transfer","fast","forkdash"]:
 		var side := 1. if route=="fast" else -1.
 		_check(first_wall==-1 and hero.hooked and side*hero.position.x>3.,"obstructed or off-course transfer")
-	elif route!="crossing" or not live:
+	elif route=="crossing":
+		# The ordinary live return can be intercepted. The earlier one
+		# must actually arrive, without counting the yellow respawn.
+		if not live or return_shift<0:
+			_check(knocked_out<0 and returns==0 and porch_ticks>=31,"yellow porch")
+	else:
 		match route:
-			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
 			"blue": _check(hero.position.z> -6.,"carry the swing to the fork")
 			"recovery","lip","tap":
 				_check(planted and not hero.hooked and hero.position.y> -4.6,"low bough")
