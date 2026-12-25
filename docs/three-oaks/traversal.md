@@ -7,7 +7,7 @@ godot --path game --no-focus --fixed-fps 60 --disable-render-loop --audio-driver
   --resolution 960x540 --script ../tests/traversal.gd -- --no-save --capture fast
 ```
 
-Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at one tick. Play in order at 60 fps. Use `--trace` for per-tick state, `--hidden` for no path or `--live` for three active bots. For measurements alone replace the display flags and `--capture` with `--headless` before `--path`. The arena uses seed 47 and bot seed 16. Setup can place the climber in midair. Subsequent actions use viewport input.
+Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at one tick. Play in order at 60 fps. Use `--trace` for per-tick state, `--hidden` for no path or `--live` for three active bots. For measurements alone replace the display flags and `--capture` with `--headless` before `--path`. Baseline runs can intentionally fail the new assertions after writing the frames. The arena uses seed 47 and bot seed 16. Setup can place the climber in midair. Subsequent actions use viewport input.
 
 | Replace `fast` with | What to watch |
 | --- | --- |
@@ -16,6 +16,8 @@ Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at
 | `left`, `right` | Diagonal cast, then a deliberate side turn and release. |
 | `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
+| `tap` | Same low start as `lip`. Steer one tick after the jump for just 12 ticks, then coast. |
+| `low`, `release` | Release a manual cast at tick 70 into the fork or at 87 onto its top. |
 | `edge` | Approach two metres off center at 18 m/s. Add `--slow` for 12 or `--fast` for 25. |
 | `attack` | Start from the title with three bots. Hit at the blue porch, dash sideways past the next rival and cast up at tick 500. |
 

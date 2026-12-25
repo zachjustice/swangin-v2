@@ -6,8 +6,8 @@ const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
 const LENGTHS := {
-	"crossing":643,"recovery":175,"attack":600,"lip":200,"fork":88,"west":88,
-	"transfer":128,"fast":111,"edge":60,"left":140,"right":140
+	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
+	"transfer":128,"fast":111,"release":166,"low":166,"edge":60,"left":140,"right":140
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -52,7 +52,7 @@ func _prepare():
 	if not live:
 		for brain in run._brains:
 			brain.wait = 100.
-		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","west"] else 4])
+		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west"] else 4])
 		if route=="crossing":
 			run.actors[1].spawn(STATIONS[5])
 	if route in ["transfer","fast"]:
@@ -86,15 +86,15 @@ func _prepare():
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
-		"recovery","lip":
-			hero.spawn(Vector3(5.45,-6.2 if route=="lip" else -4.7,16))
+		"recovery","lip","tap":
+			hero.spawn(Vector3(5.45,-6.2 if route!="recovery" else -4.7,16))
 			world.camera.start(false)
 			world.camera.yaw = PI*.5
 			world.camera._look_time = 3.
 			var wood := run._ray(hero.chest(),Vector3(7,10.5,20.3))
 			hero.launch_hook(wood.position)
 			hero.reel(5.)
-			hero.velocity = Vector3(-10 if route=="lip" else -9,-3,0)
+			hero.velocity = Vector3(-10 if route!="recovery" else -9,-3,0)
 			hero._air_jump = false
 			offset = Vector3(1,.4,-4)
 		"edge":
@@ -117,6 +117,11 @@ func _input_tick(f: int):
 				317: pad.press(KEY_C)
 			if f in [0,86,325,413]: pad.key(KEY_W,true)
 			if f in [7,93,332,420]: pad.key(KEY_W,false)
+		"release","low":
+			if f==0:
+				pad.mouse(MOUSE_BUTTON_LEFT,true)
+			if f==(87 if route=="release" else 70):
+				pad.mouse(MOUSE_BUTTON_LEFT,false)
 		"fork","west":
 			var press := 30 if route=="west" else 25
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
@@ -133,12 +138,14 @@ func _input_tick(f: int):
 				var turn := 20. if route=="fast" else -20.
 				pad.move(Vector2(deg_to_rad(turn)/.00244,0))
 				pad.key(KEY_W,true)
-		"recovery","lip":
-			var jump := 15 if route=="lip" else 14
+		"recovery","lip","tap":
+			var jump := 14 if route=="recovery" else 15
 			var stop := 127 if route=="lip" else 140
+			var steer := jump+(1 if route=="tap" else 70)
 			if f==0: pad.mouse(MOUSE_BUTTON_LEFT,true)
 			if f==jump: pad.key(KEY_SPACE,true)
-			if f==jump+70: pad.key(KEY_W,true)
+			if f==steer: pad.key(KEY_W,true)
+			if route=="tap" and f==steer+12: pad.key(KEY_W,false)
 			if f==stop:
 				pad.key(KEY_W,false)
 				pad.key(KEY_SPACE,false)
@@ -247,7 +254,13 @@ func _play():
 	elif not live:
 		match route:
 			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
-			"recovery": _check(stable>=30 and not hero.hooked and hero.position.y> -4.6,"low bough")
-			"edge","fork","west": _check(stable>=30,"footing")
+			"recovery","lip","tap":
+				_check(stable>=30 and not hero.hooked and hero.position.y> -4.6,"low bough")
+			"transfer","fast":
+				_check(first_wall==-1 and hero.hooked,"obstructed transfer")
+			"left","right":
+				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
+			"edge","fork","west","release": _check(stable>=30,"footing")
+			"low": _check(first_wall>70,"early release should hit the fork")
 	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall)
 	world.shutdown(1 if failed else 0)
