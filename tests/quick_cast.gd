@@ -106,7 +106,7 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 		_expect(advance>12. and drift<6.,"follow the requested bearing "+label)
 		_expect(run.bark_grip(from,hero.anchor).distance_to(hero.anchor)<.1,"catch real bark "+label)
 		if dash:
-			_expect(entering>20. and rise>0 and drift<3.,"redirect a fast handoff before the lip")
+			_expect(entering>20. and rise>0 and drift<advance*.1,"redirect a fast handoff before the lip "+label)
 		elif switch:
 			_expect(advance>22.,"clear the near branch on the second swing")
 		# On the fork a tempting early cue still led into the same wall.
@@ -190,7 +190,16 @@ func _play():
 		await _cast(1,-20,KEY_W,3,18.)
 		await _cast(2,20,KEY_W,7,18.)
 		await _cast(2,20,KEY_W,7,25.)
-		await _cast(2,20,KEY_W,7,.0,21,true)
+		# A clear but sideways catch once cost 13 m for a one-degree turn.
+		var previous := Vector3.INF
+		for angle in range(10,21):
+			await _cast(2,angle,KEY_W,7,.0,21,true)
+			var endpoint := hero.chest().slide(Vector3.UP)
+			if previous.is_finite():
+				_expect(endpoint.distance_to(previous)<4.,"stable fork route at %d degrees"%angle)
+			previous = endpoint
+		for angle in [14,15,16]:
+			await _cast(2,angle,KEY_W,7,.0,18,true)
 		await _cast(0,20,KEY_E)
 		await _cast(0,20,KEY_W,7,.0,38)
 		await _cast(0,-20,KEY_W,7,.0,21,true)
