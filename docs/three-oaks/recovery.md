@@ -42,11 +42,44 @@ Stable results out of 71 at each deflection went from 47 to 49, 32 to 40 and 28 
 - At 12, 18 and 25 m/s, vary heading by 0°, ±5°, ±10° and ±20° and start W at +1 or +3. All 42 pass over the branch in both versions. Additional impacts fell from 10/42 to 0/42. Turning at +1 takes 4–5 ticks after input except at 12 m/s, −20°, where it takes 9.
 - At 10 m/s, start W at +0 through +7 and release it after 5–30 ticks. Across 208 taps, stable landings rose from 79 to 89. All original landings held. Repeat impacts fell from 173 attempts to seven (625 extra contact ticks to 15). Of 22 former hangs, four now land and 18 still hang. Resuming W at +110 improved stable landings from 17 to 22.
 
-Replace `--sweep` with `--nearby` to repeat the 208 taps at 9, 9.5, 9.75, 9.9, 10, 10.1, 10.25, 10.5 and 11 m/s. Stable landings rose at every speed, from 706 to 763 of 1,872 overall. The 80 gains came with 23 losses. Seven former landings became hangs, six exits, six falls and four slips. Resuming W at +110 recovered 11. A separate trial released the old inputs and cast high with Alt+F at +75, +90 or +105. All 138 attempts across both bot settings held the new rope through the next 90 ticks without a wall hit or KO.
+Replace `--sweep` with `--nearby` to repeat the 208 taps at 9, 9.5, 9.75, 9.9, 10, 10.1, 10.25, 10.5 and 11 m/s. Stable landings rose at every sampled speed, from 706 to 766 of 1,872 in each bot setting. There were 80 gains and 20 losses. Six former landings became hangs, six exits, six falls and two slips. All 271 old landings that also worked with taps up to three ticks shorter or longer still landed at the original duration.
+
+On the 20 lost landings, resuming W at +110 for 24 ticks recovered eight. A separate trial released the old inputs and cast high with Alt+F at +75, +90 or +105. All 120 attempts across both bot settings held the new rope through the next 90 ticks without a wall hit or KO. These are escapes. They do not count as landings.
+
+For a close comparison, start W at +2 and hold for 12 ticks. At 9.75 m/s, a second walkable face now lets the player stand at +61. At 9.90 m/s the player catches by hand. See the [glance and retry clips](traversal.md) for the same input with and without a second press.
+
+## Timing at the rim
+
+The full landing chart in the morning report uses `64178bd`. It repeats those 208 taps at 41 speeds from 9 to 11 m/s in 0.05 m/s steps. The two rival settings gave identical outcomes. Count each setting separately.
+
+| Result per 8,528 attempts | Original | Updated |
+| --- | ---: | ---: |
+| Stable landing | 3,247 | 3,469 |
+| Hand catch | 833 | 784 |
+| High exit | 3,338 | 3,210 |
+| Slip | 39 | 48 |
+| Fall or unresolved descent | 1,071 | 1,017 |
+| Any repeat impact | 6,527 | 933 |
+
+The last row overlaps the others. There were 365 new landings and 143 losses. Of the losses, 49 caught the edge, 56 exited high, four slipped and 34 fell. At the same speed and start, changing the press by one tick recovered 101, two ticks recovered 32 and three ticks recovered ten.
+
+**If the hands catch, steer a little longer on the next try.** This worked on all 49 changed hand catches. In 22 of them a shorter press also worked. The other 94 losses all needed an earlier release.
+
+**To save the same attempt**, try W again. The 49 hand catches and all four slips left the player hanging at +110. Pressing W for 24 ticks then finished on foot in all 53. On separate runs of all 143 misses, Alt+F at +75, +90 or +105 kept the player on a rope for 90 more ticks without a wall hit or knockout.
+
+All 1,249 taps that once landed with up to three ticks of leeway on either side still land at the original duration. Of those, 154 lost some leeway. Another 317 gained the full margin. Successful durations split into two or more ranges at 77 of 328 speed and start combinations, up from 25. At 9.25 m/s the landing count fell from 83 to 82.
+
+## Recovering below the branch
+
+If your hands catch the rim, press forward again to climb. If you pass underneath, let go and cast high with Alt+F. On a controller, click the right stick to look up. Release RT and A, then press RT again to catch. Hold LB to reel in.
+
+For the controller replay, hold RT and jump with A. Push forward at +1 for 25 ticks. Click the stick at +90, release RT and A at +94 and cast again at +104. Both attempts keep the same grip. With RT alone the player swings below the porch. With LB held as well the player climbs above it. The check ends in the air.
+
+Across the full chart, 165 former high exits became slips or falls per bot setting. A high exit measures clearance. After 210 ticks of coasting, none of those original runs stood on wood. Now 14 stand and 151 still miss. In separate retries on those 151, casting high at +90 or +180 on the keyboard or reeling in with the controller brought the player above deck height every time. Each grip lasted 90 more ticks without a wall hit or knockout.
 
 ## Human playtesting
 
-Check how early releases feel. Of 82 former high exits at 10 m/s, 72 still clear and three now land. W at +1 for 25–30 ticks or +2 for 22 now crosses lower. At +2 for 21, the player lands but brushes wood for nine ticks. Holding W through the arc still clears all eight delays.
+Check how early releases feel. Of 82 former high exits at 10 m/s, 72 still clear and three now land. W at +1 for 25–30 ticks or +2 for 22 now crosses lower. These seven count as falls if the player keeps coasting. At +2 for 21, the player lands but brushes wood for nine ticks. Holding W through the arc still clears all eight delays.
 
 For sensitivity near the rim, try 9.75 m/s at +3 for 21 ticks and 10.5 m/s at +4 for 17–18 ticks. Check whether the changed arc gives enough warning to recast.
 

@@ -19,7 +19,7 @@ At the yellow porch, **hold Left Alt (Left Option on Mac) and tap W**. Keep Alt 
 - **Mossy fork** — Release Alt and coast onto the branch.
 - **Blue porch** — Keep Alt down and tap W again to switch branches. Let the new swing dip, then release Alt on the next rise.
 
-In the air, a **solid mint line** traces your jump, fall or swing. An open ring marks a likely landing. The line turns **red** and ends in an **×** if you’re headed into an obstacle.
+In the air, a **solid mint line** traces your jump, fall or swing. An open ring marks first contact with a surface you could stand on. You can still slide off the edge. A **red line** ending in an **×** warns of a steep face or obstacle. At a seam, the wood beside it can still catch you.
 
 The line looks 1.5 seconds ahead by default and ends at the first contact with the arena or its boundary. It assumes you keep steering, braking and reeling the same way. Moving rivals can change the outcome.
 
@@ -39,6 +39,8 @@ Short taps pick branches. Hold a direction for more than a fifth of a second to 
 | F | Up out of a fall, with automatic reeling from below |
 
 Each press looks for reachable wood. If the direction is clear sky, you keep your current rope. To climb out from under a porch, keep Alt down after tapping F until you clear the boards. Tap a direction for a new swing or let go and steer in.
+
+On a gamepad with aim assist on, click the **right stick** when **Find high grip** appears. Release **RT** if you’re holding it, then press it again to catch the high branch. Hold **LB** to reel yourself up.
 
 ## Swing camera
 
@@ -62,9 +64,9 @@ If you hit a branch mid-swing, jump off just after impact to spring clear, then 
 
 **Off the rope**, tap **Space** or **A** to jump. Tap again in the air for a double jump. Hold the same button to ease into a **5 m/s descent** and slow sideways drift. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
 
-Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. Let go of the direction to coast. A fast swing or dash can carry you faster.
+Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. A fast swing or dash can carry you faster. After releasing the rope, steer across your flight to turn with speed, pull back to stop, or let go of the direction to coast.
 
-Fast landings briefly slow you down, even with forward held. Let go to stop or keep moving to return to a run. Active dashes and landings with a rope attached keep their momentum.
+Fast landings on foot briefly slow you down, even with forward held. Let go to stop or keep moving to return to a run. Active dashes and taut swings keep their momentum. On a slow landing at a steep edge, release the direction to plant your feet. This also works with a slack rope.
 
 Let go of the rope and steer into wood as you fall to catch it. Use the left stick on a gamepad for the same movements.
 
@@ -97,6 +99,8 @@ Open **Settings → Movement & paths** from the title screen or the pause menu. 
 **Settings → Round target** offers 5, 10 or 100 KOs and endless play. The round target and rival difficulty take effect next round.
 
 ## Development
+
+See the [Three Oaks traversal report](docs/three-oaks/morning.md) for the changes, [matched replays](docs/three-oaks/traversal.md) and remaining playtests. To compare the optional [release marker](docs/three-oaks/release.md) with the usual path, run `godot --path game -- --no-save --release-preview`.
 
 The [project guide](AGENTS.md) covers testing and visual review. See the [movement playtest](docs/three-oaks/steering.md) for the camera comparison, landing checks and recovery drills, and the [Three Oaks playtests](docs/three-oaks/integration.md) for earlier results. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
 

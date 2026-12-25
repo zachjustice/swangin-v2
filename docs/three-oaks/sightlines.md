@@ -47,8 +47,30 @@ On that 23-tick glide at 720p, nudging the mouse one pixel right 70 ticks after 
 
 For the live 720p reversals, hold W for 23 ticks starting two ticks after the jump. Turn right at tick 70 or 75, cast with Alt+E two ticks later and reverse the turn after seven ticks. At `ccfa8e0` the raised palm left the frame for 17 and 20 ticks respectively. Both now keep the palm in view through 68 ticks on the line.
 
-At 1440×900, turning left at tick 70 tests a branch just behind the shoulder. Lifting the camera over it reduced the largest step from 2.14 m at `d5000c4` to 0.78 m. If the first lift is blocked, a second angle clears the branch at tick 71 (2.06 to 0.76 m) and at tick 72 on 1024×768 (1.92 to 0.85 m), compared with `792cadf`.
+At 1440×900, turning left at tick 70 tests a branch just behind the shoulder. Lifting the camera over it reduced the largest step from 2.14 m at `b69fc09` to 0.78 m. If the first lift is blocked, a second angle clears the branch at tick 71 (2.06 to 0.76 m) and at tick 72 on 1024×768 (1.92 to 0.85 m), compared with `ed6be79`. Earlier recordings label these two control builds `d5000c4` and `792cadf` respectively. Their game files match the integrated revisions.
+
+For an early release, use Banked at 1440×900. On that 23-tick glide, release the left mouse button at +69. At +71, move left 23 pixels a tick for seven ticks and then reverse for seven. Cast with Alt+E at +73 and release Alt at +77. The camera now checks the framing before lifting over the wood on the way down. Its step on release fell from 1.76 m at `b47b3a3` to 0.20 m. The peak during the turn is 0.77 m. At 1024×768, starting one tick later shifts the chest farther on release. Check whether the reticle is easy to follow.
 
 Check aim as the climber returns from a close-up against bark. A right turn at tick 82 on that 23-tick glide still hides the climber for ticks 94–105 (0.20 s) at all three sizes. On the 25-tick glide, a one-pixel right nudge at tick 54 causes a similar fade for about 0.18 s.
 
+Across 92 manual turns, the climber was hidden or out of frame for 46 of 6,624 ticks, down from 483 at `bdb93f5`. The longest remaining gap lasts 13 ticks. To see it, use the 25-tick glide and turn right 4.3° with Free Look at +53. Watch +64 through +76.
+
 At 1024×768 the palm can leave the frame for two ticks on the right turn at tick 66 and one on the left turn at tick 71. On the 25-tick glide, turning left at tick 66 can clip the palm for four ticks and the head for one. At 1440×900 that left turn clips the palm for one tick.
+
+## Grazing the low bough at speed
+
+At 11 m/s, jump six ticks after the impact. Start W four ticks after jumping and hold for 17. Keep gliding. At +86, a short camera sweep used to miss a shoot that the full sweep caught. Keeping the last clear angle cut that step from 3.59 m at `64178bd` to 0.12 m at `8bc1632`. The player still misses the landing.
+
+Move the mouse one pixel right at +87. The view turns immediately. Looking ahead for wood before ending the detour reduced the largest step after that input from 2.87 m at `8bc1632` to 0.85 m at `56fbec3`. Both cases run in `tests/view.gd`. In the paired movies, the jump is frame 14. Compare frames 100–101 in `graze.mp4` and 108–109 in `turn.mp4`.
+
+Try aiming again after that turn. Across 45 manual casts at three screen shapes, 21 grips moved and three new casts connected. Catches rose from 39 to 42, with no losses. All 90 Quick Cast trials kept their original grips.
+
+For the largest change, use 1680×720 at 11.1 m/s. Turn one pixel right at +88, release Space and the mouse at +93, then press and hold the left mouse button at +96. In `grip.mp4` tick zero is the jump. The first valid target arrives at +102 instead of +114. The anchors are 17 m apart. Both leave the climber below the deck. Check whether the first available handhold matches what the player expects.
+
+## Holding a late high catch
+
+In the [second dash replay](traversal.md#a-late-second-dash), the climber brushes the fork oak. A shoot beside the shoulder used to force a sudden change of view. Shortening that shoot by 34% leaves the camera clear. The wood supporting the climber and the grip points stay in place.
+
+At 16∶9, the largest automatic step fell from 3.26 m at `12d3aec` to 0.80 m. The largest turn fell from 12.42° to 4.97°. An earlier camera fix in `190558c` hid the climber for five ticks if the mouse moved one pixel right at 547. The new view responds immediately and moves 0.37 m.
+
+Timing still matters. Casting six ticks earlier avoids the trunk for the next 70 ticks. The climber touches wood again at 581. Waiting until tick 530 puts the climber against the bark first. The chase view hides the climber at 523–530 and pitches 42° as the rope catches. The player can aim through the transition. Check whether the return feels disorienting.

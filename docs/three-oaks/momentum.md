@@ -28,7 +28,7 @@ For paired footage, `cut` releases a dash at tick 21 and holds D for 12 ticks at
 
 ## Assisted forward casts
 
-Each `LANE` run aligns the approach to the requested heading at 12, 18 or 25 m/s from both porches and the fork, varying yaw by 0°, ±5°, ±10° or ±20°. On an initial assisted cast, holding W past the 12-tick tap window gently opposes the pull toward an offset grip. A sweep first checks that this steering clears the next 1.5 seconds. A turn, brake, reel or impact ends the assist.
+Each `LANE` run aligns the approach to the requested heading at 12, 18 or 25 m/s from both porches and the fork, varying yaw by 0°, ±5°, ±10° or ±20°. On a fresh Alt+W cast, ticks 0–12 select the grip without steering. Keep holding W and steering starts at +13, gently opposing the pull toward an offset grip. A sweep first checks that this steering clears the next 1.5 seconds. A turn, brake, reel or impact ends the assist.
 
 Across 63 held casts, mean sideways deviation at tick 90 dropped from 3.36 to 2.85 m with parked opponents, 3.35 to 2.84 m with three bots. Forward travel rose by 0.10 m. Two collisions cleared and no new ones appeared. All 63 seven-tick taps matched. From blue at 18 m/s the grip sits 4.85 m off axis. Drift drops from 4.57 to 3.55 m. At 12 m/s the same correction would clip wood, so the original arc remains. Blue at −10°, 25 m/s still hits at tick 43 and finishes 10.34 m off course.
 
