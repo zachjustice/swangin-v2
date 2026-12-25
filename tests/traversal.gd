@@ -302,8 +302,8 @@ func _check_recast(f: int):
 	# Alt+E selects a grip without movement or reel.
 	var axis: Vector3 = Canopy.Duel.KEYS.get(key,Vector3.ZERO) if pressing else Vector3.ZERO
 	_check(absf(wrapf(run._heading()-yaw,-PI,PI))<.001,"unexpected heading at tick %d"%f)
-	_check(run.held_movement().distance_to(Basis(Vector3.UP,yaw)*axis)<.001 and run.reel_input==.0,
-			"unexpected steering or reel at tick %d"%f)
+	_check(run.held_movement().distance_to(Basis(Vector3.UP,yaw)*axis)<.001,
+			"unexpected steering at tick %d"%f)
 	_check(hero.hooked and run.quick_hook and run.quick_key==key,"lost Quick Cast at tick %d"%f)
 	_check(dashes==int(turn.x==21 and f>=12),"unexpected dash count at tick %d"%f)
 	if f==turn.x or (route=="interrupt" and f==46):
@@ -320,6 +320,9 @@ func _check_recast(f: int):
 
 
 func _observe(f: int):
+	# No trace uses a manual reel. Quick Cast consumes its own Q and E.
+	if not failed:
+		_check(world.session.reel_input==.0,"unexpected reel at tick %d"%f)
 	# Desktop focus changes can clear the jump button even in a covered
 	# capture window. Reject that take before it can count as a different arc.
 	if not failed and route in JUMP_HOLD:
@@ -334,6 +337,11 @@ func _observe(f: int):
 		var expected := Vector3.LEFT if forward else Vector3.ZERO
 		_check(world.session.held_movement().distance_to(expected)<.001,"steering at tick %d"%f)
 	match route:
+		"low","release":
+			var pulling := f<(70 if route=="low" else 87)
+			if not failed:
+				_check(world.session._hook_held==pulling and hero.hooked==pulling and
+						world.session.held_movement()==Vector3.ZERO,"manual swing at tick %d"%f)
 		"loaded":
 			var key := KEY_E if f<71 else KEY_W
 			var run := world.session
@@ -389,11 +397,19 @@ func _observe(f: int):
 			if f==54:
 				var side := -1. if route=="left" else 1.
 				_check(hero.hooked and side*hero.velocity.x>10.,"no outward turn")
-			if route=="curve" and f>=30 and f<=100 and not failed:
-				# Continue the exact input that the forecast sees at tick 34.
+			if not failed:
+				# The extended turn keeps steering through and past first contact.
+				var sign_x := -1. if route=="left" else 1.
 				var right := Basis(Vector3.UP,world.session._heading()).x
-				_check(hero.hooked and world.session.held_movement().distance_to(right)<.001,
-						"interrupted side hold at tick %d"%f)
+				var steering := f>=30 and (f<55 or route=="curve")
+				var expected := right*sign_x if steering else Vector3.ZERO
+				var holding := f<95 or route=="curve"
+				_check(hero.hooked==holding and world.session.quick_hook==holding and
+						world.session.held_movement().distance_to(expected)<.001,
+						"side hold at tick %d"%f)
+				if f>0 and holding:
+					_check((hero.anchor!=held_anchor)==(f==30),"unexpected side grip at tick %d"%f)
+				held_anchor = hero.anchor
 		"crossing":
 			if f==316:
 				_check(stable>=30 and hero.position.z< -20.,"blue porch")
@@ -470,7 +486,7 @@ func _play():
 	for f in LENGTHS[route]:
 		_input_tick(f)
 		# Match consumes wheel movement separately from a held reel.
-		if route in RECAST:
+		if not failed:
 			_check(world.session._wheel==.0,"unexpected wheel at tick %d"%f)
 		# Sample after the previous idle pass updated the rope from the rig.
 		await physics_frame
@@ -525,6 +541,7 @@ func _play():
 				_check(planted and not hero.hooked and hero.position.y> -4.6,"low bough")
 			"left","right":
 				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
+			"loaded": _check(first_wall==84,"unexpected contact after the second grip change")
 			"curve": _check(first_wall==100 and hero.hooked,"steered swing lost its contact")
 			"edge","fork","west","release": _check(planted,"footing after first contact")
 			"low": _check(first_wall>70,"early release should hit the fork")
