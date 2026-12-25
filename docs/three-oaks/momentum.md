@@ -22,6 +22,8 @@ Across ±5°, 10° and 20° (36 attempts per strength), full stick kept 100% of 
 
 On a rise or descent, a small correction at cruising speed removes lateral drift without adding forward travel. To reproduce, use the low approaches from [sightlines](../../tests/sightlines.gd) at 18 m/s with 5.2 m/s drift. Tap W once, coast and hold W again until tick 43. From blue, −15° at 31 and −35° at 37 both land at 45. From yellow, +20° at 31 lands at 46. Each stays planted for 30 ticks. A 36-tick full side cut can travel up to 8 cm farther forward than before this landing adjustment.
 
+[Steering](../../tests/steering.gd) repeats the yellow dash and starts a 5° gamepad correction at tick 44, descending at 3.15 m/s. After 12 ticks, 59%, 95%, 99.5%, 99.6% and full stick carry 17.25, 22.45, 23.78, 23.80 and 23.91 m/s respectively. All reach 5°. The same inputs with active bots give the same result.
+
 For paired footage, `cut` releases a dash at tick 21 and holds D for 12 ticks at 25. It turned 19° at 15.14 m/s before. Now it turns 64° at 24 m/s and clears the limb before recasting at 55. In `stop`, S reverses travel after 22 ticks and 3.62 m, formerly 27 ticks and 5.13 m.
 
 ## Assisted forward casts

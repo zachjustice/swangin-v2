@@ -87,6 +87,23 @@ func corrections():
 	expect(hero.velocity.slide(Vector3.UP).distance_to(aim*6.)<.01,"sustain partial input to slow")
 
 
+func trim_response():
+	# A stronger correction should retain at least the same speed,
+	# including the first tick as the lateral correction takes over.
+	for speed in [12.,18.,25.]:
+		for degrees in [5.,10.,15.]:
+			var prior := .0
+			var heading := Vector3.FORWARD.rotated(Vector3.UP,deg_to_rad(degrees))
+			var entry := Vector3(.0,-4.,-speed)
+			var drop := .0
+			for i in range(100,201):
+				var v := hero.flight_velocity(entry,heading*(i/200.),DT,false,false)
+				var pace := v.slide(Vector3.UP).length()
+				drop = maxf(drop,prior-pace)
+				prior = maxf(prior,pace)
+			expect(drop<.0001,"smooth trim at %d m/s and %d degrees"%[speed,degrees])
+
+
 func braking():
 	fall(Vector3.DOWN*hero.SPEED_LIMIT)
 	fly(70,Vector3.RIGHT,true)
@@ -141,6 +158,7 @@ func play():
 	await physics_frame
 	steering()
 	corrections()
+	trim_response()
 	braking()
 	tuning()
 	print("Air control  ",checks," checks  ",failures," failures")
