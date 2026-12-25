@@ -7,7 +7,7 @@ const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
-	"transfer":128,"fast":111,"release":166,"low":166,"edge":60,"left":140,"right":140
+	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -55,9 +55,17 @@ func _prepare():
 		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west"] else 4])
 		if route=="crossing":
 			run.actors[1].spawn(STATIONS[5])
-	if route in ["transfer","fast"]:
+	if route=="forkdash":
+		if live:
+			run.actors[2].spawn(STATIONS[0])
+			run.actors[2].protection = .0
+		hero.spawn(STATIONS[2])
+		hero.protection = .0
+		run.nearest_pad = 2
+		world.camera.start(false)
+	if route in ["transfer","fast","forkdash"]:
 		world.camera.auto_pan = false
-	var settle := 40 if route in ["fork","west"] else (12 if route in ["transfer","fast"] else 62)
+	var settle := 40 if route in ["fork","west"] else (12 if route in ["transfer","fast","forkdash"] else 62)
 	for tick in settle:
 		await physics_frame
 	match route:
@@ -80,9 +88,10 @@ func _prepare():
 			cam.reset_physics_interpolation()
 			offset = Vector3(9,1,1)
 			focus = Vector3.BACK*3.*sign_z
-		"transfer","fast":
+		"transfer","fast","forkdash":
 			# Stay below the fork instead of cutting through the landing.
-			offset = Vector3(4.4,-1.7,3.4)
+			if route!="forkdash":
+				offset = Vector3(4.4,-1.7,3.4)
 			pad.move(Vector2(wrapf(world.camera.yaw,-PI,PI)/.00244,0))
 			await physics_frame
 			await physics_frame
@@ -125,12 +134,12 @@ func _input_tick(f: int):
 		"fork","west":
 			var press := 30 if route=="west" else 25
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
-		"transfer","fast":
-			var switch := 21 if route=="fast" else 38
+		"transfer","fast","forkdash":
+			var switch := 38 if route=="transfer" else 21
 			if f==0:
 				pad.key(KEY_ALT,true)
 				pad.key(KEY_W,true)
-			if f==12 and route=="fast":
+			if f==12 and route!="transfer":
 				pad.press(KEY_SHIFT)
 			if f==switch-2 or f==switch+7:
 				pad.key(KEY_W,false)
@@ -256,7 +265,7 @@ func _play():
 			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
 			"recovery","lip","tap":
 				_check(stable>=30 and not hero.hooked and hero.position.y> -4.6,"low bough")
-			"transfer","fast":
+			"transfer","fast","forkdash":
 				_check(first_wall==-1 and hero.hooked,"obstructed transfer")
 			"left","right":
 				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
