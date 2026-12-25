@@ -47,6 +47,36 @@ func steering():
 			"a partial stick cancels sideways drift and sets a slower speed")
 
 
+func corrections():
+	for speed: float in [12.,18.,25.]:
+		fall(Vector3.FORWARD*speed)
+		var largest := .0
+		for tick in 12:
+			var before := hero.velocity.slide(Vector3.UP)
+			fly(1,Vector3.RIGHT)
+			var after := hero.velocity.slide(Vector3.UP)
+			largest = maxf(largest,rad_to_deg(before.angle_to(after)))
+			expect(absf(after.length()-speed)<.01,"redirect earned speed without pumping")
+		var exit := hero.velocity.slide(Vector3.UP)
+		expect(exit.x>.85*speed and largest<=7.51,"take a deliberate turn without snapping")
+		fly(12)
+		expect(hero.velocity.slide(Vector3.UP).distance_to(exit)<.01,"coast after a cut")
+		fall(Vector3.FORWARD*speed)
+		var farthest := .0
+		for tick in 30:
+			fly(1,Vector3.BACK)
+			farthest = maxf(farthest,-hero.position.z)
+		var ordinary := speed*speed/(2.*hero.tuning.air_accel)
+		expect(farthest<ordinary*.85 and hero.velocity.z>0.,"brake before running back")
+	fall(Vector3.FORWARD*25.)
+	var aim := Vector3.FORWARD.rotated(Vector3.UP,.3)
+	fly(12,aim*.5)
+	var aimed := hero.velocity.slide(Vector3.UP)
+	expect(aimed.length()>18. and aimed.normalized().dot(aim)>.999,"short half-stick correction")
+	fly(24,aim*.5)
+	expect(hero.velocity.slide(Vector3.UP).distance_to(aim*6.)<.01,"sustain partial input to slow")
+
+
 func braking():
 	fall(Vector3.DOWN*hero.SPEED_LIMIT)
 	fly(70,Vector3.RIGHT,true)
@@ -100,6 +130,7 @@ func play():
 	root.add_child(hero)
 	await physics_frame
 	steering()
+	corrections()
 	braking()
 	tuning()
 	print("Air control  ",checks," checks  ",failures," failures")

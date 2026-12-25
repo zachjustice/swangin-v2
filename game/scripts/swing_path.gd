@@ -21,18 +21,19 @@ class Forecast:
 static func predict(hero: Climber, wind := .0, climb_to := -INF, steering := Vector3.INF) -> Forecast:
 	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
-	return _forecast(hero,wind,climb_to,steering,hero.anchor,null)
+	return _forecast(hero,wind,climb_to,steering,hero.anchor,null,hero.cast_axis)
 
 
 # Compare fresh catches without changing the live rope or the player's HUD
 # settings. Include the old rope's release assistance before the new impulse.
-static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: float, steering: Vector3) -> Forecast:
+static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: float,
+		steering: Vector3, axis := Vector3.ZERO) -> Forecast:
 	var launch := hero.plan_launch(point,hero.release_velocity(),pull)
-	return _forecast(hero,.0,climb_to,steering,point,launch)
+	return _forecast(hero,.0,climb_to,steering,point,launch,axis)
 
 
 static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vector3,
-		anchor: Vector3, launch: Climber.Launch) -> Forecast:
+		anchor: Vector3, launch: Climber.Launch, axis: Vector3) -> Forecast:
 	var path := Forecast.new()
 	path.steps = CAST_STEPS if launch else clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
 	var from := hero.global_transform
@@ -52,6 +53,11 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var plant := hero._brake_left
 	var held := (hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
 	if launch:
+		# A new W press selects the grip first. Continuing to hold
+		# beyond the tap window starts steering on that bearing.
+		if axis!=Vector3.ZERO and wish==Vector3.ZERO:
+			wish = axis
+			delaying = true
 		attached = true
 		hang = .0
 		swing_turn = .0
@@ -76,11 +82,12 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 				var inward := -v.dot(offset.normalized())
 				wind = -maxf(smoothstep(.0,.16,hang),minf(1.,inward/Climber.REEL_SPEED))
 		if attached and wind!=.0:
+			axis = Vector3.ZERO
 			pull = .0
 			slack = .0
 			rope = clampf(rope+wind*Climber.REEL_SPEED*DT,Climber.MIN_ROPE,Climber.MAX_ROPE)
 		elif attached and pull>.0:
-			var gain := minf(pull,DT*72.)
+			var gain := minf(pull,DT*Climber.TRANSFER_PULL)
 			v -= offset.normalized()*gain
 			pull -= gain
 		var braking := held and charge>.0 and (
@@ -97,7 +104,9 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			plant -= span
 		var turn := Climber.turn_step(swing_turn,DT)
 		swing_turn -= turn
-		v = hero.flight_velocity(v,steer,DT,attached,braking,turn,(tick+1)*DT,feet)
+		if turn!=.0 or braking:
+			axis = Vector3.ZERO
+		v = hero.flight_velocity(v,steer,DT,attached,braking,turn,axis,(tick+1)*DT,feet)
 		hang += DT
 
 		# Mirror Actor._constrain_rope, including launch take-up and rotation

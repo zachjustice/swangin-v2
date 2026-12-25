@@ -29,7 +29,7 @@ func _expect(ok: bool, label: String):
 func _state() -> Array:
 	return [hero.global_transform,hero.velocity,hero.grounded,hero.get_slide_collision_count(),
 		hero.grip.mode,hero.grip.normal,hero.grip.lip,hero.grip.motion,hero._steer,
-		hero.hooked,hero.anchor,hero.rope_length,hero._take_up,hero.hang_time,hero.released,hero.swing_turn,
+		hero.hooked,hero.anchor,hero.rope_length,hero._take_up,hero.hang_time,hero.released,hero.swing_turn,hero.cast_axis,
 		hero._pending_pull,hero._pull_cooldown,hero._coyote_time,hero._jump_age,hero._air_jump,
 		hero.air_braking,hero.air_brake_left,hero._exhausted,hero._brake_left,hero._jump_cut,hero._landing_left]
 
@@ -200,6 +200,30 @@ func _casts():
 		"obstructed grapple gets the same collision warning")
 
 
+func _momentum():
+	hero.spawn(Vector3(74,26,11))
+	hero._coyote_time = .0
+	hero.launch_hook(hero.chest()+Vector3.UP*12.)
+	hero._pull_cooldown = .0
+	hero.velocity = Vector3.FORWARD*18.
+	_compare("transfer moving away from the new grip",.0,hero.chest()+Vector3(9,8,6))
+	for steer in [Vector3.RIGHT,Vector3.BACK,Vector3.FORWARD.rotated(Vector3.UP,.28)*.5]:
+		hero.spawn(Vector3(74,26,11))
+		hero.velocity = Vector3.FORWARD*25.
+		hero._steer = steer
+		_compare("fast correction "+str(steer))
+	hero.spawn(Duel.Grove.STATIONS[1]-Vector3.UP*.03)
+	hero.grounded = true
+	hero.velocity = Vector3.BACK*18.
+	hero._steer = Vector3.BACK
+	var facing := Basis(Vector3.UP,PI)
+	var point := run._high.directed(run,KEY_W,facing,hero.Pull.NORMAL,Vector3.ZERO)
+	hero.launch_hook(point)
+	hero.cast_axis = Vector3.BACK
+	_step()
+	_compare("holding forward against the pull of an offset grip")
+
+
 func _paths():
 	hero.spawn(Vector3(20,-20,0))
 	hero.velocity = Vector3.DOWN*2.
@@ -262,6 +286,7 @@ func _test():
 	await physics_frame
 	_fall()
 	_casts()
+	_momentum()
 	_paths()
 	print("Trajectory  ",checks," checks  ",failures," failures")
 	quit(1 if failures else 0)
