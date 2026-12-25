@@ -39,8 +39,9 @@ func release(frame: Transform3D, ids: Dictionary, pose: Array[Transform3D],
 		_pose[key] = frame*pose[ids[key]]
 		_previous[key] = frame*previous[ids[key]]
 	# Start the tumble in the last visible pose without applying its
-	# extra shoulder clearance to the simulated mass or angular velocity.
-	for key in [&"Head",&"ArmL",&"ArmR",&"ElbowL",&"ElbowR"]:
+	# extra shoulder clearance or leg drive to the simulated velocities.
+	for key in [&"Head",&"ArmL",&"ArmR",&"ElbowL",&"ElbowR",
+			&"ThighL",&"ThighR",&"KneeL",&"KneeR",&"BootL",&"BootR"]:
 		var i: int = ids[key]
 		if pose[i].basis!=visible_pose[i].basis:
 			_offset_rotation[key] = pose[i].basis.inverse()*visible_pose[i].basis

@@ -1,0 +1,106 @@
+extends RefCounted
+## Presentation only. Time the leg drive from motion under the anchor.
+
+const Actor := preload("res://scripts/actor.gd")
+const Climber := preload("res://scripts/climber.gd")
+const WINDUP := .11
+const FOLLOW := .14
+
+var load := .0
+var kick := .0
+var rise := .0
+var transfer := .0
+var brace := .0
+var landing := .0
+var contact := 1.
+var rim := .0
+var _elapsed := INF
+var _anchor := Vector3.INF
+
+
+func reset():
+	load = .0
+	kick = .0
+	rise = .0
+	brace = .0
+	landing = .0
+	contact = 1.
+	rim = .0
+	transfer = .0
+	_elapsed = INF
+	_anchor = Vector3.INF
+
+
+func follow(actor: Actor, handoff: float, release: float, lift: float, dt: float):
+	var free := not actor.grounded and not actor.dead
+	var flying := free and actor.hooked
+	var braking: bool = free and actor is Climber and actor.air_braking
+	brace = move_toward(brace,float(braking),dt*8.)
+	contact = clampf(contact+(dt if actor.grounded else -3.*dt),.0,.18)
+	transfer = sin(PI*handoff) if flying and handoff<1. else .0
+	var drive := .0
+	var opening := .0
+	var trail := .0
+	if flying and not braking:
+		if actor.anchor!=_anchor:
+			_anchor = actor.anchor
+			_elapsed = INF
+		var v := actor.velocity
+		var flat := v.slide(Vector3.UP)
+		var speed := flat.length()
+		var span := actor.anchor-actor.chest()
+		var running := smoothstep(6.,10.,speed)
+		if v.y<-.45 and _elapsed>.24:
+			_elapsed = INF
+			trail = running*smoothstep(.0,2.2,-v.y)
+			# The low point is where horizontal travel passes the anchor.
+			# Project the remaining distance onto the actual turn direction,
+			# so a long arc and a short arc have the same kick duration.
+			var ahead := span.dot(flat)/maxf(1.,flat.length_squared())
+			if running>0. and ahead>=.0 and ahead<=WINDUP and lift>0. \
+					and actor.rope_length<=span.length()+.04 and handoff>=1.:
+				_elapsed = -ahead
+		if is_finite(_elapsed):
+			if _elapsed<.0:
+				trail = running
+			drive = running*smoothstep(-WINDUP,.0,_elapsed)*(1.-smoothstep(.016,FOLLOW,_elapsed))
+			opening = running*smoothstep(.045,.205,_elapsed)*smoothstep(.1,2.4,v.y)
+			_elapsed += dt
+	else:
+		_anchor = Vector3.INF
+		_elapsed = INF
+		if free and release>.0:
+			# Carry the high knee through the release before reaching down.
+			opening = rise*(1.-smoothstep(.13,.38,release))
+	load = move_toward(load,trail,dt*9.)
+	kick = move_toward(kick,drive,dt*15.)
+	rise = move_toward(rise,opening,dt*8.)
+
+
+func landing_step(boot: Vector3, side: float, leading: bool) -> Vector3:
+	if rim==.0:
+		return Vector3(side*.19,.11,-.245) if leading else Vector3(side*.205,.245,.185)
+	# When travelling sideways the nearest boot may be behind the hips.
+	if boot.z*rim>.19:
+		return Vector3(side*.165,.236,.32*rim)
+	return Vector3(side*.20,.287,-.15*rim)
+
+
+func ankle(at: Vector3, side: float, leading: bool) -> Vector3:
+	var trailing := Vector3(side*.225,.47,.062) if leading else Vector3(side*.25,.48,.605)
+	var boot := at.lerp(trailing,load)
+	var extended := Vector3(.5*side,.61,-.755) if leading else Vector3(.38*side,.34,.206)
+	boot = boot.lerp(extended,kick)
+	var climbing := Vector3(.23*side,.31,.31) if leading else Vector3(.314*side,.63,-.51)
+	boot = boot.lerp(climbing,rise)
+	boot = boot.lerp(Vector3(side*.315,.425,-.33 if leading else -.102),brace)
+	return boot.lerp(landing_step(boot,side,leading),landing)
+
+
+func pitch(original: float, leading: bool) -> float:
+	var angle := lerpf(original,-.84,load)
+	angle = lerpf(angle,.19 if leading else -.88,kick)
+	angle = lerpf(angle,-.95 if leading else -.32,rise)
+	angle = lerpf(angle,.06,brace)
+	var step := -rim*.51 if rim!=.0 else (.045 if leading else -.44)
+	return lerpf(angle,step,landing)

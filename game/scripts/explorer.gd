@@ -53,6 +53,7 @@ var nearby: Array[Actor] = []
 var hand := Vector3.ZERO
 var tips: Array[Vector3] = []
 
+var _arc := preload("res://scripts/explorer_swing.gd").new()
 var _pivot := preload("res://scripts/explorer_stance.gd").new()
 var _wall := preload("res://scripts/explorer_hang.gd").new()
 var _climb := preload("res://scripts/explorer_climb.gd").new()
@@ -125,6 +126,7 @@ var _release_time := 0.0
 var _swing_arc := 0.0
 var _overhead := 0.0
 var _tension := 0.0
+var _support_load := 0.0
 var _assist := 0.0
 var _descent := 0.0
 var _through := 0.0
@@ -226,17 +228,22 @@ func interpolated_face() -> Vector3:
 func interpolated_hand() -> Vector3:
 	# The skin already holds the pose. Interpolate only its parent for the tether.
 	var palm := get_global_transform_interpolated()*_grasp
-	return palm+actor.anchor.direction_to(palm)*(.034+.116*_assist)
+	return palm+actor.anchor.direction_to(palm)*(.034+.116*smoothstep(.75,1.,_assist))
 
 
 # Rest axes are identity. Cache poses for IK, gear and rope to avoid skeleton readbacks.
-func _set_pose(key: StringName, basis: Basis, shift := Vector3.ZERO) -> Transform3D:
+func _skin(key: StringName, basis: Basis, shift := Vector3.ZERO) -> Transform3D:
 	var i: int = _bones[key]
 	var local := Transform3D(basis,_rest[i]+shift)
 	skeleton.set_bone_pose(i,local)
-	_previous[i] = _capsules[i]
 	_frames[i] = _frames[_parents[i]]*local if _parents[i]>=0 else local
-	_capsules[i] = _frames[i]
+	return _frames[i]
+
+
+func _set_pose(key: StringName, basis: Basis, shift := Vector3.ZERO) -> Transform3D:
+	var i: int = _bones[key]
+	_previous[i] = _capsules[i]
+	_capsules[i] = _skin(key,basis,shift)
 	return _frames[i]
 
 
@@ -305,7 +312,10 @@ func _physics_process(dt: float) -> void:
 	_swing(dt)
 	_gestures(dt)
 	_strike.follow(actor,global_transform,nearby,dt)
-	_assist *= 1.-_strike.weight*(1.-_strike.knee)
+	_support_load *= 1.-_strike.weight*(1.-_strike.knee)
+	# The lower glove peels off as the chest opens, or before the next
+	# line takes weight. Preserve the original load on the fall capsules.
+	_assist = _support_load*(1.-maxf(_arc.rise,_arc.transfer)*(1.-_wall.weight))
 	_prepare_landing(dt)
 
 	# Blend poses across ticks to avoid snapping from a run to a full hang.
@@ -342,6 +352,7 @@ func _physics_process(dt: float) -> void:
 
 func _swing(dt: float):
 	var tension := 0.
+	var lift := .0
 	var catch := 0.
 	var taken := 0.
 	if actor.hooked:
@@ -379,6 +390,7 @@ func _swing(dt: float):
 		# Reach with the free hand before the overhead catch.
 		var tangential := actor.velocity.slide(direction)
 		var load := tangential.length_squared()/radius+Actor.GRAVITY*direction.y
+		lift = load*direction.y-Actor.GRAVITY
 		tension = smoothstep(15.,47.,load)*smoothstep(.09,.22,_hold_time)
 		catch = smoothstep(21.,41.,load)*smoothstep(.21,.61,direction.y)
 		catch *= (1.-smoothstep(.36,.76,absf(toward.x)))*smoothstep(.18,.39,_hold_time)
@@ -395,9 +407,10 @@ func _swing(dt: float):
 			_missed = actor is Climber and actor.released and not actor.good_release
 		_release_time += dt
 	_held = actor.hooked
+	_arc.follow(actor,_handoff,_release_time,lift,dt)
 	catch = maxf(catch,_wall.load)
 	_tension = lerpf(_tension,tension,1.-exp(-15.*dt))
-	_assist = move_toward(_assist,catch,dt*(3.85 if catch>_assist else 5.0))
+	_support_load = move_toward(_support_load,catch,dt*(3.85 if catch>_support_load else 5.0))
 	_through = lerpf(_through,taken,1.-exp(-16.*dt))
 	_descent = lerpf(_descent,smoothstep(-1.,9.,-actor.velocity.y),1.-exp(-12.*dt))
 	var surprise := 1.-smoothstep(.38,.79,_release_time) if _missed else 0.
@@ -409,16 +422,29 @@ func _swing(dt: float):
 func _prepare_landing(dt: float):
 	# Reach before contact. Trigger the impact spring on the collision tick.
 	var amount := 0.0
-	if not actor.grounded and not actor.hooked and actor.velocity.y < -1 and not actor.dead:
+	if not actor.grounded and actor.velocity.y < (1. if actor.hooked else -1.) and not actor.dead:
 		var feet := actor.global_position
 		var lead := Vector3(actor.velocity.x,0,actor.velocity.z)*.07
-		_probe.from = feet+lead+UP*.25
+		var rim := .0
+		if actor.hooked:
+			# A sideways swing can brush the lip with the side of the
+			# capsule without its centre ever passing over the surface.
+			var travel := global_basis.inverse()*lead
+			if absf(travel.x)>maxf(.3,absf(travel.z)):
+				rim = signf(travel.z)
+				lead += global_basis.z*.44*rim
+		_probe.from = feet+lead+UP*(.57 if actor.hooked else .25)
 		_probe.to = _probe.from-UP*2.3
 		var hit := get_world_3d().direct_space_state.intersect_ray(_probe)
 		if hit and hit.normal.y>.55:
-			var arrival: float = (feet.y-hit.position.y)/-actor.velocity.y
+			var arrival: float = (feet.y-hit.position.y)/maxf(1.,-actor.velocity.y)
 			amount = 1-smoothstep(.01,.18,arrival)
-	_preplant = move_toward(_preplant,amount,dt*(7.5 if actor.grounded else 11.0))
+			if actor.hooked and amount>.0 and _arc.landing==.0:
+				_arc.rim = rim if hit.normal.y<.9 else .0
+	_arc.landing = move_toward(_arc.landing,amount if actor.hooked else .0,dt*12.)
+	if not actor.grounded and _arc.landing==.0:
+		_arc.rim = .0
+	_preplant = move_toward(_preplant,.0 if actor.hooked else amount,dt*(7.5 if actor.grounded else 11.0))
 	var load := maxf(.41*_preplant,smoothstep(.025,.144,-_land))
 	_brace = lerpf(_brace,load,1.-exp(-21*dt))
 
@@ -473,6 +499,8 @@ func _reset_motion():
 	_swing_arc = 0
 	_overhead = 0
 	_assist = 0
+	_support_load = 0
+	_arc.reset()
 	_tension = 0
 	_descent = 0
 	_through = 0
@@ -585,13 +613,13 @@ func _locomotion(speed: float, dt: float):
 		tilt *= 1.-_climb.weight
 	_angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
-		.37*tilt-.065*hang*(1.-_assist)+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
+		.37*tilt-.065*hang*(1.-_support_load)+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
 	_gaze(chest,hang,dt)
 	_secondary(lift,hang,dt)
 	for i in 2:
 		_leg(i,pelvis,speed,hang,dt)
 		_arm(i,run,hang,dt)
-		if (hang>0 and (i==1 or _assist>0)) or _strike.weight>0:
+		if (hang>0 and (i==1 or _support_load>0)) or _strike.weight>0:
 			_arm(i,run,hang,dt,true)
 	# Lift the belt pouch over the raised thigh. Let it lag as the boot drops.
 	var knee := _frames[_bones[&"KneeR"]].origin
@@ -655,8 +683,8 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	# Leave space for the raised sleeve and keep the chin above the wrists.
 	var arm_up := maxf(hang,_cheer*_portrait.reach)
 	local.z = lerpf(local.z,maxf(local.z,-.11),arm_up)
-	local.z = lerpf(local.z,minf(local.z,.11),hang*_assist)
-	local.x = lerpf(local.x,maxf(local.x,-.15),hang*_assist)
+	local.z = lerpf(local.z,minf(local.z,.11),hang*_support_load)
+	local.x = lerpf(local.x,maxf(local.x,-.15),hang*_support_load)
 	_angles("Neck",local*.32)
 	_angles("Head",local*.68)
 	if release!=local:
@@ -675,7 +703,8 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var effort := maxf(maxf(_burst,.76*_warning),.38*hang)
 	effort = maxf(effort,_strike.weight)
 	effort = maxf(effort,_climb.weight*(.36+.49*sin(PI*_climb.mantle)))
-	var joy := .024*hang
+	var joy := .024*hang+.36*_arc.rise
+	effort = maxf(effort,.64*_arc.load+.29*_arc.kick+.51*_arc.brace)
 	# Finish an in-progress blink as the camera leaves the portrait.
 	if _menu>0:
 		joy += _portrait.warmth*_menu
@@ -730,7 +759,10 @@ func _secondary(wind: float, hang: float, dt: float):
 		# Fan the squirrel's high curl out at speed so it clears the head.
 		if species=="squirrel":
 			flare = (.17+.22*wind)*(1.-_menu)*(1.-_cheer)
-	var root := _tail.follow(Vector3(clampf(pitch,-.11,.15),clampf(turn,-.21,.27),.04*wave-.25*flare),17,dt)
+	# The brush curls to the right. Sweep it clear of the kicking boot
+	# in the chase view, with the same lag as the rest of the tail.
+	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
+	var root := _tail.follow(Vector3(clampf(pitch,-.11,.15),turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)
 	_angles("Brush",bend)
@@ -782,6 +814,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 		ankle.y += .071*_warning
 	angles.y *= 1-.76*_pace
 	ankle.y += .003
+	var ground_step := ankle
+	var ground_angles := angles
 	var leading := i==_lead
 	var air := IK.released_foot(s,leading,_lead,_release_time,_air_time,_alarm,_drop)
 	if hang>0:
@@ -849,24 +883,55 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 		offset = _climb.foot(i,ankle)-hip
 		angles = _climb.boot(i,angles)
 		pole = _climb.knee(i,s,pole)
+	var previous := _frames[_bones["Boot"+label]].origin
+	var boot := _solve_leg(label,pelvis,offset,pole,_ground.orient(i,angles),false)
+	# Keep the old mass and velocity at a knockout. This second solve only
+	# dresses the visible boots, and never feeds back into ground contacts.
+	if _wall.weight==.0 and _climb.weight==.0 and _strike.weight==.0 and _dive.weight==.0:
+		if actor.grounded and actor.hooked:
+			var weight := smoothstep(.025,.105,_arc.contact)
+			var stance := _arc.landing_step(previous,s,leading).lerp(ground_step,weight)
+			stance.y += _ground.slope[i].y*(weight if _arc.rim!=.0 else 1.)
+			if not _first:
+				stance = previous.move_toward(stance,14.*dt)
+			var plant := -_arc.rim*.51 if _arc.rim!=.0 else (.0 if leading else -.44)
+			var boot_angles := Vector3(plant,-s*.08,.0).lerp(ground_angles,weight)
+			boot = _solve_leg(label,pelvis,stance-hip,pole,_ground.orient(i,boot_angles),true)
+		elif not actor.grounded and (hang>.0 or _release_time>.0 or _arc.brace>.0):
+			var weight := 1.-smoothstep(.73,1.,_burst)
+			var shape := ankle.lerp(_arc.ankle(ankle,s,leading),weight)
+			if not _first:
+				shape = previous.move_toward(shape,14.*dt)
+			var pitch := lerpf(angles.x,_arc.pitch(angles.x,leading),weight)
+			if shape!=ankle or pitch!=angles.x:
+				angles.x = pitch
+				boot = _solve_leg(label,pelvis,shape-hip,pole,_ground.orient(i,angles),true)
+	tips[i*2+1] = to_global(boot*Vector3(0,-.038,-.177))
+
+
+func _solve_leg(label: String, pelvis: Transform3D, offset: Vector3, pole: Vector3,
+		desired: Basis, visual: bool) -> Transform3D:
 	var mid := IK.bend(offset,pole,-_rest[_bones["Knee"+label]].y,-_rest[_bones["Boot"+label]].y)
 	var axis := offset.cross(pole).normalized()
 	var thigh := IK.along(mid,axis)
 	var calf := IK.along(offset-mid,axis)
+	if visual:
+		_skin("Thigh"+label,pelvis.basis.inverse()*thigh)
+		_skin("Knee"+label,thigh.inverse()*calf)
+		return _skin("Boot"+label,calf.inverse()*desired)
 	_set_pose("Thigh"+label,pelvis.basis.inverse()*thigh)
 	_set_pose("Knee"+label,thigh.inverse()*calf)
-	var desired := _ground.orient(i,angles)
-	var boot := _set_pose("Boot"+label,calf.inverse()*desired)
-	tips[i*2+1] = to_global(boot*Vector3(0,-.038,-.177))
+	return _set_pose("Boot"+label,calf.inverse()*desired)
 
 
 func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	var label: String = LABEL[i]
 	var s := float(i*2-1)
+	var assist := _support_load if physical else _assist
 	var reaching := hang if i==1 else 0.0
 	var swing := s*cos(TAU*_stride+1.23)
 	var sway := .017*sin(_clock*2.61-.3*s)
-	var load := hang if i==1 else hang*_assist
+	var load := hang if i==1 else hang*assist
 	var shoulders := _frames[_bones[&"Chest"]].basis
 	var shoulder_lift := .0
 	if celebrating:
@@ -875,7 +940,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	var roll := Vector3(-.02*run,.075*swing*run,.13*reaching+.16*s*hang*_tension)
 	var clavicle: Transform3D
 	if physical:
-		var lift := shoulder_lift+.034*reaching+.26*sway+.039*hang*_assist
+		var lift := shoulder_lift+.034*reaching+.26*sway+.039*hang*assist
 		clavicle = _capsule("Clavicle"+label,Basis.from_euler(roll),UP*lift)
 	else:
 		var shift := Vector3(s*.043,-.023,-.027).lerp(UP*(.034*float(i)+.039),_wall.weight)
@@ -929,6 +994,10 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	elbow.x = lerpf(elbow.x,.58,_burst)
 	upper = upper.lerp(Vector3(.42+.17*s,-.21*s,1.08*s),_stagger)
 	elbow.x = lerpf(elbow.x,1.05,_stagger)
+	if not physical and i==0 and hang>.0 and _support_load>.0:
+		var open := _arc.rise*(1.-_burst)
+		upper = upper.lerp(Vector3(-.66,-.14,-1.37),open)
+		elbow = elbow.lerp(Vector3(.33,.09,-.09),open)
 	var upper_basis := Basis.from_euler(upper)
 	var fore_basis := Basis.from_euler(elbow)
 	var fingers := clampf(.26+.74*run-.21*flight+_warning+1.15*_burst,0,1.45)
@@ -957,7 +1026,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		upper_basis = upper_basis.slerp(_dive.arm(i),tuck)
 		fore_basis = fore_basis.slerp(_dive.elbow(s),tuck)
 	var palm_basis := Basis.from_euler(palm)
-	if reaching>0 or _assist>0:
+	if reaching>0 or assist>0:
 		# Pivot the right shoulder toward a real anchor. The bend pole stays
 		# outside the head and the final segment supports the rope in tension.
 		var toward := to_local(_last_hook)-shoulder
@@ -967,12 +1036,14 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 			var sling := _overhead*(1.-smoothstep(.058,.22,_hold_time))
 			d = d.lerp(Vector3(.51,.80,-.31),sling).normalized()
 		if physical:
-			d = IK.capsule_reach(d,_through,_assist)
+			d = IK.capsule_reach(d,_through,assist)
 		else:
-			d = shoulders*IK.clear_temple(shoulders.inverse()*d,_through,_assist)
+			d = shoulders*IK.clear_temple(shoulders.inverse()*d,_through,assist)
 		var humerus := -_rest[_bones["Elbow"+label]].y
 		var radius := -_rest[_bones["Hand"+label]].y
 		var length := minf(toward.length(),humerus+radius-.006)
+		if not physical and i==1:
+			length -= .157*_arc.transfer
 		var target := d*maxf(.08,length)
 		if not physical and i==1 and hang==1. and not _first:
 			# On a reverse cast the arm travels around the outside of the
@@ -980,12 +1051,12 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 			var last := _frames[_bones[&"HandR"]].origin-shoulder
 			target = last.move_toward(target,16.*dt)
 		var cuff := Basis.IDENTITY
-		if _assist>0:
+		if assist>0:
 			var grip := _wall.grip(_frames[_bones[&"Chest"]],to_local(_last_hook),s,PALM,_descent,physical)
 			cuff = grip.basis
 			var stack := grip.origin-shoulder
-			target = target.lerp(stack,_assist) if i==1 else stack
-			reaching = hang if i==1 else _assist*hang
+			target = target.lerp(stack,assist) if i==1 else stack
+			reaching = hang if i==1 else assist*hang
 		var pole := Vector3.ZERO if physical else shoulders*Vector3(s*1.3,-.97,-.14)
 		var arm := IK.reach(clavicle.basis*upper_basis,fore_basis,target,s,
 				reaching,humerus,radius,_wall.weight,_wall.release,pole)
@@ -993,8 +1064,8 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		fore_basis = arm[0].inverse()*arm[1]
 		fingers = lerpf(fingers,.97,reaching)
 		palm_basis = Basis.from_euler(palm.lerp(Vector3(-.62,.14*s,-.123*s),reaching))
-		if _assist>0:
-			palm_basis = palm_basis.slerp(arm[1].inverse()*cuff,_assist*hang)
+		if assist>0:
+			palm_basis = palm_basis.slerp(arm[1].inverse()*cuff,assist*hang)
 	if actor.name==&"Plum" and i==1 and _flight<1.:
 		# At rest Iris leans on her right hip, elbow angled behind her.
 		var calm := (1.-run)*(1.-_flight)*(1.-_warning)*(1.-_stagger)*(1.-absorb)*(1.-guard)*(1.-footing)

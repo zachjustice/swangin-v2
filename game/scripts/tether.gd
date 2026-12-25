@@ -131,7 +131,10 @@ func _process(_dt: float):
 	var travel := minf(1.,_time/SHOT)
 	var line := (actor.anchor-hand)*travel
 	var extent := maxf(.001,line.length())
-	var sag := clampf((actor.rope_length-extent)*.23,0.,1.5)*travel
+	# The hand sits above the chest on a loaded line. That reach isn't
+	# spare rope. Measure slack from the same attachment as the swing.
+	var span := actor.anchor.distance_to(actor.chest())*travel
+	var sag := clampf((actor.rope_length-span)*.23,0.,1.5)*travel
 	var axis := line/extent
 	if axis.length_squared()<.99:
 		axis = Vector3.UP
