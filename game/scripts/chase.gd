@@ -267,8 +267,14 @@ func _input(event: InputEvent):
 			_look += event.screen_relative
 
 
-func look_turn() -> float:
-	return -_look.x*.00244*sensitivity if _look.length_squared()>.01 else .0
+func look_turn(look := _look) -> float:
+	return -look.x*.00244*sensitivity if look.length_squared()>.01 else .0
+
+
+func held_look(dt: float) -> Vector2:
+	if session.free_look or not session.controller:
+		return Vector2.ZERO
+	return session.controller.look_delta(dt)
 
 
 func control_heading() -> float:
@@ -1062,8 +1068,9 @@ func tracking_rival() -> bool:
 	return not session.free_look and (session.lock_index>0 or _tracking>.0)
 
 
-func follows_swing() -> bool:
-	return auto_pan and session.started and not session.free_look and not tracking_rival()
+func follows_swing(look := Vector2.ZERO) -> bool:
+	# Sustained pitch alone also keeps the orbit timer from expiring.
+	return auto_pan and session.started and not session.free_look and not tracking_rival() and look.length_squared()<=.01
 
 
 # A held direction turns with the orbit. The path reuses this calculation.

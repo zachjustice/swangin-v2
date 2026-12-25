@@ -363,6 +363,14 @@ static func _stick(raw: Vector2, deadzone: float) -> Vector2:
 	return raw.normalized() * strength
 
 
+# The path can reuse sustained aim without replaying the last mouse motion.
+func look_delta(dt: float) -> Vector2:
+	if _device < 0 or not _focused or not _playing or _block_right or _right.length() <= LOOK_DEADZONE:
+		return Vector2.ZERO
+	var look := _stick(_right, LOOK_DEADZONE)
+	return look * pow(look.length(), .66) * TURN_RATE * dt / RADIANS_PER_PIXEL
+
+
 func _physics_process(dt: float):
 	if _device < 0 or not _focused:
 		return
@@ -388,8 +396,5 @@ func _physics_process(dt: float):
 	if _center:
 		_camera.recenter()
 		_center = false
-	elif not _block_right and _right.length() > LOOK_DEADZONE:
-		# Shape small stick motions for fine aim. Chase applies one sensitivity to
-		# mouse and pad.
-		var look := _stick(_right, LOOK_DEADZONE)
-		_camera._look += look * pow(look.length(), .66) * TURN_RATE * dt / RADIANS_PER_PIXEL
+	else:
+		_camera._look += look_delta(dt)

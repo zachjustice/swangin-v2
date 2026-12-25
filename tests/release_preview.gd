@@ -46,7 +46,7 @@ func _marked() -> bool:
 
 
 func _release() -> Path.Forecast:
-	return Path.release(hero,world.session.release_movement())
+	return Path.release(hero,world.session.release_movement(),world.camera)
 
 
 func _held(follow := true) -> Path.Forecast:
@@ -64,7 +64,7 @@ func _check_mark(path: Path.Forecast):
 			"cross only on a blocked exit")
 
 
-func _compare(path: Path.Forecast, holding: bool) -> PackedVector3Array:
+func _compare(path: Path.Forecast, holding: bool, brake_tick := 0) -> PackedVector3Array:
 	var motion := PackedVector3Array([hero.position,hero.velocity,world.camera.position])
 	interrupted = false
 	for tick in range(1,path.steps*Path.TICKS+1):
@@ -75,6 +75,8 @@ func _compare(path: Path.Forecast, holding: bool) -> PackedVector3Array:
 		motion.append(world.camera.position)
 		if tick==1:
 			_check(hero.hooked==holding and (holding or not _marked()),"take the selected action immediately")
+		if tick<=brake_tick:
+			_check(hero.air_braking==(tick==brake_tick),"first brake on tick +%d"%brake_tick)
 		# The forecast stops being testable when a rival changes velocity.
 		if interrupted:
 			_check(live,"unexpected contact with a parked bot")
@@ -149,6 +151,51 @@ func _brake(stick: bool):
 		pad.key(KEY_S,false)
 
 
+func _stick_turn(cut: int, move: Vector2, turn: float, hold: bool, free := false, contact := -1):
+	await _arrive("release",cut-1,false,true)
+	world.camera.auto_pan = false
+	if free:
+		pad.key(KEY_CTRL,true)
+	_axis(JOY_AXIS_LEFT_X,move.x)
+	_axis(JOY_AXIS_LEFT_Y,move.y)
+	_axis(JOY_AXIS_RIGHT_X,turn)
+	await physics_frame
+	var held := _held()
+	var released := _release()
+	var fixed := free or absf(turn)<=world.controller.LOOK_DEADZONE
+	_check((held.points==_held(false).points)==fixed,"stick turn %.2f, Free Look %s"%[turn,free])
+	_check_mark(released)
+	if contact>=0:
+		_check(released.contact_tick==contact and _marked()==(preview and contact>0),"turning contact at +%d"%contact)
+	if hold:
+		await _compare(held,true)
+	else:
+		_axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+		await _compare(released,false)
+	for axis in [JOY_AXIS_TRIGGER_RIGHT,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_RIGHT_X]:
+		_axis(axis,.0)
+
+
+func _back_tap(side: Key, cut: int, release := false):
+	route = "release"
+	await _prepare()
+	pad.move(Vector2(wrapf(world.camera.yaw-PI,-PI,PI)/.00244,0))
+	await physics_frame
+	await physics_frame
+	if side!=KEY_NONE:
+		pad.key(side,true)
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_S,true)
+	for tick in cut:
+		await physics_frame
+	_check(hero.hooked and not hero.air_braking,"a back cast delays braking")
+	_check((world.session.held_movement()!=Vector3.ZERO)==(side!=KEY_NONE),"retain lateral input during the tap")
+	var path := _release() if release else _held()
+	if release:
+		pad.key(KEY_ALT,false)
+	await _compare(path,not release,0 if release else 14-cut)
+
+
 # On the fork, try an immediate release during the W tap, then seven
 # releases around the rise at tick 49 with the direction already up.
 func _sweep():
@@ -209,6 +256,22 @@ func _camera_steering():
 	pad.mouse(MOUSE_BUTTON_RIGHT,false)
 	await physics_frame
 	_check(world.camera.tracking_rival() and not _marked(),"lock still easing out")
+	# A steep cast gives auto-pan control early enough to turn a held
+	# W away from its straight launch axis within the first 1.5 s.
+	route = "blue"
+	await _prepare()
+	world.camera.auto_pan = true
+	pad.move(Vector2(0,-300))
+	await physics_frame
+	await physics_frame
+	hero.velocity = Basis(Vector3.UP,world.session._heading())*Vector3.FORWARD*18.
+	pad.key(KEY_ALT,true)
+	pad.key(KEY_W,true)
+	for tick in 7:
+		await physics_frame
+	_check(hero.cast_axis!=Vector3.ZERO,"straight assisted cast")
+	await _compare(_held(),true)
+	_check(hero.cast_axis==Vector3.ZERO,"leave the launch axis after the pan")
 
 
 func _transitions():
@@ -223,9 +286,11 @@ func _transitions():
 	await process_frame
 	world.hud.tuning_changed.emit("current_path",1)
 	_check(paused and not hero.tuning.current_path and not world.trace.visible and not _marked(),"off while paused")
+	var stopped := world.session.elapsed
 	pad.press(KEY_ESCAPE)
 	await physics_frame
-	_check(not paused and not world.trace.visible and not _marked(),"resume with path off")
+	await physics_frame
+	_check(not paused and world.session.elapsed>stopped and not world.trace.visible and not _marked(),"resume with path off")
 	await _arrive("release",87)
 	var run := world.session
 	var trace := world.trace
@@ -265,9 +330,11 @@ func _transitions():
 	await physics_frame
 	_check(hero.hooked and hero.hang_time<.02,"recast between ticks")
 	_check_mark(_release())
-	pad.press(KEY_SPACE)
+	pad.key(KEY_SPACE,true)
 	await physics_frame
 	_check(not hero.hooked and not _marked() and _release().points.is_empty(),"jump cancels the release forecast")
+	await _compare(_held(),false,10)
+	pad.key(KEY_SPACE,false)
 	await _arrive("shelf",39)
 	_check(hero._pending_pull>0.,"release during a transfer")
 	var handoff := _release()
@@ -314,6 +381,16 @@ func _play():
 	await _transitions()
 	await _brake(false)
 	await _brake(true)
+	# Turning and moving together used to show a false top and a false wall.
+	await _stick_turn(77,Vector2(.61,0),.45,false,false,29)
+	await _stick_turn(67,Vector2.RIGHT,.45,false,false,0)
+	await _stick_turn(67,Vector2.ZERO,-.45,true)
+	await _stick_turn(67,Vector2(0,.67),.45,true)
+	await _stick_turn(77,Vector2(.61,0),.16,false)
+	await _stick_turn(77,Vector2.UP,-.45,false,true)
+	await _back_tap(KEY_NONE,7)
+	await _back_tap(KEY_A,13)
+	await _back_tap(KEY_D,7,true)
 	if not failed:
 		print("Release preview passed  8 decisions  16 actions  interrupted ",interruptions,
 				"  max flight ",worst_flight," m  contact ",worst_contact," m")

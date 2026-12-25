@@ -826,8 +826,9 @@ func _control(delta: float) -> void:
 	hero.steer_after_tap = Vector3.ZERO
 	var tapping := quick_hook and _tap_direction==quick_key and hero.hang_time<Climber.CAST_TAP
 	var brake := hero.hooked and (_pressed.has(KEY_S) or _local_move.z>.25)
+	hero.brake_after_tap = brake and tapping and _tap_direction==KEY_S
 	if brake:
-		brake = not (tapping and _tap_direction==KEY_S)
+		brake = not hero.brake_after_tap
 		_local_move.z = .0
 		movement = view*_local_move
 	elif tapping and wish==KEYS[_tap_direction]:
