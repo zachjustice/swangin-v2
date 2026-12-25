@@ -25,6 +25,18 @@ func _input_tick(f: int):
 
 func _observe(f: int):
 	super._observe(f-15 if f>=455 else f)
+	var run := world.session
+	match f:
+		487: target_yaw = run._heading()+deg_to_rad(20.)
+		488: _check(absf(angle_difference(target_yaw,run._heading()))<.001,"missed the 20° turn")
+		514: _check(not hero.hooked,"early high cast")
+		515:
+			_check(hero.hooked and run.quick_hook and run.quick_key==KEY_F,"missed the high cast at tick 515")
+			held_anchor = hero.anchor
+		585: _check(first_wall>515,"missed the trunk in the first 70 ticks of the hooked turn")
+	if not failed and f>=488:
+		var expected := Basis(Vector3.UP,run._heading()).x if f<504 else Vector3.ZERO
+		_check(run.held_movement().distance_to(expected)<.001,"unexpected steering at tick %d"%f)
 	if failed or f<514:
 		return
 	var cam := world.camera
@@ -33,7 +45,8 @@ func _observe(f: int):
 		var yaw := cam.rotation.y-cam._lead_angle
 		_check(absf(angle_difference(yaw,target_yaw))<.0001,"one pixel of immediate manual aim")
 	if f>=515:
-		_check(hero.hooked and cam.hero_visible and cam.is_position_in_frustum(hero.chest())
+		_check(hero.hooked and hero.anchor==held_anchor,"lost the high grip at %d"%f)
+		_check(cam.hero_visible and cam.is_position_in_frustum(hero.chest())
 				and world.session._view_ray(cam.position,hero.chest()).is_empty(),"lost the climber at %d"%f)
 		_check(cam.position.distance_to(last_eye)<1.1 and previous_turn.angle_to(cam.quaternion)<deg_to_rad(6.)
 				and center.distance_to(previous_center)<.15,"camera cut around the trunk at %d"%f)
