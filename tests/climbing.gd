@@ -37,12 +37,13 @@ func hold(key: Key, count: int):
 	pad.key(key,false)
 
 
-func setup_fall(at: Vector3):
+func setup_fall(at: Vector3, live := false):
 	world.start(false)
-	for brain in run._brains:
-		brain.wait = 100.
-	# Keep the west recovery limb clear of opponents.
-	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
+	if not live:
+		for brain in run._brains:
+			brain.wait = 100.
+		# Keep the west recovery limb clear of opponents.
+		run.actors[2].spawn(Canopy.Grove.STATIONS[5])
 	hero.spawn(at)
 	hero.velocity = Vector3(-9,-4,0) if at==OAK else Vector3(-8,-3,0)
 
@@ -173,22 +174,30 @@ func swing_contact():
 			expect(hero._pull_cooldown==.0,"a hanging climber regains the full grapple")
 
 
-func jump_to_bough(aim_for_lip: bool):
-	setup_fall(BOUGH)
+func setup_spring(at: Vector3, speed: Vector3, live := false):
+	setup_fall(at,live)
 	world.camera.start(false)
 	world.camera.yaw = PI*.5
 	world.camera._look_time = 3.
 	var branch := run._ray(hero.chest(),Vector3(7,10.5,20.3))
 	hero.launch_hook(branch.position)
 	hero.reel(5.)
-	hero.velocity = Vector3(-9,-3,0)
+	hero.velocity = speed
 	hero._air_jump = false
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+
+
+func impact():
 	for frame in 20:
 		await physics_frame
 		if hero.get_slide_collision_count():
 			break
 	expect(hero.hooked and hero.get_slide_collision_count()>0,"hit wood while swinging")
+
+
+func jump_to_bough(aim_for_lip: bool):
+	setup_spring(BOUGH,Vector3(-9,-3,0))
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await impact()
 	await ticks(6)
 	pad.key(KEY_SPACE,true)
 	await ticks(2)
@@ -228,22 +237,11 @@ func jump_to_bough(aim_for_lip: bool):
 # bring the player back after clearing the edge, without pinning them to it.
 func spring_with_forward():
 	for rising in [false,true]:
-		setup_fall(BOUGH-Vector3.UP*(2.25 if rising else 1.5))
-		world.camera.start(false)
-		world.camera.yaw = PI*.5
-		world.camera._look_time = 3.
-		var branch := run._ray(hero.chest(),Vector3(7,10.5,20.3))
-		hero.launch_hook(branch.position)
-		hero.reel(5.)
-		hero.velocity = Vector3(-10,8 if rising else -3,0)
+		setup_spring(BOUGH-Vector3.UP*(2.25 if rising else 1.5),Vector3(-10,8 if rising else -3,0))
 		pad.mouse(MOUSE_BUTTON_LEFT,true)
 		pad.key(KEY_W,true)
-		for frame in 20:
-			await physics_frame
-			if hero.get_slide_collision_count():
-				break
-		expect(hero.get_slide_collision_count()>0 and (hero.velocity.y>.0)==rising,
-				"swing into the side of a low bough")
+		await impact()
+		expect((hero.velocity.y>.0)==rising,"swing into the side of a low bough")
 		await ticks(3)
 		pad.key(KEY_SPACE,true)
 		await ticks(2)
@@ -339,7 +337,7 @@ func speed_range():
 		expect(hero.grounded and hero.grip.mode==Mode.FREE,"clear the lip at %.1fx speed"%speed)
 
 
-func play():
+func setup_world():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
@@ -348,6 +346,10 @@ func play():
 	pad = Playback.new(root,world)
 	run.bot_random.seed = 17
 	await ticks(10)
+
+
+func play():
+	await setup_world()
 	await ledges()
 	await wall()
 	await swing_contact()

@@ -1,0 +1,214 @@
+extends "./climbing.gd"
+## Add -- --no-save --sweep for every steering delay. Add --live for active rivals.
+
+const LOW := BOUGH-Vector3.UP*1.5
+const Path := Canopy.SwingTrace.SwingPath
+var live := false
+
+
+func axis(control: JoyAxis, value: float):
+	var event := InputEventJoypadMotion.new()
+	event.axis = control
+	event.axis_value = value
+	event.device = 7
+	root.push_input(event)
+
+
+func jump(stick: float, down: bool):
+	if stick==.0:
+		pad.key(KEY_SPACE,down)
+	else:
+		var event := InputEventJoypadButton.new()
+		event.button_index = JOY_BUTTON_A
+		event.pressed = down
+		event.device = 7
+		root.push_input(event)
+
+
+func forward(stick: float, down: bool):
+	if stick==.0:
+		pad.key(KEY_W,down)
+	else:
+		axis(JOY_AXIS_LEFT_Y,-stick if down else .0)
+
+
+# Jump six ticks after a real rope impact. Only viewport inputs from here.
+# Keep the cast held. Use a fixed 42-tick input for low rim attempts so
+# a blocked mantle receives exactly the same input as a successful one.
+func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0) -> Dictionary:
+	run.bot_random.seed = 17
+	if speed==.0:
+		speed = 10. if at==LOW else 9.
+	setup_spring(at,Vector3(-speed,-3,0),live)
+	world.camera.yaw += deg_to_rad(degrees)
+	if stick==.0:
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+	else:
+		axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+	if delay<0:
+		forward(stick,true)
+	await impact()
+	await ticks(6)
+	jump(stick,true)
+	var timed := at==LOW and delay>=45
+	var result := "fall"
+	var sides := 0
+	var turn := -1
+	var landed := -1
+	var caught := false
+	var climbed := false
+	var detached := true
+	var arc := PackedVector3Array()
+	for frame in 180:
+		if frame==delay:
+			forward(stick,true)
+		if timed and frame==delay+42:
+			forward(stick,false)
+			jump(stick,false)
+		await physics_frame
+		detached = detached and not hero.hooked
+		if turn<0 and hero.velocity.x<.0:
+			turn = frame
+		if delay==3 and not live:
+			if frame==3:
+				arc = Path.predict(hero).points
+			if frame==21 and not sides:
+				expect(arc.size()>6 and arc[6].distance_to(hero.chest())<.01,"spring forecast within 1 cm")
+		caught = caught or hero.grip.mode==Mode.LEDGE
+		climbed = climbed or hero.grip.mode==Mode.MANTLE
+		if hero.grounded and landed<0:
+			landed = frame
+			if not timed:
+				forward(stick,false)
+				jump(stick,false)
+		if landed>=0:
+			if not hero.grounded:
+				result = "slip"
+				break
+			if frame-landed>=30:
+				result = "mantle" if caught and climbed else "land"
+				break
+		elif hero.grip.mode==Mode.FREE and hero.get_slide_collision_count()>0:
+			sides += 1
+		if hero.dead:
+			break
+		# A clean pass beyond the far edge with feet above the surface.
+		if at!=PORCH and hero.position.x<.0 and hero.position.y> -4. and not hero.grounded:
+			result = "exit"
+			break
+	if hero.grip.mode!=Mode.FREE:
+		result = "hang"
+	forward(stick,false)
+	jump(stick,false)
+	if stick==.0:
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+	else:
+		axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+	expect(detached,"one jump releases the line despite a held cast")
+	return {"result":result,"sides":sides,"turn":turn,"landed":landed}
+
+
+func sweep():
+	for start: Vector3 in [BOUGH,LOW,PORCH]:
+		for delay in range(-1,76):
+			var trial := await recover(start,delay)
+			print("Recovery ",start," ",delay," ",trial.result," ",trial.sides," ",trial.turn," ",trial.landed)
+	for speed: float in [12.,18.,25.]:
+		for heading: float in [-20.,-10.,-5.,.0,5.,10.,20.]:
+			for delay in [1,3]:
+				var trial := await recover(LOW,delay,.0,speed,heading)
+				print("Early ",speed," ",heading," ",delay," ",trial.result," ",trial.sides," ",trial.turn)
+
+
+# Traverse the open strip by each front edge, then pass below the same deck.
+func porches():
+	for i in 2:
+		var center: Vector3 = Canopy.Grove.STATIONS[i]
+		var bearing := Vector3.FORWARD if i==0 else Vector3.BACK
+		for speed: float in [12.,18.,25.]:
+			for keep_running in [false,true]:
+				setup_fall(center+Vector3.RIGHT*1.35+Vector3.UP+bearing*(2.15-speed*.1))
+				hero.air_time = .45
+				hero.velocity = bearing*speed+Vector3.DOWN*9.
+				world.camera.start(false)
+				world.camera.yaw = .0 if i==0 else PI
+				world.camera._look_time = 3.
+				pad.key(KEY_W,true)
+				for frame in 12:
+					await physics_frame
+					if hero.grounded:
+						break
+				var distance := (hero.position-center).dot(bearing)
+				expect(hero.grounded and distance>2. and distance<3.1,"land in the final metre of porch %d"%i)
+				var stayed := true
+				for frame in 30:
+					if frame==9 and not keep_running:
+						pad.key(KEY_W,false)
+					await physics_frame
+					stayed = stayed and hero.grounded
+				pad.key(KEY_W,false)
+				var clear := (hero.position-center).dot(bearing)>4. and not hero.grounded
+				expect((clear if keep_running else stayed) and hero.grip.mode==Mode.FREE,
+						"stop or run through at %.0f m/s"%speed)
+			setup_fall(center+Vector3(5.5,-3.3,bearing.z*1.3))
+			hero.velocity = Vector3(-speed,-2,0)
+			var clear := true
+			for frame in 20:
+				await physics_frame
+				clear = clear and hero.get_slide_collision_count()==0
+				if hero.position.x-center.x<3.3:
+					break
+			expect(clear and hero.position.x-center.x<3.3,"dive under porch %d at %.0f m/s"%[i,speed])
+
+
+func trunk():
+	for glance in [true,false]:
+		setup_fall(Vector3(-12.48,6.,-1.6))
+		hero.velocity = Vector3(-4,-4,-18) if glance else Vector3(-12,-4,0)
+		var contacts := 0
+		for frame in 20:
+			var speed := (hero.velocity+Vector3.DOWN*hero.GRAVITY/60.).length()
+			await physics_frame
+			if hero.get_slide_collision_count():
+				contacts += 1
+				if glance:
+					expect(hero.velocity.length()<=speed+.01,"a brush cannot build speed")
+		if glance:
+			expect(contacts>0 and hero.grip.mode==Mode.FREE and hero.velocity.z< -17.,"slide round the trunk")
+		else:
+			expect(hero.grip.mode==Mode.WALL,"a head-on impact still catches the trunk")
+
+
+func play():
+	await setup_world()
+	var args := OS.get_cmdline_user_args()
+	if "--sweep" in args:
+		live = "--live" in args
+		await sweep()
+	else:
+		for delay in [-1,0,1,3,6]:
+			var early := await recover(LOW,delay)
+			expect(early.sides==0 and early.turn in range(1,19) and early.result=="exit",
+					"clear the bulge and steer back without repeated impacts at %d"%delay)
+		var open := await recover(BOUGH,0)
+		expect(open.sides==0 and open.turn in range(1,10),"immediate steering past a vertical face")
+		var fast := await recover(LOW,3,.0,18.)
+		expect(fast.sides==0 and fast.turn in range(1,10) and fast.result=="exit","turn at full speed after clearing wood")
+		for delay in [65,66,70,74]:
+			var late := await recover(LOW,delay)
+			expect(late.result=="mantle" and late.sides==0,"pull over the rounded rim at %d"%delay)
+		var miss := await recover(LOW,75)
+		expect(miss.result=="fall","too late to reach the rim")
+		var deck := await recover(PORCH,48)
+		expect(deck.result=="land","steer back to the porch")
+		await porches()
+		await trunk()
+		for id in Input.get_connected_joypads():
+			Input.joy_connection_changed.emit(id,false)
+		Input.joy_connection_changed.emit(7,true)
+		var pad_exit := await recover(LOW,3,.8)
+		expect(pad_exit.sides==0 and pad_exit.turn in range(1,19),"partial stick steers away from the underside")
+		var pad_return := await recover(LOW,70,1.)
+		expect(pad_return.result=="mantle","trigger and A give the same ledge recovery")
+	print("Spring recovery  ",checks," checks  ",failures," failures")
+	world.shutdown(1 if failures else 0)
