@@ -19,6 +19,7 @@ If a take reports an interrupted jump hold, repeat it without opening other wind
 | `blue` | Face the fork at 18 m/s and hold Alt+W for 90 ticks. Compare forward progress from z = −24 and sideways drift from x = −2. Add `--slow` for 12 or `--fast` for 25. |
 | `pivot` | Cast forward from the fork. Lift W at 36, look 90° right and recast at 38 without dashing. Compare the change in velocity on ticks 38–49. |
 | `interrupt` | From the fork, tap W on the 90° turn at 38, then tap E at 46. Compare the next 90 ticks with `199fadc`, which hit wood before the rise. |
+| `loaded` | Hold the left mouse button, add Alt+E at 63, lift E at 69 and tap W at 71. Watch the supporting glove when the grip changes. The second transfer hits bark at 84. |
 | `shelf`, `outer` | Start from yellow or the fork. Lift W at 36, turn 20° right and tap E, or 20° left and tap A, at tick 38. The first contact is walkable. Check separately whether you stay on it. |
 | `cut`, `stop` | Dash at tick 12, release at 21. From tick 25, press D for 12 ticks to turn or S for 27 to brake. Compare speed and heading at tick 36. Recast high at 55. A rival may punish the stop after the catch. |
 | `fork`, `west` | Approaches below the fork. Look for the blue and yellow lower catches before steering at ticks 25 and 30. |

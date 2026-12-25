@@ -19,7 +19,7 @@ const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
 	"cut":98,"stop":98,"blue":90,"pivot":128,"shelf":168,"outer":168,
-	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190
+	"oblique":88,"drop":88,"interrupt":136,"glance":190,"retry":190,"loaded":96
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -69,7 +69,7 @@ func _external_offset() -> Vector3:
 		"fork","west","oblique","drop": return Vector3(9,1,1)
 		"transfer","fast","cut","stop": return Vector3(4.94,2.75,2.85)
 		"blue": return Vector3(5.7,.6,0)
-		"low","release": return Vector3(-5.7,.6,0)
+		"low","release","loaded": return Vector3(-5.7,.6,0)
 		"left": return Vector3(-5.5,.6,-1.5)
 		"pivot": return Vector3(-3,1.6,5)
 		"interrupt": return Vector3(2.85,1.6,4.94)
@@ -185,6 +185,15 @@ func _input_tick(f: int):
 				pad.mouse(MOUSE_BUTTON_LEFT,true)
 			if f==(87 if route=="release" else 70):
 				pad.mouse(MOUSE_BUTTON_LEFT,false)
+		"loaded":
+			# Transfer from the two-handed load, then interrupt the new grip.
+			match f:
+				0: pad.mouse(MOUSE_BUTTON_LEFT,true)
+				63:
+					pad.key(KEY_ALT,true)
+					pad.key(KEY_E,true)
+				69: pad.key(KEY_E,false)
+				71: pad.press(KEY_W)
 		"fork","west","oblique","drop":
 			var press := 39 if route in RIM_YAW else (30 if route=="west" else 25)
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
@@ -323,6 +332,14 @@ func _observe(f: int):
 		var expected := Vector3.LEFT if forward else Vector3.ZERO
 		_check(world.session.held_movement().distance_to(expected)<.001,"steering at tick %d"%f)
 	match route:
+		"loaded":
+			var key := KEY_E if f<71 else KEY_W
+			var run := world.session
+			_check(run._hook_held and hero.hooked and run.quick_hook==(f>=63) and
+					(f<63 or run.quick_key==key) and run.held_movement()==Vector3.ZERO,"cast at tick %d"%f)
+			if f>0:
+				_check((hero.anchor!=held_anchor)==(f in [63,71]),"grip change at tick %d"%f)
+			held_anchor = hero.anchor
 		"glance","retry":
 			if f==15:
 				_check(first_wall==8 and not hero.hooked and hero.velocity.y>0.,"jump off the impact")
