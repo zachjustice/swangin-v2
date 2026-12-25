@@ -6,7 +6,7 @@ A climber hanging under a rounded rim can lean out 16 cm before pulling up. The 
 
 ## Repeat the comparison
 
-Run `make import`, then the command below with and without `--live` (three active bots, player spawn protection off). For the baseline, use game revision `b76b6bc` with the same [climbing](../../tests/climbing.gd) and [recovery](../../tests/recovery.gd) scripts.
+Run `make import`, then the command below with and without `--live` (three active bots, player spawn protection off). For the baseline, use game revision `b76b6bc` with the same [climbing](../../tests/climbing.gd) and [recovery](../../tests/recovery.gd) scripts. Append `--unit-scale` on that build only. Repeated starts on the old build could change capsule size slightly after a turn. This option restores its fresh size before each attempt. The new game resets the player's orientation and scale at spawn. Bot spawns are unchanged.
 
 ```sh
 godot --headless --path game --fixed-fps 60 --script ../tests/recovery.gd -- --no-save --sweep
@@ -28,18 +28,24 @@ At the lower start, W at +70 used to leave the player hanging. Now they stand by
 
 Append `--fixed` to the sweep to keep pressing through touchdown. Release W and jump 42 ticks after starting forward, or at jump +41 for W already held before impact. For short taps, release only W after the specified duration. The retry holds W from +110 through +133, matching the original mantle. Keeping W down longer can run off the far edge.
 
+At the lower start, the fixed hold runs off at +33–44 in both builds. The continuous window for a stable mantle grows from +45–65 to +45–74. All 21 prior successes hold with bots parked and active. At +75 the player still misses.
+
 Replace `--sweep` with `--stick` to repeat 213 fixed-input trials using the right trigger, A and raw forward deflections of 60%, 80% and 100%. In the output, tap length 0 selects the 42-tick release. A value of 180 means hold through the end of the trial. Add `--live` to either comparison for three rivals.
+
+Stable results out of 71 at each deflection went from 47 to 49, 32 to 40 and 28 to 36. Both bot settings retained all 107 prior successes.
 
 ## Steering checks
 
 - On the lower approach, W at +0 through +6 caused 25 extra contact ticks in seven attempts. All seven now pass cleanly. Horizontal reversal takes 8–12 ticks after jumping, previously 8–13.
 - At 12, 18 and 25 m/s, vary heading by 0°, ±5°, ±10° and ±20° and start W at +1 or +3. All 42 pass over the branch in both versions. Additional impacts fell from 10/42 to 0/42. Turning at +1 takes 4–5 ticks after input except at 12 m/s, −20°, where it takes 9.
-- At 10 m/s, start W at +0 through +7 and release it after 5–30 ticks. Across 208 taps, stable landings rose from 79 to 88. All original landings held. Of 22 former hangs, four now land and 18 still hang. Repeating these attempts with W resumed at +110 for up to 42 ticks improved stable landings from 17 to 22.
+- At 10 m/s, start W at +0 through +7 and release it after 5–30 ticks. Across 208 taps, stable landings rose from 79 to 89. All original landings held. Repeat impacts fell from 173 attempts to seven (625 extra contact ticks to 15). Of 22 former hangs, four now land and 18 still hang. Resuming W at +110 improved stable landings from 17 to 22.
+
+Replace `--sweep` with `--nearby` to repeat the 208 taps at 9, 9.5, 9.75, 9.9, 10, 10.1, 10.25, 10.5 and 11 m/s. Stable landings rose at every speed, from 706 to 763 of 1,872 overall. The 80 gains came with 23 losses. Seven former landings became hangs, six exits, six falls and four slips. Resuming W at +110 recovered 11. A separate trial released the old inputs and cast high with Alt+F at +75, +90 or +105. All 138 attempts across both bot settings held the new rope through the next 90 ticks without a wall hit or KO.
 
 ## Human playtesting
 
-Check how early releases feel. Of 82 former high exits, 72 still clear and two now land. W at +1 for 25–30 ticks or +2 for 22 now crosses lower. Without another action those seven falls eventually ended out of bounds in both builds. At +2 for 21 the player briefly slips. At +5 for 19 a former fall clears. Holding W through the arc still clears all eight delays.
+Check how early releases feel. Of 82 former high exits at 10 m/s, 72 still clear and three now land. W at +1 for 25–30 ticks or +2 for 22 now crosses lower. At +2 for 21, the player lands but brushes wood for nine ticks. Holding W through the arc still clears all eight delays.
 
-A separate movement stress test repeated all 208 taps at 9, 9.5, 9.75, 9.9, 10, 10.1, 10.25, 10.5 and 11 m/s. Landings improved from 703 to 764, with 83 gains and 22 losses. Seven former landings became hangs, six exits, five falls and four slips. Prioritize 9.75 m/s at +3 for 21 ticks and 10.5 m/s at +4 for 17–18 ticks. Also try holding through at 9.75 m/s +1 and 9.5 m/s +2. These were the only two of 72 held runs to cross lower or run off.
+For sensitivity near the rim, try 9.75 m/s at +3 for 21 ticks and 10.5 m/s at +4 for 17–18 ticks. Check whether the changed arc gives enough warning to recast.
 
 The shorter `make check` replay covers partial and full stick, a held trigger and A, fast stops and run-throughs on both porches, dives, a trunk graze and a head-on catch.

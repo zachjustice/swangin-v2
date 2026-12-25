@@ -1,6 +1,6 @@
 extends "./climbing.gd"
 ## --sweep varies keyboard timing. Add --fixed to use the same input durations
-## even after touchdown. --stick always uses fixed durations. Add --live for bots.
+## even after touchdown. --stick and --nearby use fixed durations. Add --live for bots.
 
 const LOW := BOUGH-Vector3.UP*1.5
 const Path := Canopy.SwingTrace.SwingPath
@@ -8,6 +8,7 @@ const Path := Canopy.SwingTrace.SwingPath
 const HANGS := [[10,13],[11,11],[10,10],[7,11],[6,9],[5,9],[5,5],[5,5]]
 var live := false
 var fixed := false
+var unit_scale := false
 
 
 func axis(control: JoyAxis, value: float):
@@ -45,6 +46,9 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 	if speed==.0:
 		speed = 10. if at==LOW else 9.
 	setup_spring(at,Vector3(-speed,-3,0),live)
+	if unit_scale:
+		# On b76b6bc, use the fresh capsule size even after many rounds.
+		hero.scale = Vector3.ONE
 	if live:
 		hero.protection = .0
 	world.camera.yaw += deg_to_rad(degrees)
@@ -143,6 +147,15 @@ func stick_sweep():
 func stick_trial(strength: float, delay: int, tap: int):
 	var t := await recover(LOW,delay,strength,10.,.0,tap)
 	print("STICK,",strength,",",delay,",",tap,",",t.result,",",t.turn,",",t.sides,",",t.landed)
+
+
+func nearby():
+	# Test the shoulders of the 10 m/s timing window with identical taps.
+	for speed in [9.,9.5,9.75,9.9,10.,10.1,10.25,10.5,11.]:
+		for delay in 8:
+			for duration in range(5,31):
+				var t := await recover(LOW,delay,.0,speed,.0,duration)
+				print("REGION,",speed,",",delay,",",duration,",",t.result,",",t.sides,",",t.turn,",",t.landed)
 
 
 func sweep():
@@ -248,10 +261,13 @@ func repeated_starts():
 func play():
 	await setup_world()
 	var args := OS.get_cmdline_user_args()
-	if "--stick" in args or "--sweep" in args:
+	if "--stick" in args or "--sweep" in args or "--nearby" in args:
 		live = "--live" in args
-		fixed = "--fixed" in args or "--stick" in args
-		if "--stick" in args:
+		fixed = "--fixed" in args or "--stick" in args or "--nearby" in args
+		unit_scale = "--unit-scale" in args
+		if "--nearby" in args:
+			await nearby()
+		elif "--stick" in args:
 			await stick_sweep()
 		else:
 			await sweep()
