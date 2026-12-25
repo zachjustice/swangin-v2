@@ -37,6 +37,7 @@ check controls tests/controller 'Controller  '
 check steering tests/steering 'Camera steering  '
 check air tests/air_control 'Air control  '
 check swing tests/swing 'Three Oaks swing'
+check quick-cast tests/quick_cast 'Quick Cast  0 failures'
 check forecast tests/forecast 'Trajectory  '
 check flight tests/movement_review 'Movement review' -- --flight --no-save
 check brake tests/movement_review 'Movement review' -- --brake --no-save

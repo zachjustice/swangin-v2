@@ -707,7 +707,7 @@ func _low_handoff(hero: Climber, key: Key, view: Basis) -> bool:
 	return speed>7. and hero.test_move(hero.global_transform,lane*minf(20.,speed*1.25)-Vector3.UP)
 
 
-func _quick_cast(view: Basis) -> void:
+func _quick_cast(view: Basis, movement: Vector3) -> void:
 	# A reel held before a quick cast must return to neutral. Otherwise
 	# it can shorten a new swing or cancel the recovery lift.
 	_pressed.erase(KEY_Q)
@@ -716,7 +716,14 @@ func _quick_cast(view: Basis) -> void:
 	_quick_pending = KEY_NONE
 	var hero := player as Climber
 	var nearby := _low_handoff(hero,key,view)
-	var point := _high.directed(self,key,view,nearby)
+	var pull := Climber.Pull.TRANSFER if hero.hooked else Climber.Pull.NORMAL
+	if nearby:
+		pull = Climber.Pull.WINCH
+	# Judge a direction press as a tap. Movement held before the cast
+	# already steers on the first tick.
+	if _tap_direction==key and _local_move==KEYS[key]:
+		movement = Vector3.ZERO
+	var point := _high.directed(self,key,view,pull,movement)
 	if not point.is_finite():
 		# A failed switch must never drop a good rope.
 		_tap_direction = KEY_NONE
@@ -726,11 +733,9 @@ func _quick_cast(view: Basis) -> void:
 	quick_key = key
 	quick_miss = .0
 	quick_hook = true
-	var pull := Climber.Pull.TRANSFER if hero.hooked else Climber.Pull.NORMAL
 	_climb_to = minf(point.y-3.5,.5) if key==KEY_F else -INF
 	if nearby:
-		_climb_to = minf(point.y-3.5,hero.position.y+1.65)
-		pull = Climber.Pull.WINCH
+		_climb_to = _high.winch_top(hero,point)
 	aim_point = point
 	can_grapple = true
 	hero.let_go(true)
@@ -790,7 +795,7 @@ func _control(delta: float) -> void:
 	if jumping_off:
 		_jump_from_rope(hero,movement)
 	elif _quick_pending!=KEY_NONE:
-		_quick_cast(Basis.IDENTITY if intro>.0 else view)
+		_quick_cast(Basis.IDENTITY if intro>.0 else view,movement)
 	var holding: bool = quick_hook or _hook_held or (controller and controller.swing)
 	_active = _active or movement!=Vector3.ZERO or _jump or holding or _dash_requested
 	# Don't lose a fast release and recast between physics ticks. Switching
