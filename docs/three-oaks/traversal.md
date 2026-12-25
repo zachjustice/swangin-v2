@@ -9,6 +9,8 @@ godot --path game --no-focus --fixed-fps 60 --disable-render-loop --audio-driver
 
 Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at one tick. Play in order at 60 fps. Use `--trace` for per-tick state, `--hidden` for no path or `--live` for three active bots. For measurements alone replace the display flags and `--capture` with `--headless` before `--path`. Baseline runs can intentionally fail the new assertions after writing the frames. The arena uses seed 47 and bot seed 16. Seeded player starts have no spawn shield. Check `planted` for continuous living contact through tick +30 and `KO` for the first later knockout (−1 if none). Setup can place the climber in midair. Subsequent actions use viewport input.
 
+If a take reports an interrupted jump hold, repeat it without opening other windows. Losing desktop focus releases Space. The script rejects that recording. The camera uses the game's normal interpolation, so a change in the physics log can become visible one frame later.
+
 | Replace `fast` with | What to watch |
 | --- | --- |
 | `fast`, `forkdash`, `transfer` | Dash then recast right from yellow or left from the fork at tick 21. For `transfer` recast left on tick 38. Compare the first wall and direction after 90 more ticks. |
@@ -24,6 +26,7 @@ Each JPEG in `build/traversal/fast/` pairs the chase camera and a side camera at
 | `drop` | Approach yellow at 25 m/s and −5°. Steer at 39 and miss the rim. Compare the apparent player size at 62–63 with `5136a28`. |
 | `lip`, `recovery` | Hit bark with the air jump spent. Jump six ticks later and return after 70 ticks, still holding the cast. |
 | `tap` | Same low start as `lip`. Steer one tick after the jump for just 12 ticks, then coast. |
+| `glance`, `retry` | Approach at 9.75 m/s. Jump at 15 and tap W for 12 ticks starting at 17. At `b76b6bc` the player stands at 76. Now the player touches at 76 and catches the rim at 77. In `retry`, hold W from 125 through 148. Check the final stable count after climbing. |
 | `low`, `release` | Release a manual cast at tick 70 into the fork or at 87 onto its top. |
 | `edge` | Approach two metres off center at 18 m/s. Add `--slow` for 12 or `--fast` for 25. |
 | `attack` | Start from the title with three bots. Hit at the blue porch, dash sideways past the next rival and cast up at tick 500. |
