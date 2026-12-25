@@ -58,6 +58,8 @@ var _pending_pull := 0.
 
 
 func spawn(at: Vector3) -> void:
+	# Repeated yaw resets can accumulate tiny scale errors in the capsule.
+	scale = Vector3.ONE
 	super(at)
 	grip.reset()
 	warn = 0.
