@@ -28,7 +28,7 @@ var saving := "--capture" in args
 var route := "crossing"
 var hits := 0
 var first_hit := false
-var first_anchor := Vector3.INF
+var held_anchor := Vector3.INF
 var dashes := 0
 var failed := false
 var folder: String
@@ -256,10 +256,11 @@ func _check_recast(f: int):
 			"unexpected steering or reel at tick %d"%f)
 	_check(hero.hooked and run.quick_hook and run.quick_key==key,"lost Quick Cast at tick %d"%f)
 	_check(dashes==int(turn.x==21 and f>=12),"unexpected dash count at tick %d"%f)
-	if f==0:
-		first_anchor = hero.anchor
-	elif f==turn.x:
-		_check(hero.anchor.distance_to(first_anchor)>1.,"missed recast")
+	if f==turn.x:
+		_check(hero.anchor.distance_to(held_anchor)>1.,"missed recast")
+	elif f>0:
+		_check(hero.anchor==held_anchor,"unexpected grip change at tick %d"%f)
+	held_anchor = hero.anchor
 	if (route in SIDE_KEYS or route=="pivot") and f==turn.x-1:
 		_check(absf(hero.velocity.length()-14.05)<.1,"unexpected speed into the turn")
 	if route in SIDE_KEYS and f>=turn.x and first_surface<0 and hero.get_slide_collision_count():
@@ -371,6 +372,9 @@ func _play():
 	hero.tuning.current_path = "--hidden" not in args
 	for f in LENGTHS[route]:
 		_input_tick(f)
+		# Match consumes wheel movement separately from a held reel.
+		if route in RECAST:
+			_check(world.session._wheel==.0,"unexpected wheel at tick %d"%f)
 		if route=="attack":
 			await process_frame
 		else:
