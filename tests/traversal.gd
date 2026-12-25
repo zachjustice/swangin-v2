@@ -8,7 +8,7 @@ const STATIONS := Canopy.Grove.STATIONS
 const LENGTHS := {
 	"crossing":643,"recovery":175,"attack":600,"lip":200,"tap":150,"fork":88,"west":88,
 	"transfer":128,"fast":111,"forkdash":111,"release":166,"low":166,"edge":60,"left":140,"right":140,
-	"cut":98,"stop":98
+	"cut":98,"stop":98,"blue":90
 }
 var world: Canopy
 var hero: Canopy.Duel.Climber
@@ -58,17 +58,18 @@ func _prepare():
 		for brain in run._brains:
 			brain.wait = 100.
 		run.actors[2].spawn(STATIONS[5 if route in ["recovery","lip","tap","west"] else 4])
-		if route=="crossing":
+		if route in ["crossing","blue"]:
 			run.actors[1].spawn(STATIONS[5])
-	if route=="forkdash":
+	if route in ["forkdash","blue"]:
+		var start := 1 if route=="blue" else 2
 		if live:
-			run.actors[2].spawn(STATIONS[0])
-			run.actors[2].protection = .0
-		hero.spawn(STATIONS[2])
+			run.actors[start].spawn(STATIONS[0])
+			run.actors[start].protection = .0
+		hero.spawn(STATIONS[start])
 		hero.protection = .0
-		run.nearest_pad = 2
+		run.nearest_pad = start
 		world.camera.start(false)
-	var straight := route in ["transfer","fast","forkdash","cut","stop"]
+	var straight := route in ["transfer","fast","forkdash","cut","stop","blue"]
 	if straight:
 		world.camera.auto_pan = false
 	var settle := 40 if route in ["fork","west"] else (12 if straight else 62)
@@ -94,6 +95,12 @@ func _prepare():
 			cam.reset_physics_interpolation()
 			offset = Vector3(9,1,1)
 			focus = Vector3.BACK*3.*sign_z
+		"blue":
+			pad.move(Vector2(wrapf(world.camera.yaw-PI,-PI,PI)/.00244,0))
+			await physics_frame
+			await physics_frame
+			hero.velocity = Basis(Vector3.UP,run._heading())*Vector3.FORWARD*approach
+			offset = Vector3(-5.8,1.,-2.)
 		"transfer","fast","forkdash","cut","stop":
 			# Stay below the fork instead of cutting through the landing.
 			if route!="forkdash":
@@ -140,6 +147,10 @@ func _input_tick(f: int):
 		"fork","west":
 			var press := 30 if route=="west" else 25
 			if f in [0,1,press,43]: pad.key(KEY_W,f in [0,press])
+		"blue":
+			if f==0:
+				pad.key(KEY_ALT,true)
+				pad.key(KEY_W,true)
 		"cut","stop":
 			match f:
 				0:
@@ -216,6 +227,10 @@ func _input_tick(f: int):
 
 func _observe(f: int):
 	match route:
+		"blue":
+			_check(hero.hooked and not hero.is_on_wall() and knocked_out<0,"unobstructed swing from blue")
+			if f==0:
+				_check(hero.velocity.z>10.,"forward grip from blue")
 		"cut","stop":
 			if f<=20:
 				_check(hero.hooked,"keep the opening grip through the dash")
@@ -351,6 +366,7 @@ func _play():
 	elif route!="crossing" or not live:
 		match route:
 			"crossing": _check(stable>=30 and hero.position.distance_to(STATIONS[0])<4.,"yellow porch")
+			"blue": _check(hero.position.z> -6.,"carry the swing to the fork")
 			"recovery","lip","tap":
 				_check(planted and not hero.hooked and hero.position.y> -4.6,"low bough")
 			"left","right":
