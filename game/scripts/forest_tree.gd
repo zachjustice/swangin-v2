@@ -206,6 +206,10 @@ func _understory(trunk: Sweep):
 	for k in [12,15,18,21,23,26,28,30,32,34,35,36]:
 		var row: int = k
 		var phi := row * 2.37 + slot * .73
+		# Nest this spray under the high bough, clear of the climb above the fork.
+		if slot == Giant.Site.FORK and row == 26:
+			row = 25
+			phi = -.4
 		var dir := Vector3(cos(phi),.0,sin(phi))
 		var arc := trunk.angle_at(row, dir)
 		var base := trunk.point(row, arc)

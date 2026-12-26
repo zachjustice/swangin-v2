@@ -146,6 +146,13 @@ func _check():
 		if physics.intersect_shape(room, 1):
 			push_error("Branch across the %s gap" % ("west" if sign_z>0. else "east"))
 			failed = true
+	# Check flexible tips at face and hand height on the turn above the fork.
+	room.collision_mask = Forest.Oak.LENS_LAYER
+	gap.size = Vector3(2., 3., 3.)
+	room.transform.origin = Vector3(-14., 10., -.5)
+	if physics.intersect_shape(room, 1):
+		push_error("Branch across the climb above the fork")
+		failed = true
 	if not failed:
 		print("All ", Arena.STATIONS.size(), " landings and overhead boughs passed.")
 
