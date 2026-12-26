@@ -72,6 +72,12 @@ func _key(key: Key, down: int, up: int):
 
 
 func _start():
+	# The viewport shield can't block discovery in controller.setup() or hotplug.
+	var controller := world.controller
+	if Input.joy_connection_changed.is_connected(controller._connection):
+		Input.joy_connection_changed.disconnect(controller._connection)
+	if controller._device>=0:
+		controller._connection(controller._device,false)
 	var session := world.session
 	session.bot_random.seed = 16
 	world.start(false)
