@@ -102,6 +102,10 @@ Open **Settings → Movement & paths** from the title screen or the pause menu. 
 
 ## Development
 
+Run `make playtest` to exercise 15 movement sequences and save per-tick input outcomes, camera positions and joint positions in `build/motion/run.csv`. Run `make motion-record` to record the same checks to `build/motion/take.avi` and `take.csv`. Both accept `ARGS="--drill=trunk --side"` for a close view of one sequence. Omit `--side` for the normal camera.
+
+For an uninterrupted match, `make rally` records a five-KO round with simulated keyboard and mouse inputs in `build/motion/rally.avi`. It starts at the title screen and chains double jumps, grapple recoveries, a ledge leap and a climb against all three bots. These recordings run at a fixed 60 Hz. Use `make profile` for live frame times.
+
 See the [Three Oaks traversal report](docs/three-oaks/morning.md) for the changes, [matched replays](docs/three-oaks/traversal.md) and remaining playtests. To compare the optional [release marker](docs/three-oaks/release.md) with the usual path, run `godot --path game -- --no-save --release-preview`.
 
 The [project guide](AGENTS.md) covers testing and visual review. See the [movement playtest](docs/three-oaks/steering.md) for the camera comparison, landing checks and recovery drills, and the [Three Oaks playtests](docs/three-oaks/integration.md) for earlier results. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.

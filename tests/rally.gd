@@ -1,0 +1,91 @@
+extends SceneTree
+## A single first-to-five from the title screen. Three live rivals, no resets.
+## Use the same inputs on the original game with --observe to inspect divergence.
+
+const Canopy := preload("res://scripts/canopy.gd")
+const InputShield := preload("./capture_input.gd")
+const Playback := preload("res://scripts/playback.gd")
+const Grip := Canopy.Duel.Climber.SurfaceGrip.Mode
+const HOLDS := [
+	[KEY_W,0,14],[KEY_ALT,49,100],[KEY_W,49,55],[KEY_D,171,189],[KEY_V,218,246],
+	[KEY_ALT,258,275],[KEY_ALT,429,520],[KEY_W,600,649],[KEY_D,636,667],
+]
+const TRACK := [[48,69],[213,245],[258,324],[336,395],[496,572],[668,746]]
+var controls: Playback
+var observing := "--observe" in OS.get_cmdline_user_args()
+var failures := 0
+var tick := 0
+
+
+func _initialize():
+	_run.call_deferred()
+
+
+func _drive():
+	for interval in HOLDS:
+		if tick==interval[1] or tick==interval[2]:
+			controls.key(interval[0],tick==interval[1])
+	for interval in TRACK:
+		if tick in interval:
+			controls.mouse(MOUSE_BUTTON_RIGHT,tick==interval[0])
+	match tick:
+		7,34,81,116,188,406,660: controls.press(KEY_SPACE)
+		60,284,364,532,713: controls.press(KEY_SHIFT)
+		258,429: controls.press(KEY_F)
+
+
+func _expect(ok: bool, action: String):
+	if not ok:
+		failures += 1
+		var message := "Rally +%d missed %s"%[tick,action]
+		if observing: print(message)
+		else: push_error(message)
+
+
+func _run():
+	seed(47)
+	var game: Canopy = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	root.add_child(InputShield.new())
+	var run := game.session
+	var hero := run.player as Canopy.Duel.Climber
+	run.bot_random.seed = Playback.SHOWCASE_SEED
+	game.book.goal = run.ROUND_TARGETS.find(5)
+	controls = Playback.new(root,game)
+	for pre in 135:
+		await physics_frame
+		if pre==60: controls.press(KEY_ENTER)
+	print("Rally start frame ",Engine.get_process_frames())
+	var eye := game.camera.transform
+	var step := .0
+	var turn := .0
+	for f in 930:
+		tick = f
+		_drive()
+		await physics_frame
+		match tick:
+			34: _expect(not hero._air_jump and hero.velocity.y>9.,"first air jump")
+			49: _expect(hero.hooked and hero._air_jump,"refill")
+			70: _expect(run.scores[0]==1,"counterdash")
+			81: _expect(not hero.hooked and hero._air_jump and hero.velocity.y>9.,"rope jump")
+			116: _expect(not hero._air_jump and hero.velocity.y>9.,"second air jump")
+			180: _expect(hero.grip.mode==Grip.LEDGE and hero.velocity.length()>3.,"shimmy")
+			188: _expect(hero.grip.mode==Grip.FREE and hero.velocity.y>9.,"ledge leap")
+			234: _expect(hero.air_braking and hero._air_jump,"glide")
+			268: _expect(hero.hooked,"recovery cast")
+			322: _expect(run.scores[0]==2 and hero.grounded,"land the second strike")
+			390: _expect(run.scores[0]==4,"double knockout")
+			575: _expect(hero.grip.mode==Grip.WALL,"wall catch")
+			624: _expect(hero.grip.mode==Grip.MANTLE,"pull onto the fork")
+			648: _expect(hero.grounded,"stand on bark")
+		if run.state==run.ACTIVE:
+			step = maxf(step,eye.origin.distance_to(game.camera.position))
+			var delta := eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion)
+			turn = maxf(turn,rad_to_deg(delta))
+		eye = game.camera.transform
+		if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
+			RenderingServer.force_draw(false)
+	_expect(run.state==run.WON and run.scores[0]==5 and run.falls[0]==0,"win without a respawn")
+	print("Rally  ",failures," differences  scores ",run.scores,"  max eye step %.2f m  turn %.2f°"%[step,turn])
+	game.shutdown(int(failures>0 and not observing))
