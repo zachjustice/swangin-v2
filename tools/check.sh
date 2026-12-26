@@ -34,6 +34,7 @@ check boughs tests/forest_review 'landings and overhead boughs passed'
 check decks tests/forest_collision 'Forest  '
 check cast tests/explorer_review 'Explorer passed'
 check poses tests/swing_poses 'Swing poses  0 failures' -- --no-save
+check feedback tests/impact_feedback 'Impact feedback passed' -- --no-save
 check controls tests/controller 'Controller  '
 check steering tests/steering 'Camera steering  '
 check air tests/air_control 'Air control  '
@@ -45,6 +46,7 @@ check flight tests/movement_review 'Movement review' -- --flight --no-save
 check brake tests/movement_review 'Movement review' -- --brake --no-save
 check impact tests/movement_review 'Movement review' -- --impact --no-save
 check climbing tests/climbing 'Climbing  '
+check underdeck tests/underdeck 'Underdeck  ' -- --no-save
 check spring tests/recovery 'Spring recovery  ' -- --no-save
 check grips tests/movement_review 'Movement review' -- --climb --no-save
 check view tests/view 'Three Oaks camera passed'

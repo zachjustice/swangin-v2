@@ -32,7 +32,7 @@ Short taps pick branches. Hold a direction for more than a fifth of a second to 
 | While holding Alt | Where the next cast goes |
 | --- | --- |
 | W | Ahead |
-| S | Behind on the first cast. Once attached, S brakes on the same rope. |
+| S | Behind on the first cast. Once attached, steer backward on the same rope. |
 | A or D | Left or right |
 | Q or E | Diagonally forward to the left or right |
 | R | High into the canopy |
@@ -56,13 +56,15 @@ All three pull back and widen the view as you swing faster. Turn harder to see m
 
 **Settings → Swing Camera** cycles through the same views on a gamepad. The game remembers your choice. **Auto Pan** controls whether the camera follows the route when you stop aiming.
 
-## Braking and climbing
+## Jumping, braking and climbing
 
-**On the rope**, press **S** or pull the left stick back to slow down while staying attached. Let go of the grapple to coast. Press **Space** (gamepad **A**) anywhere in the swing to jump off instead. Hold it for more height, then keep holding to glide. Release the grapple button before casting again.
+**On the rope**, let go to coast or press **Space** (gamepad **A**) to jump off. Hold for extra height. Release the grapple button before casting again. **S** or pulling the left stick back steers backward, even on a rope.
 
 If you hit a branch mid-swing, jump off just after impact to spring clear, then steer back toward the lip. You can do this even if you’ve used your double jump. Catch the edge and hold **W** or push the left stick forward to climb up.
 
-**Off the rope**, tap **Space** or **A** to jump. Tap again in the air for a double jump. Hold the same button to ease into a **5 m/s descent** and slow sideways drift. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
+**Off the rope**, press **Space** or **A** to jump. Press again in the air for a double jump. A filled mint leaf above the dash meter means the extra jump is ready. Each successful grapple refills it, and jumping off the rope keeps it available.
+
+**Hold V** (gamepad **B**) to slow a swing or glide without using your jump. Holding the jump button after takeoff also eases you into a glide. The brake slows sideways drift and limits descent to **5 m/s**. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
 
 Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. A fast swing or dash can carry you faster. After releasing the rope, steer across your flight to turn with speed, pull back to stop, or let go of the direction to coast.
 
@@ -72,10 +74,10 @@ Let go of the rope and steer into wood as you fall to catch it. Use the left sti
 
 | Where you catch | Move | Leave |
 | --- | --- | --- |
-| Deck or branch edge | A/D to shimmy, W or Space to pull up | S to drop, S + Space to jump away |
+| Deck or branch edge | A/D to shimmy, W to pull up, or Space to pull up at rest | Tap S to drop. Press Space while moving sideways or holding S to jump clear. |
 | Trunk or branch side | W/S to climb up or down, A/D to move around | Space to jump away |
 
-You can cast a new rope from either hold. If a railing blocks a pull-up, shimmy to a clear spot first. The default 2.5× climb speed takes you up a trunk at 7 m/s.
+You can cast a new rope from either hold. If a railing blocks a pull-up, shimmy to a clear spot or press jump again to push off. The default 2.5× climb speed takes you up a trunk at 7 m/s.
 
 ## Other controls
 
@@ -85,7 +87,7 @@ You can cast a new rope from either hold. If a railing blocks a pull-up, shimmy 
 - **Strike** — Hold right mouse or LT to track a rival. Dash with Shift or X.
 - **Score** — Reach 10 m/s and hit a rival moving more than 0.5 m/s slower. Either player’s shield forces a bounce.
 
-**How to Play** lists the keyboard and gamepad controls. To change **Free Look** or **Quick Cast**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking the other action’s key swaps the two. Press Esc to cancel.
+**How to Play** lists the keyboard and gamepad controls. To change **Free Look**, **Quick Cast** or **Air Brake**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking another action’s key swaps the two. Press Esc to cancel.
 
 ## Tuning a round
 

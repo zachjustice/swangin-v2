@@ -14,7 +14,7 @@ The first face can be steep even when another face supports you on the same tick
 
 The trial assumes steady steering, including reverse if you keep pulling back. It includes the rising release assist. Jumping, transferring or striking a rival changes the flight. A missing diamond is inconclusive. The contact might be beyond the horizon, hidden by wood, offscreen or too close to the tether, another cue or a rival.
 
-Both forecasts assume you keep the sticks where they are. Mouse motion changes the current aim once. Free Look keeps your original bearing. The ribbon follows automatic camera turns and starts braking after a held Alt+S cast clears its tap window. Neither aid predicts a rival’s movement. While tracking a rival, the diamond waits for neutral steering. Pausing hides both aids until the next simulation step.
+Both forecasts assume you keep the sticks where they are. Mouse motion changes the current aim once. Free Look keeps your original bearing. The ribbon follows automatic camera turns and starts steering backward after a held Alt+S cast clears its tap window. Holding V or gamepad B keeps the brake on through release. Neither aid predicts a rival’s movement. While tracking a rival, the diamond waits for neutral steering. Pausing hides both aids until the next simulation step.
 
 ## Replay
 

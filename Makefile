@@ -9,7 +9,7 @@ CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
 # Covered windows may skip presentation. Studio scripts draw each view explicitly.
 REVIEW = $(CAPTURE) --disable-render-loop
 
-.PHONY: run editor import check bundle benchmark profile record stills interface review sheets assets explorers turntables soundtrack
+.PHONY: run editor import check bundle benchmark profile record stills playtest motion-record interface review sheets assets explorers turntables soundtrack
 
 run: import
 	"$(GODOT)" --path game
@@ -42,6 +42,15 @@ record: import
 
 stills: import
 	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/replay.gd -- --demo
+
+# Use the same inputs and checks for headless runs and recorded play.
+playtest: import
+	mkdir -p build/motion
+	$(HEADLESS) --fixed-fps 60 --script ../tests/motion_poses.gd -- --no-save --csv="$(CURDIR)/build/motion/run.csv" $(ARGS)
+
+motion-record: import
+	mkdir -p build/motion
+	$(CAPTURE) --resolution $(RESOLUTION) --write-movie "$(CURDIR)/build/motion/take.avi" --script ../tests/motion_poses.gd -- --no-save --csv="$(CURDIR)/build/motion/take.csv" $(ARGS)
 
 interface: import
 	$(CAPTURE) --resolution 1280x720 --script ../tests/interface.gd
