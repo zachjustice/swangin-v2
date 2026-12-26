@@ -60,6 +60,8 @@ func _run():
 	var eye := game.camera.transform
 	var step := .0
 	var turn := .0
+	var step_at := 0
+	var turn_at := 0
 	for f in 930:
 		tick = f
 		_drive()
@@ -80,12 +82,19 @@ func _run():
 			624: _expect(hero.grip.mode==Grip.MANTLE,"pull onto the fork")
 			648: _expect(hero.grounded,"stand on bark")
 		if run.state==run.ACTIVE:
-			step = maxf(step,eye.origin.distance_to(game.camera.position))
-			var delta := eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion)
-			turn = maxf(turn,rad_to_deg(delta))
+			var travel := eye.origin.distance_to(game.camera.position)
+			var angle := rad_to_deg(eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion))
+			if travel>step:
+				step = travel
+				step_at = tick
+			if angle>turn:
+				turn = angle
+				turn_at = tick
 		eye = game.camera.transform
 		if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
 			RenderingServer.force_draw(false)
 	_expect(run.state==run.WON and run.scores[0]==5 and run.falls[0]==0,"win without a respawn")
-	print("Rally  ",failures," differences  scores ",run.scores,"  max eye step %.2f m  turn %.2f°"%[step,turn])
+	_expect(step<1. and turn<6.,"continuous camera")
+	print("Rally  ",failures," differences  scores ",run.scores,
+		"  max eye step %.2f m at +%d  turn %.2f° at +%d"%[step,step_at,turn,turn_at])
 	game.shutdown(int(failures>0 and not observing))
