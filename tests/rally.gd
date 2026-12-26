@@ -49,13 +49,36 @@ func _expect(ok: bool, action: String):
 # Check the visible joints in body space. A strike can change targets,
 # leave a grip or take a second KO before the first pose has unwound.
 func _follow_pose(rig: Canopy.Explorer):
-	for label: StringName in [&"HandL",&"HandR",&"BootL",&"BootR"]:
+	for label: StringName in [&"HandL",&"HandR",&"BootL",&"BootR",&"KneeL",&"KneeR"]:
 		var pose := rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(label))
 		if last_pose.has(label):
 			var last: Transform3D = last_pose[label]
 			var turn := last.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
 			_expect(turn<1. and pose.origin.distance_to(last.origin)<.32,label+" follows through")
 		last_pose[label] = pose
+
+
+# The collision hull sits outside the visible timber. Follow the rendered
+# pose through the handoff from the loaded glove to the uphill toe.
+func _plant(game: Canopy, previous: Vector3):
+	var rig := game.rigs[0]
+	var grip := (game.session.player as Canopy.Duel.Climber).grip
+	var high := grip.top+Vector3.UP*.25
+	var hit := game.session._ray(high,high-Vector3.UP*.5)
+	if not hit or not hit.collider.has_meta(&"bark"):
+		_expect(false,"bough below climber")
+		return
+	var wood: TriangleMesh = hit.collider.get_meta(&"bark")
+	var load := grip.progress<.5
+	var limb: Transform3D = last_pose[&"HandR" if load else &"BootL"]
+	var tip := limb*(Vector3(-.024,-.08,0) if load else Vector3(0,-.079,-.212))
+	var origin := rig.global_position
+	if rig.is_physics_interpolated_and_enabled():
+		origin = previous.lerp(origin,Engine.get_physics_interpolation_fraction())
+	var at: Vector3 = origin+rig.global_basis*tip-hit.collider.global_position
+	var axis := (Vector3.UP+rig.global_basis.z).normalized()
+	var bark := wood.intersect_segment(at+axis*.4,at-axis*.4)
+	_expect(bark and at.distance_to(bark.position)<.065,"weight on visible bark")
 
 
 func _run():
@@ -73,6 +96,7 @@ func _run():
 		await physics_frame
 		if pre==60: controls.press(KEY_ENTER)
 	print("Rally start frame ",Engine.get_process_frames())
+	var previous := game.rigs[0].global_position
 	var eye := game.camera.transform
 	var step := .0
 	var turn := .0
@@ -99,6 +123,9 @@ func _run():
 			648: _expect(hero.grounded,"stand on bark")
 		if run.state==run.ACTIVE:
 			_follow_pose(game.rigs[0])
+			if hero.grip.mode==Grip.MANTLE and hero.grip.progress>.24:
+				_plant(game,previous)
+			previous = game.rigs[0].global_position
 			var travel := eye.origin.distance_to(game.camera.position)
 			var angle := rad_to_deg(eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion))
 			if travel>step:
