@@ -20,6 +20,7 @@ const SWING_TURN_RATE := TAU
 const AIR_TURN_GAIN := 1.25
 const AIR_REVERSE_GAIN := 1.5
 const BRAKE_HOLD := .18
+const RIM_TURN := .47
 const SPRING_SPEED := 4.5
 const SPRING_AHEAD := 2.5/60. # About one capsule radius at running speed.
 const FlightSettings := preload("res://scripts/flight_settings.gd")
@@ -663,7 +664,7 @@ func _finish_slide(start: Vector3, motion: Vector3):
 # The forecast uses the same turn while the player keeps reeling.
 func rim_velocity(at: Vector3) -> Vector3:
 	var gap := (_reel_exit-at).slide(Vector3.UP)
-	var turn := smoothstep(.0,.47,gap.length())
+	var turn := smoothstep(.0,RIM_TURN,gap.length())
 	return Vector3.UP.lerp(gap.normalized(),turn).normalized()*REEL_SPEED
 
 
@@ -707,7 +708,10 @@ func _free_reel(dt: float) -> void:
 			var extent := Landing.WIDTH if dir.x!=.0 else (Landing.REAR if dir.z*center.z>.0 else Landing.FRONT)
 			# Leave room for the capsule radius and the turn upward.
 			var distance := maxf(.23,extent+.78-dir.dot(offset))
-			for skew: float in [.0,.35,-.35]:
+			# A wide sidestep during the upward turn can carry the climber
+			# past the foothold and back beneath the boards.
+			var nudge := .2 if distance<RIM_TURN else .35
+			for skew: float in [.0,nudge,-nudge]:
 				var step := dir*distance+dir.cross(Vector3.UP)*skew
 				if step.length()>=best:
 					break
@@ -828,7 +832,10 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 	var lifting := (player_controlled and hooked and (wind<.0 or recovering) and not air_braking
 			and wish==Vector3.ZERO and dash==Vector3.ZERO and not wheeled)
 	if not lifting:
-		recovering = false
+		# Steering and braking discard this route. A held recovery cast
+		# can look for a fresh opening once control returns to neutral.
+		if not hooked or dash!=Vector3.ZERO:
+			recovering = false
 		_reel_exit = Vector3.INF
 		_reel_block = .0
 	super(dt,wish,jump,dash,wind)
