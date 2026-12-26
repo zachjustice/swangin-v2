@@ -364,6 +364,28 @@ func braked_drop():
 	check_pass("Braked porch drop",sweep,2.,1.,.1)
 
 
+# Holding jump also brakes the descent, but the starting deck catches the feet.
+func held_jump():
+	ready()
+	var p := run.player as Canopy.Duel.Climber
+	pad.move(Vector2.RIGHT)
+	for tick in 40:
+		await process_frame
+	var braked := false
+	var arms: Array[float] = [lens.distance]
+	var pull := .0
+	pad.key(KEY_SPACE,true)
+	for tick in 90:
+		await process_frame
+		braked = braked or (p.air_braking and p.velocity.y<.0)
+		if arms.size()>=6:
+			pull = maxf(pull,arms[-6]-lens.distance)
+		arms.append(lens.distance)
+	pad.key(KEY_SPACE,false)
+	expect(braked and p.grounded,"brake and land on the starting deck")
+	expect(pull<=2.,"held jump pulls the camera in %.2f m over six ticks"%pull)
+
+
 # Reel up from the tip and base of the low limb looking back towards the grove.
 # The boom has to round the porch before the runner reaches the deck.
 func climb():
@@ -617,6 +639,7 @@ func inspect():
 	var open_drop := await porch_drop(-16.5,24.)
 	check_pass("Open porch drop",open_drop,3.,1.,.1)
 	await braked_drop()
+	await held_jump()
 	await climb()
 	await bough_drop(1,25)
 	await bough_drop(1,27,-5.)
