@@ -67,8 +67,9 @@ var _bones := {}
 var _parents := PackedInt32Array()
 var _rest := PackedVector3Array()
 var _frames: Array[Transform3D] = []
-var _pull_from: Array[Transform3D] = []
-var _pull_to: Array[Transform3D] = []
+var _pose_from: Array[Transform3D] = []
+var _pose_to: Array[Transform3D] = []
+var _contact_blend := .0
 # Keep the release poses of the physical capsules independent of the
 # animal's wider stance and head clearance. A fall drives the chase camera.
 var _capsules: Array[Transform3D] = []
@@ -234,11 +235,12 @@ func climb_phase() -> float:
 
 
 func interpolated_face() -> Vector3:
-	return get_global_transform_interpolated()*(_frames[_bones[&"Head"]]*Vector3(0.,.16,-.04))
+	var head := skeleton.get_bone_global_pose(_bones[&"Head"])
+	return get_global_transform_interpolated()*(head*Vector3(0.,.16,-.04))
 
 
 func interpolated_hand() -> Vector3:
-	# The skin already holds the pose. Interpolate only its parent for the tether.
+	# A cast ends the contact blend. The skin uses this tick's grasp immediately.
 	var palm := get_global_transform_interpolated()*_grasp
 	return palm+actor.anchor.direction_to(palm)*(.034+.116*smoothstep(.75,1.,_assist))
 
@@ -280,7 +282,7 @@ func _physics_process(dt: float) -> void:
 	if actor==null:
 		return
 	if not actor.visible:
-		_end_pull()
+		_end_pose()
 		_retire_fall()
 		_first = true
 		return
@@ -360,11 +362,17 @@ func _physics_process(dt: float) -> void:
 		_ragdoll(dt)
 	else:
 		_locomotion(speed,dt)
-	if (not actor.dead and actor is Climber and actor.grip.mode==Climber.SurfaceGrip.Mode.MANTLE
-			and is_physics_interpolated_and_enabled()):
-		_capture_pull()
-	elif not _pull_to.is_empty():
-		_end_pull()
+	if (_primary and visible and not (actor.dead or greeting or celebrating or actor.hooked)
+			and actor.dash_cooldown<Actor.DASH_PERIOD and is_physics_interpolated_and_enabled()):
+		# Return to immediate aerial posing over the first four ticks off a contact.
+		var supported: bool = actor.grounded or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE
+		_contact_blend = 1. if supported else move_toward(_contact_blend,.0,dt*15.)
+	else:
+		_contact_blend = .0
+	if _contact_blend>.0:
+		_capture_pose(reset or _first)
+	elif not _pose_to.is_empty():
+		_end_pose()
 	_old_yaw = actor.rotation.y
 	_old_position = actor.global_position
 	_old_velocity = velocity
@@ -374,44 +382,45 @@ func _physics_process(dt: float) -> void:
 
 
 # Godot interpolates the parent transform, but bones retain their last pose.
-# Match both samples to the same tick so a planted palm stays on the bark.
-func _capture_pull() -> void:
-	var swap := _pull_from
-	_pull_from = _pull_to
-	_pull_to = swap
-	_pull_to.resize(_frames.size())
+# Match both clocks while a hand or boot is planted on the timber.
+func _capture_pose(snap: bool) -> void:
+	var swap := _pose_from
+	_pose_from = _pose_to
+	_pose_to = swap
+	_pose_to.resize(_frames.size())
 	for i in _frames.size():
-		_pull_to[i] = skeleton.get_bone_pose(i)
-	if _pull_from.is_empty():
-		_pull_from.assign(_pull_to)
-	if not get_tree().process_frame.is_connected(_present_pull):
-		get_tree().process_frame.connect(_present_pull)
+		_pose_to[i] = skeleton.get_bone_pose(i)
+	if snap or _pose_from.is_empty():
+		_pose_from.assign(_pose_to)
+	if not get_tree().process_frame.is_connected(_present_pose):
+		get_tree().process_frame.connect(_present_pose)
 
 
 func _exit_tree() -> void:
-	_end_pull()
+	_end_pose()
 
 
-func _end_pull() -> void:
-	if not _pull_to.is_empty():
-		if get_tree().process_frame.is_connected(_present_pull):
-			get_tree().process_frame.disconnect(_present_pull)
-		_pull_to.clear()
-		_pull_from.clear()
+func _end_pose() -> void:
+	if not _pose_to.is_empty():
+		if get_tree().process_frame.is_connected(_present_pose):
+			get_tree().process_frame.disconnect(_present_pose)
+		_pose_to.clear()
+		_pose_from.clear()
+		_contact_blend = .0
 
 
-func _present_pull() -> void:
+func _present_pose() -> void:
 	# A pause between ticks can finish drawing the current frame. Once
 	# the body stops at its latest tick, keep the joints there too.
 	if (get_tree().paused and
 			skeleton.get_global_transform_interpolated().is_equal_approx(skeleton.global_transform)):
-		for i in _pull_to.size():
-			skeleton.set_bone_pose(i,_pull_to[i])
-		get_tree().process_frame.disconnect(_present_pull)
+		for i in _pose_to.size():
+			skeleton.set_bone_pose(i,_pose_to[i])
+		get_tree().process_frame.disconnect(_present_pose)
 		return
-	var t := Engine.get_physics_interpolation_fraction()
-	for i in _pull_to.size():
-		skeleton.set_bone_pose(i,_pull_from[i].interpolate_with(_pull_to[i],t))
+	var t := lerpf(1.,Engine.get_physics_interpolation_fraction(),_contact_blend)
+	for i in _pose_to.size():
+		skeleton.set_bone_pose(i,_pose_from[i].interpolate_with(_pose_to[i],t))
 
 
 func _swing(dt: float):

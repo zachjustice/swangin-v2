@@ -1,6 +1,8 @@
 extends "./motion_lab.gd"
 ## Measure the visible joints on the same 60 Hz inputs as the gameplay reel.
 
+const PoseWatch := preload("./pose_watch.gd")
+
 var _last := {}
 var _reach := {}
 var _steady := 0
@@ -9,6 +11,37 @@ var _fist := .0
 var _touch := -1
 var _hip := Vector3.ZERO
 var _low := INF
+var _watch: PoseWatch
+var _held := Vector3.INF
+
+
+func _start():
+	if _watch:
+		_watch.process_mode = Node.PROCESS_MODE_DISABLED
+	await super()
+	if not _watch:
+		_watch = PoseWatch.new(_sample_pose)
+		root.add_child(_watch)
+	_watch.process_mode = Node.PROCESS_MODE_INHERIT
+	_held = Vector3.INF
+
+
+# Each of these surfaces holds the same contact over consecutive ticks.
+# At high refresh rates a hand or foot could slide back between two solves.
+func _planted():
+	var point: Vector3
+	if drill=="trunk" and tick>=52 and tick<=54:
+		point = _joint(&"HandL")*Vector3(.024,-.08,0)
+	elif drill=="footwork" and tick>=59 and tick<=60:
+		point = _joint(&"BootL")*Vector3(0,-.106,.045)
+	elif drill=="stride" and tick>=76 and tick<=78:
+		point = _joint(&"BootR")*Vector3(0,-.102,-.148)
+	else:
+		return
+	var at := world.rigs[0].skeleton.get_global_transform_interpolated()*point
+	if _held.is_finite():
+		_expect(_held.distance_to(at)<.03,"planted joint slipped between draws")
+	_held = at
 
 
 func _joint(name: StringName) -> Transform3D:
@@ -166,8 +199,10 @@ func _follow(labels: Array, check: bool, turn_limit: float):
 		_last[label] = limb
 
 
-func _sample():
-	super()
+func _sample_pose(draw: bool):
+	if draw:
+		_planted()
+		return
 	if tick==0:
 		_last.clear()
 		_reach.clear()

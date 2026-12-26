@@ -5,6 +5,7 @@ extends SceneTree
 const Canopy := preload("res://scripts/canopy.gd")
 const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
+const PoseWatch := preload("./pose_watch.gd")
 const Grip := Canopy.Duel.Climber.SurfaceGrip.Mode
 const HOLDS := [
 	[KEY_W,0,14],[KEY_ALT,49,100],[KEY_W,49,55],[KEY_D,171,189],
@@ -19,18 +20,6 @@ var last_pose := {}
 var palm := Vector3.INF
 var bough: TriangleMesh
 var branch_base: Vector3
-
-
-# Sample after the rig on both clocks. A slow display skips poses, and a fast
-# one can draw several times between solves of the same loaded hand.
-class PoseCheck extends Node:
-	var sample: Callable
-
-	func _physics_process(_dt: float):
-		sample.call(false)
-
-	func _process(_dt: float):
-		sample.call(true)
 
 
 func _initialize():
@@ -148,9 +137,7 @@ func _run():
 		await physics_frame
 		if pre==60: controls.press(KEY_ENTER)
 	print("Rally start frame ",Engine.get_process_frames())
-	var check := PoseCheck.new()
-	check.sample = _sample_pose.bind(game)
-	root.add_child(check)
+	root.add_child(PoseWatch.new(_sample_pose.bind(game)))
 	var eye := game.camera.transform
 	var step := .0
 	var turn := .0
