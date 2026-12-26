@@ -59,8 +59,11 @@ static func follow_arm(previous: Basis, target: Basis, pinned: bool, dt: float) 
 		return target
 	if pinned:
 		previous = Basis(Quaternion(previous.y,target.y))*previous
-	var angle := previous.get_rotation_quaternion().angle_to(target.get_rotation_quaternion())
-	return previous.slerp(target,limit/angle) if angle>limit else target
+	# Composed joints can accumulate slight scale drift. Blend only the rotations.
+	var start := previous.get_rotation_quaternion()
+	var goal := target.get_rotation_quaternion()
+	var angle := start.angle_to(goal)
+	return Basis(start.slerp(goal,limit/angle)) if angle>limit else target
 
 
 # The compact reach of the collision rig determines the carried momentum of a fall.

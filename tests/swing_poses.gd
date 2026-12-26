@@ -209,6 +209,11 @@ func _play():
 	pad = Playback.new(root,world)
 	hero = world.session.player
 	rig = world.rigs[0]
+	# Small scale drift in a composed arm frame must not snap the wrist to identity.
+	var previous := Basis(Vector3.UP,.9).scaled(Vector3.ONE*1.00002)
+	for pinned in [false,true]:
+		var arm := Canopy.Explorer.IK.follow_arm(previous,Basis(Vector3.UP,2.1),pinned,1./60.)
+		_expect(arm.is_equal_approx(Basis(Vector3.UP,.9+26./60.)),"arm roll lost its starting pose")
 	await _run("release","raccoon",124)
 	await _loaded_transfer(63,KEY_E)
 	await _loaded_transfer(65,KEY_Q)
