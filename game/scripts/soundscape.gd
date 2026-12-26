@@ -5,6 +5,8 @@ const Duel := preload("res://scripts/duel.gd")
 const Climber := preload("res://scripts/climber.gd")
 const Explorer := preload("res://scripts/explorer.gd")
 const Tether := preload("res://scripts/tether.gd")
+const Jump := Climber.Jump
+const Mode := Climber.SurfaceGrip.Mode
 
 const BOOTS := [
 	preload("res://assets/sound/boot1.wav"), preload("res://assets/sound/boot2.wav"),
@@ -70,6 +72,10 @@ var _was_down := false
 var _last_length := 0.
 var _vertical := 0.
 var _last_leg := 0
+var _last_grip := Mode.FREE
+var _last_hand := 0
+var _contact_speed := .0
+var _contact_floor := false
 var _last_boot := -1
 var _foot_wait := 0.
 var _strain_wait := 0.
@@ -121,6 +127,8 @@ func setup(session: Duel, camera: Camera3D) -> void:
 	session.approaching.connect(_approach)
 	session.bounced.connect(_bump)
 	session.finished.connect(_finish)
+	_runner.launched.connect(_launch)
+	_runner.struck.connect(_contact)
 
 
 func _bed(stream: AudioStreamOggVorbis) -> AudioStreamPlayer:
@@ -199,6 +207,8 @@ func _shift() -> void:
 
 func _dash(index: int) -> void:
 	if index == 0:
+		# A dry attack on the button press. The rush peaks a little later.
+		_local(KICK if _runner.grounded else LEATHER, -14., _rng.randf_range(.73, .82))
 		_local(RUSH, -9.5, _rng.randf_range(.91, 1.043))
 		_dip = .29
 	else:
@@ -293,28 +303,73 @@ func _step(index: int, speed: float) -> void:
 	_foot_wait = .125
 
 
+func _launch(kind: int):
+	if kind == Jump.AIR:
+		_local(CLASP, -17., _rng.randf_range(1.22, 1.31))
+		_local(RUSH, -15., _rng.randf_range(1.52, 1.66))
+	else:
+		_local(KICK, -18. if kind == Jump.ROPE else -14., _rng.randf_range(.86, 1.04))
+	if _effort_wait <= 0.:
+		_local(BREATH, -19., _rng.randf_range(1.02, 1.14))
+		_effort_wait = 2.1
+
+
+func _contact(_at: Vector3, normal: Vector3, speed: float):
+	# Wait until scoring has resolved to leave room for a simultaneous KO.
+	_contact_floor = normal.y >= cos(_runner.floor_max_angle)
+	_contact_speed = speed
+
+
+func _thump(speed: float, floor_hit: bool):
+	var weight := smoothstep(3., 21., speed)
+	var db := -14. + 7.*weight - (6. if _impact_wait > 0. else 0.)
+	if floor_hit:
+		_local(LAND, db, _rng.randf_range(.94, 1.04) - .09*weight)
+	else:
+		_local(BARK, db - 1., _rng.randf_range(.74, .85) - .13*weight)
+		if weight > .18:
+			_local(BUMP, db - 4., _rng.randf_range(.82, .94))
+	if weight > .47 and _effort_wait <= 0.:
+		_local(BREATH, -17., _rng.randf_range(.92, 1.08))
+		_effort_wait = 2.6
+	_foot_wait = .146
+
+
+func _climb(mode: int, speed: float):
+	if mode == Mode.MANTLE:
+		if _last_grip != mode:
+			_local(KICK, -19., _rng.randf_range(.89, 1.02))
+		return
+	var hand := int(2.*_rig.climb_phase()) if _rig else 0
+	if _last_grip == Mode.FREE and _contact_speed == .0:
+		_local(LEATHER, -15., .82)
+	elif _last_hand != hand and speed > .6 and _foot_wait <= .0:
+		var level := -26. + 5.*smoothstep(.6, 6., speed)
+		_local(LEATHER, level, _rng.randf_range(.79, .98) + .11*hand)
+		if mode == Mode.WALL and hand == 0:
+			_local(BOOTS[_rng.randi_range(0, 3)], level - 2., _rng.randf_range(.89, 1.07))
+		_foot_wait = .105
+	_last_hand = hand
+
+
 func _boots(dt: float) -> void:
 	_foot_wait -= dt
 	_effort_wait = maxf(0., _effort_wait - dt)
 	var leg := int(_rig.foot_phase() * 2.) if _rig else 0
 	var speed := _runner.velocity.length()
-	if _runner.grounded:
+	var mode := _runner.grip.mode
+	if _contact_speed > .0:
+		_thump(_contact_speed, _contact_floor)
+	elif _runner.grounded:
 		if not _was_down and _vertical < -3.:
-			var weight := smoothstep(3., 21., -_vertical)
-			# At a diving hit, the footfall and body have overlapping bass.
-			var floor_db := -14. + 8.*weight - (6. if _impact_wait > 0. else 0.)
-			_local(LAND, floor_db, _rng.randf_range(.94, 1.04) - .09*weight)
-			if weight > .47 and _effort_wait <= 0.:
-				_local(BREATH, -17., _rng.randf_range(.92, 1.08))
-				_effort_wait = 2.6
-			_foot_wait = .146
+			_thump(-_vertical, true)
 		elif leg != _last_leg and speed > 1.5 and _foot_wait <= 0.:
 			_step(leg, speed)
-	elif _was_down and _runner.velocity.y > 7.:
-		_local(KICK, -20. if _runner.hooked else -15., _rng.randf_range(.86, 1.04))
-		if not _runner.hooked and _effort_wait <= 0.:
-			_local(BREATH, -19., _rng.randf_range(1.02, 1.14))
-			_effort_wait = 2.1
+	elif _was_down and _runner.hooked and _runner.velocity.y > 7.:
+		_local(KICK, -20., _rng.randf_range(.86, 1.04))
+	if mode != Mode.FREE:
+		_climb(mode, speed)
+	_last_grip = mode
 	_was_down = _runner.grounded
 	_vertical = _runner.velocity.y
 	_last_leg = leg
@@ -329,10 +384,16 @@ func _cable(dt: float) -> void:
 		var rate := absf(_last_length - _runner.rope_length) / dt
 		if rate > .4:
 			_reeling = clampf(rate / 12., .24, 1.)
-		var taut := _runner.anchor.distance_to(_runner.chest()) >= _runner.rope_length - .092
+		var line := _runner.anchor - _runner.chest()
+		var taut := line.length() >= _runner.rope_length - .092
 		if taut and _strain_wait <= 0. and _runner.velocity.length_squared() > 115.:
-			_local(STRAIN, -18., _rng.randf_range(.79, 1.09))
-			_strain_wait = _rng.randf_range(.96, 1.56)
+			# Let the cable creak as it loads at the bottom of the arc.
+			var axis := line.normalized()
+			var load := _runner.velocity.slide(axis).length_squared() / maxf(1., line.length())
+			load = smoothstep(16., 46., load + Climber.GRAVITY*axis.y)
+			if load > .15:
+				_local(STRAIN, -22. + 6.*load, _rng.randf_range(.74, .84) + .25*load)
+				_strain_wait = _rng.randf_range(.91, 1.19)
 		_last_length = _runner.rope_length
 	elif _was_hooked:
 		_local(RELEASE, -12. if _runner.good_release else -14., _rng.randf_range(.9, 1.06))
@@ -357,6 +418,7 @@ func _stage() -> void:
 	_stage_age = 0.
 	_was_hooked = false
 	_was_down = false
+	_last_grip = Mode.FREE
 	_vertical = 0.
 	_reeling = 0.
 	_effort_wait = 0.
@@ -405,8 +467,10 @@ func _physics_process(dt: float) -> void:
 		else:
 			_was_hooked = false
 			_was_down = false
+			_last_grip = Mode.FREE
 			_vertical = 0.
 			_reeling = 0.
+		_contact_speed = .0
 		_birds(dt)
 
 	var moving := active and not paused and not _runner.dead

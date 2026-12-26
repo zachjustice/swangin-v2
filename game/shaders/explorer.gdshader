@@ -12,6 +12,7 @@ instance uniform float protection : hint_range(0.0, 1.0) = 0.0;
 instance uniform float moon = 0.0;
 instance uniform vec3 sun = vec3(.4176,.6157,-.6683);
 instance uniform float marked = 0.0;
+instance uniform float surge = 0.0;
 varying float height;
 varying flat float finish;
 
@@ -62,5 +63,13 @@ void fragment() {
 	}
 	if (finish == 8.0) {
 		EMISSION += vec3(.61,.63,.60);
+	}
+	// Briefly ink the runner, keeping the shape legible against both sun and shade.
+	if (surge > .0) {
+		float brush = smoothstep(.41,.72,edge);
+		float gold = smoothstep(.70,.91,edge);
+		ALBEDO *= 1.-.82*surge;
+		EMISSION *= 1.-.72*surge;
+		EMISSION += surge*(vec3(.009,.025,.021)+brush*vec3(.45,.14,.026)+gold*vec3(.96,.86,.46));
 	}
 }
