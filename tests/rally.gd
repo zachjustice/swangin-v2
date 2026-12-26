@@ -70,7 +70,10 @@ func _plant(game: Canopy, previous: Vector3):
 		return
 	var wood: TriangleMesh = hit.collider.get_meta(&"bark")
 	var load := grip.progress<.5
-	var limb: Transform3D = last_pose[&"HandR" if load else &"BootL"]
+	var hand: Transform3D = last_pose[&"HandR"]
+	var elbow := rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(&"ElbowR"))
+	_expect((hand.origin-elbow.origin).angle_to(-hand.basis.y)<PI*.5,"right wrist supports the pull-up")
+	var limb: Transform3D = hand if load else last_pose[&"BootL"]
 	var tip := limb*(Vector3(-.024,-.08,0) if load else Vector3(0,-.079,-.212))
 	var origin := rig.global_position
 	if rig.is_physics_interpolated_and_enabled():

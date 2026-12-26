@@ -198,6 +198,12 @@ func shoulder(i: int) -> Vector3:
 	return Vector3(.026*s,.052,-.041)*reach+Vector3(.058*s,-.029,-.086)*across
 
 
+# As the shoulder passes over the trailing hand, tuck the elbow back
+# and pivot the fingers outward around the loaded palm on the slope.
+func _palm_turn(i: int) -> float:
+	return smoothstep(.135,.45,mantle) if _wood and i==1 else .0
+
+
 func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
 	var wall := Vector3(.271*s,1.525+.038*s,0)+step
 	# At the root of a bough the trunk can slope away by more than
@@ -222,6 +228,9 @@ func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
 	# Rotate from the vertical face of the bark to the top of the ledge.
 	var axis := Basis(Vector3.UP*s,Vector3.BACK,Vector3.RIGHT*s)
 	var wrist := Basis(Vector3.RIGHT,angle)*axis
+	var turn := _palm_turn(i)
+	if turn>.0:
+		wrist *= Basis(Vector3.RIGHT,-PI*.5*turn)
 	_wrists[i] = Transform3D(wrist,palm-wrist*Vector3(-.024*s,-.08,0))
 
 
@@ -248,7 +257,7 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 		wrist.origin.y += .12*sin(PI*release)
 	# The pole and hand define one hinge plane. A fixed shoulder axis
 	# would roll over when the elbows spread at the top of a pull-up.
-	var pole := Vector3(.99*s,-.32,.28)
+	var pole := Vector3(.99*s,-.32,.28).lerp(Vector3(-.22,-.32,1.),_palm_turn(i))
 	var target := (wrist.origin-shoulder).limit_length(upper+fore-.003)
 	var mid := IK.bend(target,pole,upper,fore)
 	var axis := pole.cross(target)
