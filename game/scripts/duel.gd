@@ -35,6 +35,7 @@ var free_look := false
 var _held_yaw := .0
 var _free_turn := .0
 var _quick_held := false
+var _quick_armed := false
 var _chase
 var scores: Array[int] = [0,0,0,0]
 var falls: Array[int] = [0,0,0,0]
@@ -256,6 +257,11 @@ func release_bindings() -> void:
 
 func _release_quick() -> void:
 	_quick_held = false
+	_disarm_quick()
+
+
+func _disarm_quick() -> void:
+	_quick_armed = false
 	quick_hook = false
 	quick_key = KEY_NONE
 	_quick_pending = KEY_NONE
@@ -319,6 +325,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					(player as Climber).swing_turn = .0
 			elif not _quick_held:
 				_quick_held = true
+				_quick_armed = true
 				# R and the modifier can arrive in reverse order in a single tick.
 				if _reset and _pressed.has(KEY_R):
 					_reset = false
@@ -344,14 +351,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not event.pressed and code==_tap_direction:
 			_tap_direction = KEY_NONE
 		if event.pressed and _quick_held:
+			# After a jump these chords still belong to Quick Cast until key-up.
+			if code in [KEY_Q,KEY_E,KEY_R,KEY_F]:
+				if _quick_armed:
+					_quick_pending = code
+				return
 			# Back can launch the first cast. Once attached it always steers.
-			if KEYS.has(code) and not (code==KEY_S and player.hooked):
+			if _quick_armed and KEYS.has(code) and not (code==KEY_S and player.hooked):
 				_quick_pending = code
 				_tap_direction = code
-			elif code in [KEY_Q,KEY_E,KEY_R,KEY_F]:
-				# A high cast must never reach the shared recall action.
-				_quick_pending = code
-				return
 		if code==KEY_F:
 			_grapple_keys = _grapple_keys|2 if event.pressed else _grapple_keys&~2
 	super(event)
@@ -815,7 +823,7 @@ func _jump_from_rope(hero: Climber, movement: Vector3):
 	hero.jump_from_rope(movement)
 	# A held cast cannot undo the jump. Require a fresh press on each
 	# device, even if several bindings were holding the same line.
-	_release_quick()
+	_disarm_quick()
 	_grapple_keys = 0
 	_hook_held = false
 	if controller:
