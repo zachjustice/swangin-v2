@@ -454,13 +454,17 @@ func brake_through_grip():
 # face. Vary the speed so both the free hand and loaded foot cross it.
 func fork_turn():
 	var rig := world.rigs[0]
-	for speed: float in [1.5,2.25,3.75]:
+	for route: Vector2 in [Vector2(1.5,0),Vector2(1.75,0),Vector2(2.25,-13),
+			Vector2(2.25,-5),Vector2(2.25,0),Vector2(3.75,0)]:
+		var speed := route.x
+		var arc := int(route.y)
 		hero.tuning.climb_speed = speed
 		setup_fall(OAK)
 		var last := {}
 		for tick in 105:
-			match tick:
-				27: pad.key(KEY_W,true)
+			if tick==27:
+				pad.key(KEY_W,true)
+			match tick-arc:
 				63: pad.key(KEY_D,true)
 				66: pad.key(KEY_W,false)
 				86: pad.key(KEY_D,false)
@@ -473,6 +477,10 @@ func fork_turn():
 				continue
 			for key: StringName in [&"HandR",&"HandL",&"BootR",&"BootL",&"ElbowR",&"ElbowL",&"KneeR",&"KneeL"]:
 				var pose := rig._frames[rig._bones[key]]
+				if key in [&"ElbowR",&"KneeR"] and tick>=66:
+					var point := rig.to_global(pose.origin)
+					var hit := run._ray(point+rig.global_basis.z*.6,point)
+					expect(hit.is_empty(),"%s inside bough at %.2fx turn %+d tick %d"%[key,speed,arc,tick])
 				if key in last:
 					var prior: Transform3D = last[key]
 					var rot := prior.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())

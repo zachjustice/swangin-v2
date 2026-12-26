@@ -12,6 +12,7 @@ const TOE := Vector3(0,-.079,-.212)
 
 var weight := .0
 var shift := Vector3.ZERO
+var balance := .0
 var hip := Vector3.ZERO
 var lean := .0
 var twist := .0
@@ -22,6 +23,7 @@ var phase := .0
 var _stride := STRIDE
 var _travel := Vector2.ZERO
 var _slope := .0
+var _corner := Vector2.ZERO
 var _mark: Array[Vector3] = [Vector3.INF,Vector3.INF,Vector3.INF,Vector3.INF]
 var _drift: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var _wrists: Array[Transform3D] = [Transform3D.IDENTITY,Transform3D.IDENTITY]
@@ -42,6 +44,7 @@ func reset():
 	mantle = .0
 	_travel = Vector2.ZERO
 	_slope = .0
+	_corner = Vector2.ZERO
 	_mark.fill(Vector3.INF)
 	_drift.fill(Vector3.ZERO)
 	phase = .0
@@ -89,8 +92,9 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	var breath := sin(2.91*clock)
 	# Fold over the leading knee as the capsule clears the rim, then stand up.
 	var fold := smoothstep(.03,.50,mantle)*(1.-smoothstep(.60,1.,mantle))
-	var sway := .071*gait
-	shift = Vector3(sway-.066*fold,-.029+.009*breath+.026*lift,
+	# Keep the tail on the rhythm of the climb as the hips avoid a side branch.
+	balance = .071*gait-.066*fold
+	shift = Vector3(balance,-.029+.009*breath+.026*lift,
 		-.057-.034*pull-.076*fold-.021*lift)
 	hip = Vector3(-.095-.44*fold,-.16*gait+.18*fold,-.071*gait-.102*fold)
 	lean = -.215-.11*pull-.55*fold-.044*lift
@@ -98,8 +102,12 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	# shoulders into reach so a high hand doesn't skate above the bark.
 	if not rim:
 		var depth := _depth(rig,Vector3(0,1.55,0))
+		# Pull back sooner when the trunk straightens in front of the muzzle.
+		var face := _depth(rig,Vector3(.11*_travel.x,1.64,0))
+		shift.z += .086*smoothstep(-.58,-.39,face)
 		var slope := clampf(-depth-.54,-.22,.875)
-		_slope = lerpf(_slope,slope,1.-exp(-23.*dt))
+		var steepen := smoothstep(.02,.24,_slope-slope)
+		_slope = lerpf(_slope,slope,1.-exp(-(23.+37.*steepen)*dt))
 	var incline := (1.-_ledge)*minf(.454,_slope)
 	shift.y += .059*_ledge*(1.-fold)
 	shift.z -= .415*incline+.17*(1.-_ledge)*maxf(.0,_slope-.36)
@@ -107,6 +115,20 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	# Leave space for the muzzle on the straight climb. Fold farther
 	# forward only when the face recedes above the supporting boot.
 	lean -= (.35+.70*smoothstep(.46,.72,_slope))*incline
+	# A second face beside the climber can pinch an elbow or a raised knee.
+	# Step away from it quickly and settle back as the bough passes.
+	for i in 2:
+		var side := float(2*i-1)
+		var tuck := .0
+		if not rim:
+			tuck = maxf(_side(rig,side,.75),_side(rig,side,1.2))
+		if tuck>_corner[i]:
+			_corner[i] = move_toward(_corner[i],tuck,dt*15.)
+		else:
+			_corner[i] = lerpf(_corner[i],tuck,1.-exp(-9.*dt))
+	shift.x += .24*(_corner.x-_corner.y)
+	# Stay within reach of the trunk even when it recedes behind a limb.
+	shift.z += lerpf(.11,-.09,smoothstep(.71,.87,_slope))*sqrt(maxf(_corner.x,_corner.y))
 	twist = .30*gait-.35*fold
 	look = Vector3(.27+.24*_travel.y-.53*fold,-.46*_travel.x-.12*gait,.069*gait)
 	var lip := rig.to_local(grip.lip) if rim else Vector3(0,1.80,-.54)
@@ -175,6 +197,16 @@ func _depth(rig: Node3D, point: Vector3, hand := false) -> float:
 	return rig.to_local(hit.position).z if hit else -INF
 
 
+func _side(rig: Node3D, side: float, height: float) -> float:
+	_probe.from = rig.to_global(Vector3(0,height,shift.z))
+	_probe.to = _probe.from+rig.global_basis*Vector3(.70*side,0,-.31)
+	_probe.collision_mask = 1
+	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
+	if not hit:
+		return .0
+	return 1.-smoothstep(.44,.69,absf(rig.to_local(hit.position).x))
+
+
 # The trunk turns under a planted glove. Keep the contact in world space,
 # easing out the remaining correction at lift-off or on a change of course.
 func _pin(rig: Node3D, i: int, point: Vector3, loaded: bool) -> Vector3:
@@ -195,7 +227,10 @@ func shoulder(i: int) -> Vector3:
 	var wrist := _wrists[i].origin
 	var reach := smoothstep(1.47,1.82,wrist.y)*weight
 	var across := smoothstep(.285,.51,absf(wrist.x))*smoothstep(.32,.58,_slope)*(1.-_ledge)*weight
-	return Vector3(.026*s,.052,-.041)*reach+Vector3(.058*s,-.029,-.086)*across
+	# Roll the shoulder back over the loaded glove on a lateral reach.
+	var tuck := smoothstep(.0,.19,.325-s*wrist.x)*absf(_travel.x)*(1.-_ledge)*weight
+	var lift := Vector3(.026*s,.052,-.041)*reach+Vector3(.058*s,-.029,-.086)*across
+	return lift+Vector3(-.104*s,.0,.093)*tuck
 
 
 # As the shoulder passes over the trailing hand, tuck the elbow back
@@ -206,6 +241,7 @@ func _palm_turn(i: int) -> float:
 
 func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
 	var wall := Vector3(.271*s,1.525+.038*s,0)+step
+	wall -= Vector3(.135*s+.55*step.x,.085,0)*_corner[i]
 	# At the root of a bough the trunk can slope away by more than
 	# an arm's length. Take the next hold lower on the same face.
 	wall.y -= .78*maxf(.0,_slope-.34)+.50*smoothstep(.29,.6,_slope)*step.y
@@ -269,6 +305,7 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 	# Fold the elbow down as the wrist draws level with the shoulder.
 	if _ledge==.0:
 		pole = pole.lerp(Vector3(.29*s,-.83,.96),smoothstep(-.27,-.08,target.z))
+	pole = pole.lerp(Vector3(-.20*s,-.94,.96),_corner[i])
 	var mid := IK.bend(target,pole,upper,fore)
 	var axis := pole.cross(target)
 	var arm := IK.along(mid,axis)
@@ -284,6 +321,7 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 
 func _foot(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, breath: float, dt: float):
 	var toe := Vector3(.283*s,.56-.012*s,.0)+step
+	toe -= Vector3(.121*s,.16,0)*_corner[i]
 	var depth := _depth(rig,toe) if mantle<.55 else -INF
 	# Keep the last reachable depth while the boot unloads off a steep face.
 	var reach := -.73-.236*smoothstep(.28,.59,_slope)
