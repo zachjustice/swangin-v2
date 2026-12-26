@@ -613,7 +613,7 @@ func _sweep() -> void:
 	if (player_controlled and get_slide_collision_count()>0
 			and (_reel_exit.is_finite() or is_on_ceiling() or (hooked and incoming.y>.0 and is_on_floor()))):
 		_finish_slide(start,incoming*get_physics_process_delta_time())
-		if not hooked and is_on_ceiling() and position.y< -Landing.RIM_DEPTH:
+		if is_on_ceiling() and position.y< -Landing.RIM_DEPTH:
 			_slide_from_crook(incoming)
 	if not player_controlled or incoming.length_squared()<16.:
 		return
@@ -645,7 +645,7 @@ func _sweep() -> void:
 # cancel even a sideways stride. Keep that stride and redirect a blocked
 # launch downhill. The next capsule sweep still checks the whole path.
 func _slide_from_crook(incoming: Vector3):
-	var launch := incoming.y>JUMP_SPEED*.85 or dash_cooldown==DASH_PERIOD
+	var launch := (not hooked and incoming.y>JUMP_SPEED*.85) or dash_cooldown==DASH_PERIOD
 	if not launch and (not grounded or _steer==Vector3.ZERO):
 		return
 	var shelf := KinematicCollision3D.new()
@@ -693,8 +693,33 @@ func rim_velocity(at: Vector3) -> Vector3:
 	return Vector3.UP.lerp(gap.normalized(),turn).normalized()*REEL_SPEED
 
 
+# A taut line on a sloping shelf can pin the capsule against both the
+# boards and a brace. Only a deliberate stride or dash can yield line.
+func _on_porch_shelf() -> bool:
+	if not player_controlled or not grounded or position.y>= -Landing.RIM_DEPTH or air_braking:
+		return false
+	if _steer==Vector3.ZERO and (recovering or dash_cooldown<=DASH_PERIOD-.45):
+		return false
+	var roof := KinematicCollision3D.new()
+	if not test_move(global_transform,Vector3.UP*.4,roof):
+		return false
+	return (roof.get_collider_shape_index()==1 and roof.get_normal().y<.0
+			and roof.get_collider().has_meta(&"bark"))
+
+
 func _constrain_rope(dt: float) -> void:
 	if not _reel_exit.is_finite():
+		if _on_porch_shelf():
+			# Keep the side step and angle it a little downhill. A fresh
+			# dash still enters the sweep at full speed and can hit wood.
+			if _steer!=Vector3.ZERO and dash_cooldown!=DASH_PERIOD:
+				var down := get_floor_normal().slide(Vector3.UP).normalized()
+				var stride := _steer.slide(down)+down*maxf(.25*_steer.length(),_steer.dot(down))
+				velocity = velocity.move_toward(stride*run_speed,54.*dt)
+			_sweep()
+			# Keep existing slack. Yield only what the capsule cleared.
+			rope_length = clampf(chest().distance_to(anchor),rope_length,MAX_ROPE)
+			return
 		super(dt)
 		return
 	velocity = rim_velocity(global_position)
