@@ -340,6 +340,30 @@ func porch_drop(z: float, speed: float) -> Sweep:
 	return sweep
 
 
+# Holding the brake brings the boom past the porch below the usual forecast speed.
+func braked_drop():
+	ready()
+	var p := run.player as Canopy.Duel.Climber
+	p.spawn(Vector3(0,4,-18.5))
+	p.velocity = Vector3.DOWN*p.tuning.brake_fall
+	lens.start(false)
+	lens._dolly = .0
+	lens.yaw = -PI
+	lens.pitch = -.12
+	pad.move(Vector2.RIGHT)
+	pad.key(KEY_V,true)
+	var sweep := Sweep.new()
+	for tick in 90:
+		await process_frame
+		if tick>0:
+			var old := sweep.last.origin
+			expect(lens._sweep(old,lens.position-old)==1.,"clear the boards while braking")
+		sweep.sample(lens)
+	pad.key(KEY_V,false)
+	expect(p.air_braking and p.position.y< -3. and lens.distance>4.,"brake past the porch and return to chase")
+	check_pass("Braked porch drop",sweep,2.,1.,.1)
+
+
 # Reel up from the tip and base of the low limb looking back towards the grove.
 # The boom has to round the porch before the runner reaches the deck.
 func climb():
@@ -592,6 +616,7 @@ func inspect():
 	# Farther from the lip, there is room to keep the full climber in view.
 	var open_drop := await porch_drop(-16.5,24.)
 	check_pass("Open porch drop",open_drop,3.,1.,.1)
+	await braked_drop()
 	await climb()
 	await bough_drop(1,25)
 	await bough_drop(1,27,-5.)
