@@ -15,6 +15,7 @@ var controls: Playback
 var observing := "--observe" in OS.get_cmdline_user_args()
 var failures := 0
 var tick := 0
+var last_pose := {}
 
 
 func _initialize():
@@ -40,6 +41,18 @@ func _expect(ok: bool, action: String):
 		var message := "Rally +%d missed %s"%[tick,action]
 		if observing: print(message)
 		else: push_error(message)
+
+
+# Check the visible joints in body space. A strike can change targets,
+# leave a grip or take a second KO before the first pose has unwound.
+func _follow_pose(rig: Canopy.Explorer):
+	for label: StringName in [&"HandL",&"HandR",&"BootL",&"BootR"]:
+		var pose := rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(label))
+		if last_pose.has(label):
+			var last: Transform3D = last_pose[label]
+			var turn := last.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
+			_expect(turn<1. and pose.origin.distance_to(last.origin)<.32,label+" follows through")
+		last_pose[label] = pose
 
 
 func _run():
@@ -82,6 +95,7 @@ func _run():
 			624: _expect(hero.grip.mode==Grip.MANTLE,"pull onto the fork")
 			648: _expect(hero.grounded,"stand on bark")
 		if run.state==run.ACTIVE:
+			_follow_pose(game.rigs[0])
 			var travel := eye.origin.distance_to(game.camera.position)
 			var angle := rad_to_deg(eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion))
 			if travel>step:

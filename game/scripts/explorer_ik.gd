@@ -52,13 +52,24 @@ static func flexion(relative: Basis, side: float) -> Basis:
 # During a change of grip the bend pole can pass through the limb. Transport
 # roll along the new arm axis first so the wrist stays on its mark. In open
 # flight the entire arm can ease into the new action.
-static func follow_arm(previous: Basis, target: Basis, pinned: bool, dt: float) -> Basis:
+static func follow_arm(previous: Basis, target: Basis, pinned: bool, dt: float, striking := false) -> Basis:
 	var limit := dt*26.
 	var dot := previous.x.dot(target.x)+previous.y.dot(target.y)+previous.z.dot(target.z)
 	if dot>=1.+2.*cos(limit):
 		return target
 	if pinned:
 		previous = Basis(Quaternion(previous.y,target.y))*previous
+	elif striking:
+		# A free fist can turn through half a roll as it extends. Travel
+		# straight into the hit, letting twist catch up around the limb.
+		var from := previous.y.normalized()
+		var to := target.y.normalized()
+		var swing := from.angle_to(to)
+		var axis := from.cross(to)
+		axis = previous.x.normalized() if axis.is_zero_approx() else axis.normalized()
+		previous = Basis(axis,minf(swing,limit))*previous
+		if swing>limit:
+			target = Basis(axis,limit-swing)*target
 	# Composed joints can accumulate slight scale drift. Blend only the rotations.
 	var start := previous.get_rotation_quaternion()
 	var goal := target.get_rotation_quaternion()

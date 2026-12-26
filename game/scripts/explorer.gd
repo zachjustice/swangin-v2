@@ -960,9 +960,10 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	var last_boot := _frames[_bones["Boot"+label]]
 	var previous := last_boot.origin
 	var boot := _solve_leg(label,pelvis,offset,pole,_ground.orient(i,angles),false)
-	# Keep the old mass and velocity at a knockout. This second solve only
-	# dresses the visible boots, and never feeds back into ground contacts.
-	if _wall.weight==.0 and _climb.weight==.0 and _strike.weight==.0 and _dive.weight==.0:
+	# This second solve leaves the fall capsules alone. A punch on a
+	# loaded line still needs a step onto the branch below the rope.
+	var stepping := _primary and actor.hooked and (actor.grounded or _arc.landing>.0)
+	if _wall.weight==.0 and _climb.weight==.0 and (_strike.weight==.0 or stepping) and _dive.weight==.0:
 		if actor.grounded and (actor.hooked or _arc.planted>.0):
 			var stance := ankle
 			var boot_angles := angles
@@ -984,7 +985,7 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 				stance = previous.move_toward(stance,14.*dt)
 			boot = _solve_leg(label,pelvis,stance-hip,pole,desired,true)
 		elif not actor.grounded and (hang>.0 or _release_time>.0 or _arc.brace>.0):
-			var weight := 1.-smoothstep(.73,1.,_burst)
+			var weight := maxf(1.-smoothstep(.73,1.,_burst),_arc.landing if stepping else .0)
 			var shape := ankle.lerp(_arc.ankle(ankle,s,leading,_tension),weight)
 			if not _first:
 				shape = previous.move_toward(shape,14.*dt)
@@ -996,7 +997,10 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			# A buffered launch can follow a single planted frame. Lift the
 			# boot from that position even if the flight blend is still high.
 			boot = _solve_leg(label,pelvis,previous.move_toward(boot.origin,12.*dt)-hip,pole,boot.basis,true)
-	if _arc.toe_time>.0 and not _first:
+	# Strike cues can change on the same tick that a loaded line hits
+	# a bough. Follow the new mark without snapping the trailing knee.
+	var carry := _strike.weight>.0 or (actor.hooked and not actor.grounded and (_arc.contact>.0 or _burst>.0))
+	if not _first and (_arc.toe_time>.0 or (_primary and carry)):
 		var leaving := _arc.toe_off(last_boot,boot,dt)
 		if leaving!=boot:
 			boot = _solve_leg(label,pelvis,leaving.origin-hip,pole,leaving.basis,true)
@@ -1238,14 +1242,14 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		_capsule("Arm"+label,upper_basis)
 		_capsule("Elbow"+label,fore_basis)
 		return
-	if not _first and _primary and _climb.weight==.0 and _strike.weight==.0:
-		# The throwing wrist can still sweep while the cable pays out.
-		# Carry the supporting glove through the same turn before it loads.
+	if not _first and _primary and (_climb.weight==.0 or actor.grip.mode==Climber.SurfaceGrip.Mode.FREE):
+		# A free hand can go straight from supporting a grip to striking.
+		# Only a fully loaded hand must reach its mark in one tick.
 		var pinned := actor.hooked and reaching>=.999
 		var sweep := dt*(1.1+.46*smoothstep(.44,.79,reaching)) if i==1 and actor.hooked and not pinned else dt
 		var target := clavicle.basis*upper_basis
-		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,sweep)
-		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,sweep)
+		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,sweep,_strike.weight>.0)
+		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,sweep,_strike.weight>.0)
 		if i==1 and _burst>.0 and _leap.shock>.0 and not pinned:
 			var stop := _leap.stop_fist(global_transform,shoulder,arm,fore,
 					-_rest[_bones[&"ElbowR"]].y,-_rest[_bones[&"HandR"]].y)
@@ -1253,7 +1257,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 			fore = stop[1]
 		upper_basis = clavicle.basis.inverse()*arm
 		fore_basis = arm.inverse()*fore
-		if hang>.0 and assist*hang<.99:
+		if (hang>.0 or _strike.weight>.0 or _climb.weight>.0) and assist*hang<.99:
 			var cuff := IK.follow_arm(_frames[_bones["Hand"+label]].basis,fore*palm_basis,false,dt*1.23)
 			palm_basis = fore.inverse()*cuff
 	_set_pose("Arm"+label,upper_basis)
