@@ -125,10 +125,8 @@ func play():
 		saw_pause = saw_pause or paused
 		if f in shots and not headless and not movie:
 			shot(f)
-		# On macOS a covered window can skip the turn from the title portrait
-		# to the arena. Each recorded frame still needs its own pose.
-		if not headless and (movie or f in shots) and not DisplayServer.window_can_draw():
-			RenderingServer.force_draw(false)
+			if not DisplayServer.window_can_draw():
+				RenderingServer.force_draw(false)
 		if f%60==0 or ("--trace" in args and f%4==0):
 			print(f," ",p.position.snapped(Vector3.ONE*.1)," v ",p.velocity.snapped(Vector3.ONE*.1)," hook ",p.hooked," dead ",p.dead," phase ",world.arena.phase," scores ",run.scores)
 		if quick and f>=410:

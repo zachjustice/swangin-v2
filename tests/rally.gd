@@ -7,7 +7,7 @@ const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Grip := Canopy.Duel.Climber.SurfaceGrip.Mode
 const HOLDS := [
-	[KEY_W,0,14],[KEY_ALT,49,100],[KEY_W,49,55],[KEY_D,171,189],[KEY_V,218,246],
+	[KEY_W,0,14],[KEY_ALT,49,100],[KEY_W,49,55],[KEY_D,171,189],
 	[KEY_ALT,258,275],[KEY_ALT,429,520],[KEY_W,600,649],[KEY_D,636,667],
 ]
 const TRACK := [[48,69],[213,245],[258,324],[336,395],[496,572],[668,746]]
@@ -23,6 +23,9 @@ func _initialize():
 
 
 func _drive():
+	# A desktop focus change clears the brake. Reassert the scripted hold
+	# without repeating edge-triggered actions such as jumps or casts.
+	if tick>=218 and tick<=246: controls.key(KEY_V,tick<246)
 	for interval in HOLDS:
 		if tick==interval[1] or tick==interval[2]:
 			controls.key(interval[0],tick==interval[1])
@@ -105,8 +108,6 @@ func _run():
 				turn = angle
 				turn_at = tick
 		eye = game.camera.transform
-		if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
-			RenderingServer.force_draw(false)
 	_expect(run.state==run.WON and run.scores[0]==5 and run.falls[0]==0,"win without a respawn")
 	_expect(step<1. and turn<6.,"continuous camera")
 	print("Rally  ",failures," differences  scores ",run.scores,

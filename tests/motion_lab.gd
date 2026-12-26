@@ -153,7 +153,10 @@ func _start():
 func _drive():
 	match drill:
 		"footwork":
-			if tick==5: _axis(JOY_AXIS_LEFT_X,.41)
+			# Focus loss clears the simulated stick and requires neutral first.
+			if tick>=5 and tick<36 and world.controller.move==Vector3.ZERO:
+				_axis(JOY_AXIS_LEFT_X,.0)
+				_axis(JOY_AXIS_LEFT_X,.41)
 			if tick==36: _axis(JOY_AXIS_LEFT_X,.0)
 			_key(KEY_A,40,60)
 			_key(KEY_D,60,75)
@@ -171,7 +174,8 @@ func _drive():
 			_key(KEY_ALT,48,97)
 			_key(KEY_W,48,54)
 			_key(KEY_S,60,66)
-			_key(KEY_V,68,77)
+			# A covered window can clear a brake held between these ticks.
+			if tick>=68 and tick<=77: pad.key(KEY_V,tick<77)
 		"swing":
 			_key(KEY_ALT,7,184)
 			_key(KEY_W,7,14)
@@ -371,10 +375,6 @@ func _run():
 			await physics_frame
 			_score()
 			_sample()
-			# macOS skips presentation under another window. The movie writer
-			# still saves the old frame, so explicitly draw the missing tick.
-			if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
-				RenderingServer.force_draw(false)
 		print(drill,"  apex ",snappedf(highest,.01),"  end ",hero.position.snapped(Vector3.ONE*.01),
 				"  max eye step ",snappedf(longest_step,.001)," m  turn ",snappedf(fastest_turn,.01),"°")
 	if log_file: log_file.close()
