@@ -341,6 +341,21 @@ func spring_with_forward():
 		pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
+func branch_seam():
+	await approach(OAK)
+	pad.key(KEY_W,true)
+	await ticks(36)
+	pad.key(KEY_D,true)
+	await ticks(3)
+	pad.key(KEY_W,false)
+	await ticks(20)
+	pad.key(KEY_D,false)
+	await ticks(5)
+	expect(hero.grip.mode==Mode.WALL and hero.position.y>10.5,"round the high seam on the middle oak")
+	await hold(KEY_S,1)
+	expect(hero.grounded and hero.grip.mode==Mode.FREE,"step onto the branch instead of vibrating in the seam")
+
+
 func overhang():
 	setup_fall(Vector3(-11,-5,-.5))
 	hero.velocity = Vector3(-9,-4,0)
@@ -446,6 +461,7 @@ func play():
 	await jump_to_bough(false)
 	await jump_to_bough(true)
 	await spring_with_forward()
+	await branch_seam()
 	await overhang()
 	await exits()
 	await brake_through_grip()

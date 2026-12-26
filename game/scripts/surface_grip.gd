@@ -183,13 +183,14 @@ func _travel(p: Actor, step: Vector3) -> Vector3:
 		if step.length_squared()<.0000001:
 			break
 		var hit := p.move_and_collide(step)
-		# Sliding up the underside of a limb would carry both hands out of
-		# reach of the trunk and leave no way to climb back down.
 		if not hit:
 			break
-		if mode==Mode.WALL and absf(hit.get_normal().y)>.65:
-			return hit.get_normal()
-		step = hit.get_remainder().slide(hit.get_normal())
+		# Stop below an overhang or on real footing. A steeper seam
+		# between trunk and limb still lets the boots slide around it.
+		var n := hit.get_normal()
+		if mode==Mode.WALL and (n.y<-.65 or n.y>=cos(p.floor_max_angle)):
+			return n
+		step = hit.get_remainder().slide(n)
 	return Vector3.ZERO
 
 
