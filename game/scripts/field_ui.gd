@@ -1074,7 +1074,17 @@ func _grip_label(pad: bool) -> String:
 		return "RT"
 	if session.quick_hook and session.player.hooked:
 		return ArenaKeys.label(book.bindings.quick_cast).to_upper()
-	return "F" if session.keyboard_hook else "LMB"
+	return "F" if session.keyboard_hook and not session.quick_cast_needs_release() else "LMB"
+
+
+func _quick_cast_hint(x: float,y: float,amount: float,recover: bool):
+	var key := ArenaKeys.label(book.bindings.quick_cast).to_upper()
+	if session.quick_cast_needs_release():
+		_hint(x,y,key,"RELEASE THEN CAST",amount,EMBER)
+	elif recover:
+		_hint(x,y,key+" + F","RECOVER",amount,EMBER)
+	else:
+		_hint(x,y,"HOLD "+key,"TAP W TO SWING",amount,MINT)
 
 
 func _recovery_hint(x: float,bottom: float,pad: bool):
@@ -1090,7 +1100,7 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 	var low := session.low_grip>.0 or p.position.y<level-.7
 	if low and not pad and not session.grip_blocked and not session.finding_grip():
 		if not p.hooked or session.low_grip>.0 or p.anchor.y<level:
-			_hint(x,bottom,ArenaKeys.label(book.bindings.quick_cast).to_upper()+" + F","RECOVER",ink,EMBER)
+			_quick_cast_hint(x,bottom,ink,true)
 			return
 		if session.quick_hook and session.quick_key==KEY_F and p.velocity.y>.0:
 			_hint(x,bottom,grip,"HOLD TO CLIMB",ink,MINT)
@@ -1129,7 +1139,8 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 	elif p.hooked and p.anchor.y<level:
 		_hint(x,bottom,grip,"AIM HIGHER & RECAST",ink)
 	elif p.hooked:
-		var reel := "LB" if pad else ("WHEEL UP" if session.quick_hook else "Q")
+		var wheel := session.quick_hook or session.quick_cast_needs_release()
+		var reel := "LB" if pad else ("WHEEL UP" if wheel else "Q")
 		_hint(x-142,bottom,reel,"REEL IN TO CLIMB",ink,EMBER)
 		_hint(x+107,bottom,grip,"RELEASE ON THE RISE",ink)
 	else:
@@ -1164,7 +1175,7 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 			_hint(c.x-136,bottom,"RT","HOLD TO SWING",_grapple_hint)
 			_hint(c.x+115,bottom,"X","DASH INTO RIVALS",_dash_hint)
 		else:
-			_hint(c.x-146,bottom,"HOLD "+ArenaKeys.label(book.bindings.quick_cast).to_upper(),"TAP W TO SWING",_grapple_hint,MINT)
+			_quick_cast_hint(c.x-146,bottom,_grapple_hint,false)
 			_hint(c.x+115,bottom,"LMB","HOLD TO GRAPPLE",_grapple_hint)
 		return
 	if p.hooked and session.elapsed<5. and (not _learned_switch or _quick_casts==2):
