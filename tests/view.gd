@@ -300,6 +300,16 @@ func porch_rescue():
 	check_pass("Porch rescue",sweep,2.36,1.1,6.)
 
 
+# On a descent past the lip, the boom padding can catch timber while
+# the eye and near plane still have room to interpolate.
+func ledge_clearance():
+	var eye := Vector3(10.01,5.27,9.23)
+	var step := Vector3(.13,-.23,.64)
+	expect(lens._sweep(eye,step)<1. and not lens._crosses_timber(eye,step),
+			"keep interpolating when only the boom padding touches the lip")
+	expect(lens._crosses_timber(eye+Vector3.DOWN*.19,step),"guard the near plane against a closer graze")
+
+
 # A straight drop past the porch can leave both views clear while the
 # interpolated eye crosses the boards between physics ticks.
 func porch_drop():
@@ -595,6 +605,7 @@ func inspect():
 	await take_over(5,24,105,KEY_F)
 	var previous := root.size
 	root.size = Vector2i(1280,720)
+	ledge_clearance()
 	await drifting_turn(1,25,50)
 	await drifting_turn(4,17,87,11.)
 	await turning_catch(70)

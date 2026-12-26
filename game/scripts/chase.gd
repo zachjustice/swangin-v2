@@ -60,6 +60,7 @@ var _script := false
 var _priming := false
 var _probe_ray := PhysicsRayQueryParameters3D.new()
 var _guard := PhysicsShapeQueryParameters3D.new()
+var _eye_guard := PhysicsShapeQueryParameters3D.new()
 var _shelters: Array[RID] = []
 var _on_line := false
 var _swing_side := .0
@@ -92,6 +93,9 @@ func setup(run: Duel):
 	for pole in session._grove.outposts.poles:
 		_shelters.append(pole.get_rid())
 	_guard.exclude = _shelters
+	_eye_guard.shape = SphereShape3D.new()
+	_eye_guard.exclude = _shelters
+	_eye_guard.collision_mask = _guard.collision_mask
 	_probe_ray.exclude = _guard.exclude
 	_probe_ray.collision_mask = _guard.collision_mask
 	current = true
@@ -541,7 +545,7 @@ func _physics_process(dt: float):
 	# A flick can put a clear view on the far side of a branch.
 	# Skip interpolation only if the eye would pass through the wood.
 	if _reset or (_manual and previous.distance_squared_to(position)>.25
-			and _sweep(previous,position-previous)<1.):
+			and _crosses_timber(previous,position-previous)):
 		reset_physics_interpolation()
 		_reset = false
 
@@ -596,10 +600,17 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 	return maxf(.0,hit*length-(.076 if hit<1. else .0))
 
 
-func _sweep(origin: Vector3, arm: Vector3) -> float:
-	_guard.transform = Transform3D(Basis.IDENTITY,origin)
-	_guard.motion = arm
-	return get_world_3d().direct_space_state.cast_motion(_guard)[0]
+# Bound the near plane through a turn without the boom's extra padding.
+func _crosses_timber(origin: Vector3, step: Vector3) -> bool:
+	var half := get_camera_projection().get_viewport_half_extents()
+	_eye_guard.shape.radius = sqrt(near*near+half.length_squared())
+	return _sweep(origin,step,_eye_guard)<1.
+
+
+func _sweep(origin: Vector3, arm: Vector3, guard := _guard) -> float:
+	guard.transform = Transform3D(Basis.IDENTITY,origin)
+	guard.motion = arm
+	return get_world_3d().direct_space_state.cast_motion(guard)[0]
 
 
 # Rank arms with cheap rays, then sweep the lens along the best one.
