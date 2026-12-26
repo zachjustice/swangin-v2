@@ -58,13 +58,13 @@ All three pull back and widen the view as you swing faster. Turn harder to see m
 
 ## Jumping, braking and climbing
 
-**On the rope**, let go to coast or press **Space** (gamepad **A**) to jump off. Hold for extra height. Release the grapple button before casting again. **S** or pulling the left stick back steers backward, even on a rope.
+**On the rope**, let go to coast or press **Space** (gamepad **A**) to jump off. Hold for extra height. Release the grapple button before casting again. After a Quick Cast jump, release Alt before casting again or pressing R to respawn. **S** or pulling the left stick back steers backward, even on a rope.
 
 If you hit a branch mid-swing, jump off just after impact to spring clear, then steer back toward the lip. You can do this even if you’ve used your double jump. Catch the edge and hold **W** or push the left stick forward to climb up.
 
 **Off the rope**, press **Space** or **A** to jump. Press again in the air for a double jump. A filled mint leaf above the dash meter means the extra jump is ready. Each successful grapple refills it, and jumping off the rope keeps it available.
 
-**Hold V** (gamepad **B**) to slow a swing or glide without using your jump. Holding the jump button after takeoff also eases you into a glide. The brake slows sideways drift and limits descent to **5 m/s**. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
+**Hold V** (gamepad **B**) to slow a swing or glide without using your jump. Holding the jump button after takeoff also eases you into a glide. The brake slows sideways drift. If you’re already falling faster than **5 m/s**, the brake eases you back toward that speed. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
 
 Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. A fast swing or dash can carry you faster. After releasing the rope, steer across your flight to turn with speed, pull back to stop, or let go of the direction to coast.
 
@@ -87,7 +87,7 @@ You can cast a new rope from either hold. If a railing blocks a pull-up, shimmy 
 - **Strike** — Hold right mouse or LT to track a rival. Dash with Shift or X.
 - **Score** — Reach 10 m/s and hit a rival moving more than 0.5 m/s slower. Either player’s shield forces a bounce.
 
-**How to Play** lists the keyboard and gamepad controls. To change **Free Look**, **Quick Cast** or **Air Brake**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking another action’s key swaps the two. Press Esc to cancel.
+**How to Play** lists the keyboard and gamepad controls. To change **Free Look**, **Quick Cast** or **Air Brake**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking another action’s key swaps the two. Press Esc to cancel. If you already used V for another action, check Air Brake here for the assigned key.
 
 ## Tuning a round
 
@@ -108,6 +108,6 @@ For an uninterrupted match, `make rally` records a five-KO round with simulated 
 
 See the [Three Oaks traversal report](docs/three-oaks/morning.md) for the changes, [matched replays](docs/three-oaks/traversal.md) and remaining playtests. To compare the optional [release marker](docs/three-oaks/release.md) with the usual path, run `godot --path game -- --no-save --release-preview`.
 
-The [project guide](AGENTS.md) covers testing and visual review. See the [movement playtest](docs/three-oaks/steering.md) for the camera comparison, landing checks and recovery drills, and the [Three Oaks playtests](docs/three-oaks/integration.md) for earlier results. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
+The [project guide](AGENTS.md) covers testing and visual review. See the [movement playtest](docs/three-oaks/timberline.md) for the camera comparison, landing checks and recovery drills, and the [Three Oaks playtests](docs/three-oaks/integration.md) for earlier results. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
 
 `make check` uses a short five-KO round for the recorded match. To play through the full default target with simulated input after import, run `godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16 --target=100 --no-save`.
