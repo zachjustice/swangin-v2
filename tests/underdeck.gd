@@ -130,37 +130,43 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	pad.key(KEY_ALT,false)
 
 
-# Release before the assisted turn, with boots on the crook and the
-# boards overhead. A stride, jump or dash must still leave the pinch.
-func _let_go(key: Key, slack := false):
+# Boots on the crook, boards overhead. Test both letting go before the
+# assisted turn and keeping the same line after a manual reel.
+func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
 	if not _cast(YELLOW_START,YELLOW_VELOCITY,23):
 		failures += 1
 		push_error("Yellow approach obstructed")
 		return
 	for tick in 20:
 		run._control(DT)
-	if slack:
+	if wheel!=MOUSE_BUTTON_NONE:
 		var rope := hero.rope_length
-		pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
-		pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,false)
+		pad.mouse(wheel,true)
+		pad.mouse(wheel,false)
 		run._control(DT)
 		run._wheel = .0
-		if hero.recovering or is_finite(run._climb_to) or hero.rope_length<=rope:
+		if wheel==MOUSE_BUTTON_WHEEL_DOWN and (hero.recovering
+				or is_finite(run._climb_to) or hero.rope_length<=rope):
 			failures += 1
 			push_error("Paying out should give slack and stop recovery")
-	pad.key(KEY_ALT,false)
-	for tick in 16:
-		run._control(DT)
+	if not attached:
+		pad.key(KEY_ALT,false)
+		for tick in 16:
+			run._control(DT)
 	var start := hero.position
+	var anchor := hero.anchor
 	pad.key(key,true)
-	for tick in 60:
+	var held_dash := attached and key==KEY_SHIFT
+	for tick in (20 if held_dash else 60):
 		run._control(DT)
 		run._jump = false
 		run._dash_requested = false
 	pad.key(key,false)
-	if hero.hooked or start.distance_to(hero.position)<.7:
+	var escaped := hero.hooked==attached and start.distance_to(hero.position)>=.7
+	if not escaped or (attached and hero.anchor!=anchor) or (held_dash and hero.dash_cooldown<=.0):
 		failures += 1
-		push_error("Trapped after release with "+OS.get_keycode_string(key))
+		push_error("Trapped with %s, wheel %d, attached %s"%[OS.get_keycode_string(key),wheel,attached])
+	pad.key(KEY_ALT,false)
 
 
 func play():
@@ -196,8 +202,11 @@ func play():
 				"low cast "+OS.get_keycode_string(key),true,key)
 	_recover(1,Vector3(.7727,-4.449587,-30.11932),Vector3(-3.238332,-.11273,9.421901),4,"flat orbit",true)
 	for key: Key in [KEY_SPACE,KEY_SHIFT,KEY_W,KEY_D]:
-		_let_go(key)
-	_let_go(KEY_SPACE,true)
+		_shelf(key)
+	_shelf(KEY_SPACE,MOUSE_BUTTON_WHEEL_DOWN)
+	for wheel: MouseButton in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		_shelf(KEY_SHIFT,wheel,true)
+		_shelf(KEY_S,wheel,true)
 	if pockets!=10:
 		failures += 1
 		push_error("Only %d of 10 trapped approaches reached safety"%pockets)
