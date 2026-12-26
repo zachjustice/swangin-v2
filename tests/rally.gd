@@ -73,6 +73,12 @@ func _plant(game: Canopy, previous: Vector3):
 	var hand: Transform3D = last_pose[&"HandR"]
 	var elbow := rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(&"ElbowR"))
 	_expect((hand.origin-elbow.origin).angle_to(-hand.basis.y)<PI*.5,"right wrist supports the pull-up")
+	if not load:
+		var knee: Transform3D = last_pose[&"KneeR"]
+		var ankle: Transform3D = last_pose[&"BootR"]
+		var gap := Geometry3D.get_closest_points_between_segments(
+				hand.origin,rig.to_local(rig.tips[2]),knee.origin,ankle.origin)
+		_expect(gap[0].distance_to(gap[1])>.13,"trailing fingers clear the shin")
 	var limb: Transform3D = hand if load else last_pose[&"BootL"]
 	var tip := limb*(Vector3(-.024,-.08,0) if load else Vector3(0,-.079,-.212))
 	var origin := rig.global_position
