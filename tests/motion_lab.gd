@@ -8,6 +8,7 @@ const Canopy := preload("res://scripts/canopy.gd")
 const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
+const RECOVERY_TICK := {"yellow":12, "blue":26, "underpass":28}
 const LENGTH := {
 	"footwork":150, "jump":152, "relay":144, "swing":206, "dash":116,
 	"trunk":158, "mantle":104, "leap":108, "drop":104, "rail":94, "crash":120,
@@ -94,10 +95,20 @@ func _start():
 			hero.velocity = Vector3(-8,-3,0)
 			offset = Vector3(1.65,.58,-3.77)
 			yaw = PI*.5
-		"yellow","blue":
-			var yellow := drill=="yellow"
-			hero.spawn(Vector3(-3.53,-2.5077,25.67) if yellow else Vector3(-5.69,-2.3949,-25.37))
-			offset = Vector3(-3.52,-1.1,2.66 if yellow else -2.66)
+		"yellow":
+			hero.spawn(Vector3(-3.53,-2.5077,25.67))
+			offset = Vector3(-3.52,-1.1,2.66)
+		"blue":
+			hero.spawn(Vector3(3.576882,-2.578618,-25.79234))
+			hero._coyote_time = .0
+			hero.velocity = Vector3(-20.60052,4.291822,-7.425464)
+			# Sweep from open air. A stationary capsule can start inside one-sided bark.
+			var approach := hero.velocity.normalized()*18.
+			var prior := hero.global_transform
+			prior.origin -= approach
+			_expect(approach!=Vector3.ZERO and not hero.test_move(prior,approach)
+					and not hero.test_move(hero.global_transform,Vector3.ZERO,null,.001,true),"clear blue approach")
+			offset = Vector3(2.4,-1.1,-3.65)
 		"underpass":
 			# A shallow dive from open air reaches the yellow truss.
 			hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
@@ -183,7 +194,7 @@ func _drive():
 		"rail":
 			if tick in [30,49]: pad.press(KEY_SPACE)
 		"yellow","blue","underpass":
-			var recover := 28 if drill=="underpass" else 12
+			var recover: int = RECOVERY_TICK[drill]
 			_key(KEY_ALT,recover,recover+149)
 			if tick==recover: pad.press(KEY_F)
 		"crash":
@@ -259,7 +270,7 @@ func _score():
 			if tick==37: _expect(mode==Mode.LEDGE and hero.grip.blocked,"rail blocks mantle")
 			if tick==49: _expect(mode==Mode.FREE and v.y>8.,"escape blocked pull")
 		"yellow","blue","underpass":
-			var recover := 28 if drill=="underpass" else 12
+			var recover: int = RECOVERY_TICK[drill]
 			if tick==recover-1: _expect(hero.position.y< -1.8 and not hero.hooked,"approach from below")
 			if tick==recover: _expect(hero.hooked,"catch under porch")
 			if tick==recover+146: _expect(highest>.0,"get above the boards")
@@ -349,6 +360,7 @@ func _run():
 		if only!="" and name!=only:
 			continue
 		drill = name
+		tick = 0
 		await _start()
 		for f in LENGTH[name]:
 			tick = f
