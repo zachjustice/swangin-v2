@@ -798,7 +798,7 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 	if aim_help and key==KEY_W and pull==Climber.Pull.NORMAL:
 		axis = _high.straight_axis(hero,point,pull,view*Vector3.FORWARD,movement)
 	hero.launch_hook(point,pull)
-	hero.recovering = key==KEY_F
+	hero.recovering = key==KEY_F and hero.position.y<=.5
 	hero.cast_axis = axis
 	grappled.emit(point)
 
@@ -899,10 +899,15 @@ func _control(delta: float) -> void:
 	if controller and wind==0.:
 		wind = controller.wind
 	reel_input = wind
-	# Manual reeling always replaces automatic take-up. Shortening a
-	# recovery cast can still round a brace. Paying out cancels that too.
-	if not quick_hook or hero.position.y>.5 or wind>.0 or _wheel>.0:
-		hero.recovering = false
+	# A crest over empty air can lead straight back to a brace. Wait for
+	# footing or a line short enough to keep the whole swing above deck.
+	if hero.recovering:
+		var landed := hero.grounded and hero.position.y>=-hero.floor_snap_length
+		var clear := hero.position.y>=.0 and hero.anchor.y-hero.rope_length>=Actor.CHEST_OFFSET.y
+		if not quick_hook or landed or clear or wind>.0 or _wheel>.0:
+			hero.recovering = false
+	# Either reel direction stops automatic take-up. Only paying out
+	# also cancels the turn around a brace.
 	if hero.position.y>=_climb_to or hero.rope_length<3.5 or wind!=.0 or _wheel!=.0:
 		_climb_to = -INF
 	else:
