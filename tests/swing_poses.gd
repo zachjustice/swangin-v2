@@ -87,6 +87,9 @@ func _observe(f: int):
 	if f<509:
 		return
 	_expect(hero.grounded and hero.hooked==(f<538),"lost fork stance at %d"%f)
+	if f==537 or f==541:
+		var curl := _joint(&"HandR").basis.y.angle_to(_joint(&"GripR").basis.y)
+		_expect(curl>.9 if hero.hooked else curl<.3,"grip missed the slack release at %d"%f)
 	if hero.hooked:
 		_expect(hero.rope_length>hero.chest().distance_to(hero.anchor)+.12,"lost slack at %d"%f)
 	_expect(_on_bark(_joint("BootL")) or _on_bark(_joint("BootR")),"unsupported soles at %d"%f)
@@ -226,6 +229,24 @@ func _graze():
 		_expect(_joint(key).origin.y<.25,key+" carried the tumble into respawn")
 
 
+# Jump at the bottom of a hard landing, while the chest is still folded.
+func _rebound():
+	route = "rebound"
+	await _prepare()
+	hero.spawn(hero.position+Vector3.UP*3.1)
+	hero.velocity = Vector3.DOWN*14.
+	var head := Vector3.INF
+	for f in 26:
+		if f==17: pad.press(KEY_SPACE)
+		await physics_frame
+		if f==16: _expect(hero.grounded,"missed landing")
+		if f==17: _expect(not hero.grounded and hero.velocity.y>9.,"late push-off")
+		var at := rig._frames[rig._bones.Head].origin
+		if head.is_finite():
+			_expect(head.distance_to(at)<.14,"head snapped on rebound at %d"%f)
+		head = at
+
+
 func _play():
 	if "--late-return" in args:
 		await super()
@@ -257,5 +278,6 @@ func _play():
 	await _run("outer","panda",167)
 	await _run("lip","fox",70)
 	await _graze()
+	await _rebound()
 	print("Swing poses  ",failures," failures")
 	world.shutdown(1 if failed else 0)

@@ -39,6 +39,7 @@ const UP := Vector3.UP
 const PALM := Vector3(-.028,-.082,.004)
 const FORWARD := Vector3.FORWARD
 const CONTACT_FADE := 15.
+const GRIP_RELEASE := .2
 
 
 var actor: Actor
@@ -137,6 +138,7 @@ var _through := 0.0
 var _flair := 0.0
 var _impact_time := 1.0
 var _impact_load := .0
+var _landing_fold := .0
 var _support := Vector3.ZERO
 var _warning := 0.0
 var _stagger := 0.0
@@ -340,7 +342,7 @@ func _physics_process(dt: float) -> void:
 
 	# Blend poses across ticks to avoid snapping from a run to a full hang.
 	_flight = move_toward(_flight,0.0 if actor.grounded else 1.0,dt*(10 if actor.grounded else 7))
-	_grip = move_toward(_grip,float(actor.hooked),dt*(10 if actor.hooked else 5))
+	_grip = move_toward(_grip,float(actor.hooked),dt*(10. if actor.hooked else 1./GRIP_RELEASE))
 	var falling := smoothstep(7.8,17.,-velocity.y)*_flight*(1-_grip)*(1-_preplant)
 	_drop = lerpf(_drop,falling if not actor.dead else 0.,1-exp(-13*dt))
 	# Hold the attack pose until the climber veers off or plants a foot.
@@ -569,6 +571,7 @@ func _reset_motion():
 	_land_rate = 0
 	_impact_time = 1
 	_impact_load = .0
+	_landing_fold = .0
 	_brace = 0.
 	_held = false
 	_preplant = 0
@@ -683,7 +686,20 @@ func _locomotion(speed: float, dt: float):
 	lean -= (.111+.066*_leap.fall)*float_step*_leap.forward+.409*brake
 	tilt -= .14*_leap.bank*float_step
 	tilt -= .049*step+.132*run*_gait.toward.x
-	lean -= .327*sink+.065*_preplant
+	var fold := .327*sink
+	if _primary and not actor.hooked and _strike.weight==.0 and _leap.shock==.0:
+		# Brace before a hard drop. Fold with the landing spring and let
+		# the shoulders rise as the next stride passes under the body.
+		var prepare := _preplant*smoothstep(9.,14.,-actor.velocity.y)
+		var load := smoothstep(.48,.91,_impact_load)*(1.-smoothstep(.073,.17,_impact_time))
+		var stride := maxf(_leap.stride,_gait.sprint*_gait.pace)
+		lean -= .14*prepare*(1.-stride)
+		fold += (.155-.97*_land)*load*(1.-stride)
+	# A jump or cast can lift the feet before the chest has unfolded.
+	if _primary and not actor.grounded and _burst==.0:
+		fold = move_toward(_landing_fold,.0,dt*12.)
+	_landing_fold = fold
+	lean -= fold+.065*_preplant
 	lean -= .134*cast
 	tilt += .079*cast
 	lean += hang*clampf(.14+tug.z*.29-.19*reach+.08*_tension,-.39,.37)-_flight*.13*lift
@@ -1154,7 +1170,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		upper.x -= .28*_arc.cast
 		elbow.x += .39*_arc.cast
 	if _release_time>0:
-		# Open the throwing hand last on rebound. Windmill briefly on a missed catch.
+		# Windmill briefly on a missed catch.
 		var lift := smoothstep(.025,.19,_release_time)*(1-smoothstep(.20,.54,_release_time))
 		upper = upper.lerp(Vector3(-.48+.33*s,-.18*s,s*(1.43+.19*s)),lift)
 		var beat := _release_time*9.1+s*1.4
@@ -1251,10 +1267,25 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		var pole := Vector3.ZERO if physical else shoulders*Vector3(s*1.3,-.97,-.14)
 		var arm := IK.reach(clavicle.basis*upper_basis,fore_basis,target,s,
 				reaching,humerus,radius,_wall.weight,_wall.release,pole)
-		upper_basis = clavicle.basis.inverse()*arm[0]
-		fore_basis = arm[0].inverse()*arm[1]
 		fingers = lerpf(fingers,.97,reaching)
 		palm_basis = Basis.from_euler(palm.lerp(Vector3(-.62,.14*s,-.123*s),reaching))
+		if (_primary and not physical and i==1 and not actor.hooked
+				and _strike.weight==.0 and _leap.shock==.0):
+			# Landing ends the aerial swing. The grip still fades, even if
+			# the next stride carries the player off the bough.
+			var elapsed := _release_time if _release_time>.0 else GRIP_RELEASE*(1.-_grip)
+			var release := (1.-_burst)*(1.-_wall.release)*(1.-_climb.weight)
+			release *= 1.-smoothstep(.12,GRIP_RELEASE,elapsed)
+			var open := release*smoothstep(.0,.066,elapsed)
+			reaching *= 1.-open
+			fingers = lerpf(fingers,.09,open)
+			if _release_time>.0:
+				# Roll palm down as the forearm swings past the cheek.
+				var sweep := -arm[1].y
+				sweep.y = minf(sweep.y,-.09)
+				arm[1] = arm[1].slerp(IK.along(sweep,UP),release*smoothstep(.05,.122,_release_time))
+		upper_basis = clavicle.basis.inverse()*arm[0]
+		fore_basis = arm[0].inverse()*arm[1]
 		if assist>0:
 			palm_basis = palm_basis.slerp(arm[1].inverse()*cuff,assist*hang)
 	if actor.name==&"Plum" and i==1 and _flight<1.:

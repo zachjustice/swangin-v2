@@ -131,8 +131,30 @@ func _jump():
 	_last[&"Head"] = head
 	if _touch>=0:
 		_low = minf(_low,hip.y)
+		var lean := atan2(hip.z-head.z,head.y-hip.y)
+		if tick==_touch:
+			_expect(lean>deg_to_rad(10),"chest stayed upright on landing")
+		if tick==_touch+5:
+			_expect(lean>deg_to_rad(29),"shoulders did not follow the knees into compression")
+		if tick==_touch+10:
+			_expect(lean<deg_to_rad(21),"chest stayed folded over the next stride")
 		if tick==_touch+16:
 			_expect(_hip.y-_low>.13 and hip.y>_low+.09,"missing landing compression or rebound")
+
+
+func _release():
+	var elapsed := tick-(80 if drill=="relay" else 184)
+	var hand := _joint(&"HandR")
+	var curl := hand.basis.y.angle_to(_joint(&"GripR").basis.y)
+	if elapsed==-1:
+		_expect(hero.hooked and curl>.9,"opened the grip before leaving the line")
+	if elapsed==0:
+		_expect(not hero.hooked and curl<.88,"kept a closed fist on release")
+	if elapsed==3:
+		_expect(curl<.3,"fingers stayed curled after release")
+	if drill=="swing" and elapsed>=6 and elapsed<=11:
+		var tip := _joint(&"FingersR")*Vector3(0,-.033,0)
+		_expect(hand.basis.x.y>.5 and tip.y<_joint(&"Head").origin.y,"palm flipped up across the face")
 
 
 func _collision():
@@ -221,6 +243,8 @@ func _sample_pose(draw: bool):
 		_stride()
 	if drill in ["swing","dash","relay","yellow","blue"]:
 		_follow([&"HandL",&"HandR"],hero.hooked,.8)
+	if drill in ["swing","relay"]:
+		_release()
 	if drill in ["swing","blue"]:
 		# Follow toe-off from the fork and the low kick on rope release.
 		_follow([&"BootL",&"BootR",&"KneeL",&"KneeR"],true,.95)
