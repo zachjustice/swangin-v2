@@ -283,6 +283,10 @@ func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
 	# At the root of a bough the trunk can slope away by more than
 	# an arm's length. Take the next hold lower on the same face.
 	wall.y -= .78*maxf(.0,_slope-.34)+.50*smoothstep(.29,.6,_slope)*step.y
+	# A long stride can carry the free glove across two faces at the fork.
+	# Ease its lift before casting, leaving planted palms on their marks.
+	if _ledge==.0 and weight==1. and _stride>2.*STRIDE and not is_zero_approx(step.z):
+		wall.y = move_toward(_wrists[i].origin.y+.08,wall.y,.12)
 	var depth := _depth(rig,wall,true) if _ledge<1. else -INF
 	wall.z += clampf(depth,-1.375,-.31) if is_finite(depth) else -.54-_slope
 	# A grazing ray can skip from a branch to the trunk behind it.

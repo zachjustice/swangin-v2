@@ -476,21 +476,24 @@ func brake_through_grip():
 # face. Vary the speed so both the free hand and loaded foot cross it.
 func fork_turn():
 	var rig := world.rigs[0]
-	for route: Vector2 in [Vector2(1.5,0),Vector2(1.75,0),Vector2(2.25,-13),
-			Vector2(2.25,-5),Vector2(2.25,0),Vector2(3.75,0)]:
-		var speed := route.x
-		var arc := int(route.y)
+	# Speed, turn direction and ticks for turning, releasing W and ending the turn.
+	for route in [[1.5,KEY_D,63,66,86],[1.75,KEY_D,63,66,86],[2.25,KEY_D,50,53,73],
+			[2.25,KEY_D,58,61,81],[2.25,KEY_D,63,66,86],[3.75,KEY_D,63,66,86],
+			[3.75,KEY_A,54,66,81],[4.,KEY_A,54,66,81]]:
+		var speed: float = route[0]
+		var side: Key = route[1]
+		var start: int = route[2]
+		var release: int = route[3]
+		var stop: int = route[4]
 		hero.tuning.climb_speed = speed
 		setup_fall(OAK)
 		var last := {}
 		for tick in 105:
-			if tick==27:
-				pad.key(KEY_W,true)
-			match tick-arc:
-				63: pad.key(KEY_D,true)
-				66: pad.key(KEY_W,false)
-				86: pad.key(KEY_D,false)
-				91: pad.key(KEY_S,true)
+			if tick==27: pad.key(KEY_W,true)
+			if tick==start: pad.key(side,true)
+			if tick==release: pad.key(KEY_W,false)
+			if tick==stop: pad.key(side,false)
+			if tick==stop+5: pad.key(KEY_S,true)
 			await physics_frame
 			if tick==60:
 				expect(hero.grip.mode==Mode.WALL,"reach the fork at %.2fx"%speed)
@@ -502,7 +505,7 @@ func fork_turn():
 				if key in [&"ElbowR",&"KneeR"] and tick>=66:
 					var point := rig.to_global(pose.origin)
 					var hit := run._ray(point+rig.global_basis.z*.6,point)
-					expect(hit.is_empty(),"%s inside bough at %.2fx turn %+d tick %d"%[key,speed,arc,tick])
+					expect(hit.is_empty(),"%s inside bough at %.2fx turn %d tick %d"%[key,speed,start,tick])
 				if key in last:
 					var prior: Transform3D = last[key]
 					var rot := prior.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
