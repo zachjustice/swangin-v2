@@ -788,8 +788,13 @@ func _follow_arc(origin: Vector3,prev: Vector3,choice: Vector3,want: Vector3,
 	if jump>turn and prev.length_squared()>.99 and not _reset:
 		adjusted = prev.slerp(choice,turn/jump)
 		for scale_up: float in [1.75,2.55]:
-			if _probe(origin,adjusted*eye)>2.58:
+			var clearance := _probe(origin,adjusted*eye)
+			if clearance>2.58:
 				break
+			# A probe can start against the underside of a deck. Keep the
+			# gentle turn if the actual lens can clear the full arm.
+			if clearance<.25 and _sweep(origin,adjusted*eye)>=1.:
+				return adjusted
 			adjusted = prev.slerp(choice,minf(1.,turn*scale_up/jump))
 	# Two clear angles can straddle a trunk. Wait for a clear path between them.
 	if not _reset and _probe(origin,adjusted*eye)<minf(3.13,eye):
@@ -816,6 +821,11 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 	var room := _travel(origin,adjusted*4.81)
 	# Slip around a nearby edge before an abrupt cut to a shorter boom.
 	var target := minf(distance,4.71)
+	if target-room>.50 and prev.dot(adjusted)>.98:
+		var half := prev.slerp(adjusted,.5)
+		if _sweep(origin,half*target)>=1.:
+			_arc = half
+			return target
 	if target-room>.65:
 		var tilt := prev.cross(Vector3.UP).normalized()
 		if tilt==Vector3.ZERO:
@@ -1056,14 +1066,16 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 			if step<1.:
 				future = origin+ahead*step
 				forecast = _travel(future,arm)
-	# A glancing branch tip can clip the boom for a single tick on a fast turn.
-	# Try clearing it by less than the lens radius before pulling the camera in.
+	# A thin bough can graze the boom for several ticks on a fast reel.
+	# Slip over or under it while easing in to the shorter safe distance.
 	if future!=origin and remaining+.65<minf(distance,forecast):
-		var lifted := arm+Vector3.UP*.10
-		if _sweep(origin,lifted)>=1.:
-			arm = lifted
-			remaining = arm.length()
-			forecast = _travel(future,arm)
+		for height_shift: float in [.10,-.18]:
+			var nearby := arm+Vector3.UP*height_shift
+			if _sweep(origin,nearby)>=1.:
+				arm = nearby
+				forecast = minf(remaining,_travel(future,arm))
+				remaining = arm.length()
+				break
 	# During a manual turn keep the viewing ray under the player's control.
 	# A shorter boom can pass a trunk without orbiting back against the mouse.
 	if _manual:
