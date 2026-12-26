@@ -892,7 +892,7 @@ func _secondary(wind: float, hang: float, dt: float):
 	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
 	turn -= .22*_arc.cast
 	if _climb.weight>.0:
-		turn -= 2.65*_climb.shift.x*_climb.weight
+		turn -= 2.65*_climb.balance*_climb.weight
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
 	var root := _tail.follow(Vector3(clampf(pitch,-.11,.15),turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
