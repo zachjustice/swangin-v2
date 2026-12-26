@@ -1,6 +1,7 @@
 extends Node
 ## Keep pad state separate so releasing one binding preserves the others.
 
+const Grip := preload("res://scripts/surface_grip.gd")
 const MOVE_DEADZONE := .18
 const LOOK_DEADZONE := .16
 const TRIGGER_ON := .35
@@ -253,7 +254,7 @@ func _axis(axis: JoyAxis, value: float):
 				return
 			var stick := _stick(_left, MOVE_DEADZONE)
 			if _playing:
-				if move.z <= .5 and stick.y > .5:
+				if move.z <= Grip.LEDGE_TILT and stick.y > Grip.LEDGE_TILT:
 					_run._drop_requested = true
 				move = Vector3(stick.x, .0, stick.y)
 				using_pad = using_pad or move != Vector3.ZERO

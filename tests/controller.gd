@@ -674,13 +674,18 @@ func interruptions():
 	axis(JOY_AXIS_LEFT_X, .0)
 
 
-func shimmy(use_pad: bool, duration := 7, strength := 1.):
+func catch_rim():
 	await restart()
 	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
 	var hero := run.player as Canopy.Duel.Climber
 	hero.spawn(Vector3(5.5,-.6,22.7))
 	hero.velocity = Vector3(-8,-3,0)
 	await ticks(22)
+
+
+func shimmy(use_pad: bool, duration := 7, strength := 1.):
+	await catch_rim()
+	var hero := run.player as Canopy.Duel.Climber
 	if use_pad: axis(JOY_AXIS_LEFT_X,strength)
 	else: keyboard.key(KEY_D,true)
 	await ticks(duration)
@@ -750,6 +755,44 @@ func ledge_exits():
 		expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"up wins over shimmy momentum")
 		if use_pad: axis(JOY_AXIS_LEFT_Y,.0)
 		else: keyboard.key(KEY_W,false)
+
+
+func partial_stick():
+	var hero := run.player as Canopy.Duel.Climber
+	var grip := hero.grip
+	# A light sideways press moves the ranger. The hint and jump must
+	# follow that motion even if the thumb releases just before A.
+	for strength: float in [.20,.25,-.32]:
+		await catch_rim()
+		var start := hero.position
+		axis(JOY_AXIS_LEFT_X,strength)
+		await ticks(24)
+		var moving := absf(strength)>.2
+		var travel := (hero.position-start).dot(Vector3.UP.cross(grip.normal))
+		expect(grip.mode==grip.Mode.LEDGE and (absf(travel)>.1)==moving,"slow shimmy or neutral drift")
+		expect(grip.jumps_away(Vector2(pad.move.x,0))==moving,"hint follows a slow shimmy")
+		if strength<.0:
+			axis(JOY_AXIS_LEFT_X,.0)
+			await ticks(2)
+		tap(JOY_BUTTON_A)
+		await ticks(1)
+		if moving:
+			expect(grip.mode==grip.Mode.FREE and hero.velocity.y>9.,"leap from a slow shimmy")
+		else:
+			expect(grip.mode==grip.Mode.MANTLE,"small stick drift keeps the resting pull-up")
+		axis(JOY_AXIS_LEFT_X,.0)
+	# The same diagonal input should drop whether a tick sees it held or released.
+	for held in [false,true]:
+		await shimmy(true,8,.75)
+		axis(JOY_AXIS_LEFT_Y,.32)
+		await ticks(1)
+		expect(grip.mode==grip.Mode.LEDGE,"shallow diagonal keeps the grip")
+		axis(JOY_AXIS_LEFT_Y,.48)
+		if held: await ticks(1)
+		axis(JOY_AXIS_LEFT_Y,.0)
+		await ticks(1)
+		expect(grip.mode==grip.Mode.FREE and hero.velocity.y<.0,"tap and hold agree on dropping")
+		axis(JOY_AXIS_LEFT_X,.0)
 
 
 func dash_buffer():
@@ -857,6 +900,7 @@ func play():
 	await deliberate_reset()
 	await interruptions()
 	await ledge_exits()
+	await partial_stick()
 	await dash_buffer()
 	await hotplug()
 	await finish_menu()
