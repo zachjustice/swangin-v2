@@ -487,6 +487,16 @@ func _physics_process(dt: float):
 				_offset = Vector2(angle_difference(yaw,angles.y),angles.x-pitch)
 	if not _manual and _perch_arm==Vector3.ZERO:
 		pose = _compose(pose,destination-origin)
+		# Reframing at the screen edge can outrun the follow turn. Let
+		# the shoulder drift a little if both axes still have room.
+		if automatic and _arc!=Vector3.ZERO:
+			var limit := 5.8*dt
+			var change := quaternion.angle_to(pose.get_rotation_quaternion())
+			if change>limit:
+				var eased := basis.slerp(pose,limit/change)
+				var local := eased.transposed()*(destination-origin)
+				if absf(local.x)<.48*local.z and absf(local.y)<.42*local.z:
+					pose = eased
 	# A deck can hold the boom horizontal even when the player aims straight up.
 	# Move in along the cleared arm, keeping the manual ray independent of framing.
 	# Ease back on a catch until the player aims for the next branch.
@@ -843,7 +853,7 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 		if tilt==Vector3.ZERO:
 			tilt = Vector3.RIGHT
 		for axis: Vector3 in [Vector3.UP,tilt]:
-			for angle: float in [.075,-.075]:
+			for angle: float in [.075,-.075,.127,-.127,.17,-.17]:
 				var nearby := prev.rotated(axis,angle)
 				var reach := _travel(origin,nearby*4.81)
 				if reach>=maxf(3.26,target-.42):
@@ -952,6 +962,15 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	if _manual:
 		return _manual_return(origin,desired,future,steer,dt)
 	var room := _clear_arc(origin,prev,choice,steer)
+	# The chosen escape can be farther around a fork than we need
+	# this tick. Try a shorter step, especially near the frame edge.
+	var step := prev.angle_to(_arc)
+	var limit := (5.2 if absf(basis.x.dot(prev))>.35 else 10.)*dt
+	if step>limit and not _reset:
+		var closer := prev.slerp(_arc,limit/step)
+		if _sweep(origin,closer*4.81)>=1.:
+			_arc = closer
+			room = 4.81
 	var adjusted := _arc
 	if adjusted.dot(want)>.998 and room>3.45:
 		_arc = Vector3.ZERO
