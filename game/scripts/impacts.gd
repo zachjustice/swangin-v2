@@ -3,8 +3,10 @@ extends Node3D
 
 const Duel := preload("res://scripts/duel.gd")
 const Explorer := preload("res://scripts/explorer.gd")
+const Jump := Duel.Climber.Jump
 const FLASH := preload("res://shaders/impact.gdshader")
 const WAKE := preload("res://shaders/wake.gdshader")
+const GUST := preload("res://shaders/gust.gdshader")
 const POOL := 13
 const COUNT := 44
 const FADE := .66
@@ -18,6 +20,11 @@ var _floor := [true,true,true,true]
 var _last := [0.,0.,0.,0.]
 var _hit := OmniLight3D.new()
 var _index := 0
+var _rush := MeshInstance3D.new()
+var _lift := MeshInstance3D.new()
+var _surge := .0
+var _lift_age := INF
+var _entry := Vector3.ZERO
 
 
 func setup(session: Duel, puppets: Array[Explorer]):
@@ -68,9 +75,51 @@ func setup(session: Duel, puppets: Array[Explorer]):
 	_hit.omni_range = 3.3
 	_hit.omni_attenuation = .78
 	add_child(_hit)
+	var strokes := _strokes()
+	var wind := ShaderMaterial.new()
+	wind.shader = GUST
+	for gust: MeshInstance3D in [_rush,_lift]:
+		gust.mesh = strokes
+		gust.material_override = wind
+		gust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gust.extra_cull_margin = 4.
+		gust.position = session.player.chest()
+		add_child(gust)
+	_lift.set_instance_shader_parameter("jump",true)
 	session.scored.connect(_hit_by)
 	session.bounced.connect(func(at): _throw(at,Vector3.UP*.54,.61))
 	session.dashed.connect(_dash)
+	var hero := session.player as Duel.Climber
+	hero.launched.connect(_launch)
+	hero.struck.connect(_terrain)
+	# Warm the transparent pass during the first title draw.
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		if session.state==Duel.READY:
+			_rush.hide()
+			_lift.hide()
+
+
+# One draw per impulse. Each group has a leading edge, a slipstream and
+# two short splinters. Vary their lengths and spacing around the body.
+func _strokes() -> ArrayMesh:
+	var builder := SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var marks := [
+		Vector3(-.27,1.,1.), Vector3(-.15,.54,2.), Vector3(.82,.86,0.), Vector3(.98,.54,0.),
+		Vector3(1.33,.68,1.), Vector3(1.58,.42,2.), Vector3(2.13,.95,0.), Vector3(2.48,.62,0.),
+		Vector3(2.85,.92,1.), Vector3(2.78,.42,2.), Vector3(3.84,.59,0.), Vector3(4.05,.92,0.),
+		Vector3(4.48,.62,1.), Vector3(4.60,.36,2.), Vector3(5.48,.98,0.), Vector3(5.68,.65,0.),
+	]
+	for i in marks.size():
+		for k in 7:
+			for edge in 2:
+				builder.set_uv(Vector2(k/6.,edge))
+				builder.add_vertex(marks[i])
+			if k<6:
+				for j in [0,1,2,2,1,3]:
+					builder.add_index(i*14+k*2+j)
+	return builder.commit()
 
 
 func _seeds() -> ArrayMesh:
@@ -132,6 +181,10 @@ func _throw(at: Vector3,impulse: Vector3,force: float,dust := false):
 
 func _dash(i: int):
 	var p := _session.actors[i]
+	if i==0:
+		_entry = p.velocity
+		_rush.position = p.chest()
+		_rush.reset_physics_interpolation()
 	if p.grounded:
 		_throw(p.position+Vector3.UP*.035,Vector3.UP,.76,true)
 	_sweeps[i].transform = _rigs[i].global_transform
@@ -139,6 +192,49 @@ func _dash(i: int):
 	for j in 2:
 		for k in 16:
 			_footage[i][j*16+k] = _rigs[i].tips[j*2]
+
+
+func _launch(kind: int):
+	var hero := _session.player
+	if kind==Jump.AIR:
+		# The feet can be tucked well above the capsule after a rope jump.
+		var toes := _rigs[0].tips
+		var kick := (toes[1]+toes[3])*.5
+		_lift_age = .0
+		_lift.position = hero.position+(kick-hero.position).limit_length(.62)
+		_lift.reset_physics_interpolation()
+	elif kind==Jump.GROUND and hero.grounded:
+		_throw(hero.position+Vector3.UP*.04,Vector3.UP,.42,true)
+
+
+func _terrain(at: Vector3, normal: Vector3, speed: float):
+	if speed>4.5:
+		_throw(at+normal*.045,normal,lerpf(.38,1.,smoothstep(4.5,19.,speed)),true)
+
+
+func _ink(strength: float):
+	if strength==_surge:
+		return
+	_surge = strength
+	for surface: MeshInstance3D in _rigs[0].skeleton.get_children():
+		surface.set_instance_shader_parameter("surge",strength)
+
+
+func _wind(dt: float):
+	var p := _session.player
+	var age := p.DASH_PERIOD-p.dash_cooldown
+	# Two held impact frames followed by three frames of returning color.
+	_ink((1.-smoothstep(.017,.071,age)) if not p.dead else .0)
+	_rush.visible = age<.172 and _rigs[0].visible and not p.dead
+	if age<dt*.5:
+		_rush.set_instance_shader_parameter("direction",(p.velocity-_entry).normalized())
+	if _rush.visible:
+		_rush.position = p.chest()
+		_rush.set_instance_shader_parameter("age",age)
+	_lift.visible = _lift_age<.22 and not p.dead
+	if _lift.visible:
+		_lift.set_instance_shader_parameter("age",_lift_age)
+	_lift_age += dt
 
 
 func _sweep(i: int,dt: float):
@@ -165,6 +261,10 @@ func _sweep(i: int,dt: float):
 
 
 func reset():
+	_ink(.0)
+	_rush.hide()
+	_lift.hide()
+	_lift_age = INF
 	for i in _bursts.size():
 		_bursts[i].hide()
 		_ages[i] = 2.
@@ -176,6 +276,7 @@ func reset():
 func _physics_process(dt: float):
 	if _session.state in [Duel.READY,Duel.WON]:
 		return
+	_wind(dt)
 	_hit.light_energy = move_toward(_hit.light_energy,.0,dt*34.)
 	for i in _bursts.size():
 		if not _bursts[i].visible:
@@ -188,7 +289,7 @@ func _physics_process(dt: float):
 	for i in 4:
 		_sweep(i,dt)
 		var p := _session.actors[i]
-		if p.grounded and not _floor[i] and not p.dead and _last[i] < -5.:
+		if i>0 and p.grounded and not _floor[i] and not p.dead and _last[i] < -5.:
 			_throw(p.position+Vector3.UP*.045,Vector3.UP,.54,true)
 		_floor[i] = p.grounded
 		_last[i] = p.velocity.y

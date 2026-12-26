@@ -50,6 +50,8 @@ var _fall_back := Vector3.ZERO
 var _lens := CameraAttributesPractical.new()
 var _reset := false
 var _impact := 0.
+var _pulse := .0
+var _pulse_rate := .0
 var _dolly := 1.
 var _tracking := .0
 var _follow := -1
@@ -100,6 +102,9 @@ func setup(run: Duel):
 	session.finished.connect(title)
 	session.scored.connect(_knock)
 	session.dashed.connect(_dash)
+	var hero := session.player as Duel.Climber
+	hero.launched.connect(_launch)
+	hero.struck.connect(_contact)
 	title()
 	if DisplayServer.get_name()!="headless":
 		_prime()
@@ -133,6 +138,25 @@ func _knock(who: int, victim: int, _at: Vector3):
 func _dash(who: int):
 	if who==0:
 		_impact = maxf(.21,_impact)
+		_pulse_rate = 58.
+
+
+func _launch(kind: int):
+	_pulse_rate = maxf(_pulse_rate,32. if kind==Duel.Climber.Jump.AIR else 19.)
+
+
+func _contact(_point: Vector3, _normal: Vector3, speed: float):
+	_pulse_rate -= 48.*smoothstep(4.,19.,speed)
+
+
+# A critically damped lens spring. Keep it out of boom placement and aiming.
+# The first frame moves less than a degree and the dash peaks at ~1.3°.
+func _zoom(dt: float) -> float:
+	var slope := clampf(_pulse_rate+16.*_pulse,-60.,60.)
+	var decay := exp(-16.*dt)
+	_pulse = clampf((_pulse+slope*dt)*decay,-1.5,1.5)
+	_pulse_rate = slope*decay-16.*_pulse
+	return _pulse
 
 
 func title():
@@ -184,6 +208,8 @@ func start(animate := true):
 	_speed = 0.
 	_bank = 0.
 	_impact = .0
+	_pulse = .0
+	_pulse_rate = .0
 	_ride = .0
 	_swing_zoom = .0
 	_turn_weight = .0
@@ -217,6 +243,8 @@ func _restore(who: int):
 
 
 func recenter():
+	_pulse = .0
+	_pulse_rate = .0
 	_manual = false
 	_overhead = .0
 	_fall_room = .0
@@ -488,13 +516,14 @@ func _physics_process(dt: float):
 		_portrait()
 		position = position.lerp(destination,mix_in)
 		basis = basis.slerp(pose,mix_in)
-		fov = lerpf(fov,target_fov,mix_in)
+		fov = lerpf(fov,target_fov,mix_in)+_zoom(dt)
 	else:
 		if attributes != null and focus_mix==.0:
 			attributes = null
 		position = destination
 		basis = pose
-		fov = lerpf(fov,target_fov,1.-exp(-7.7*dt))
+		var base := lerpf(fov-_pulse,target_fov,1.-exp(-7.7*dt))
+		fov = base+_zoom(dt)
 	if _reset:
 		reset_physics_interpolation()
 		_reset = false
@@ -502,7 +531,7 @@ func _physics_process(dt: float):
 
 # Limit the shoulder slide so a high branch cannot push the climber offscreen.
 func _frame_limit(local: Vector3) -> Vector3:
-	var vertical := tan(deg_to_rad(fov*.5))
+	var vertical := tan(deg_to_rad((fov-_pulse)*.5))
 	var viewport := get_viewport().get_visible_rect().size
 	var width := vertical*minf(1.778,viewport.aspect())
 	var z := maxf(.1,local.z)
