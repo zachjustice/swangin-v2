@@ -613,6 +613,8 @@ func _sweep() -> void:
 	if (player_controlled and get_slide_collision_count()>0
 			and (_reel_exit.is_finite() or is_on_ceiling() or (hooked and incoming.y>.0 and is_on_floor()))):
 		_finish_slide(start,incoming*get_physics_process_delta_time())
+		if not hooked and is_on_ceiling() and position.y< -Landing.RIM_DEPTH:
+			_slide_from_crook(incoming)
 	if not player_controlled or incoming.length_squared()<16.:
 		return
 	var speed := 4.
@@ -637,6 +639,29 @@ func _sweep() -> void:
 			struck.emit(point,face,speed)
 			_impact_normal = face
 		_impact_wait = .12
+
+
+# Wedged between a sloping limb and the porch, repeated contacts can
+# cancel even a sideways stride. Keep that stride and redirect a blocked
+# launch downhill. The next capsule sweep still checks the whole path.
+func _slide_from_crook(incoming: Vector3):
+	var launch := incoming.y>JUMP_SPEED*.85 or dash_cooldown==DASH_PERIOD
+	if not launch and (not grounded or _steer==Vector3.ZERO):
+		return
+	var shelf := KinematicCollision3D.new()
+	if not test_move(global_transform,Vector3.DOWN*.4,shelf):
+		return
+	var tree := shelf.get_collider()
+	if shelf.get_collider_shape_index()!=0 or not tree.has_meta(&"bark") or tree.get_shape_owners().size()<2:
+		return
+	var n := shelf.get_normal()
+	if n.y<.55 or n.y>.98:
+		return
+	var out := n.slide(Vector3.UP).normalized()
+	var push := JUMP_SPEED if launch else .0
+	velocity = incoming.slide(Vector3.UP)
+	velocity += out*maxf(.0,push-velocity.dot(out))
+	velocity = velocity.limit_length(incoming.length())
 
 
 # On a deck lip or a bark seam the slide can spend every attempt
@@ -701,7 +726,7 @@ func _free_reel(dt: float) -> void:
 			continue
 		var center: Vector3 = hit.get_collider().global_position
 		var offset := global_position-center
-		if offset.y< -4.8 or absf(offset.x)>Landing.WIDTH+.8 or absf(offset.z)>Landing.REAR+.8:
+		if offset.y< -6.0 or absf(offset.x)>Landing.WIDTH+.8 or absf(offset.z)>Landing.REAR+.8:
 			return
 		var best := INF
 		for dir: Vector3 in [Vector3.FORWARD,Vector3.BACK,Vector3.RIGHT,Vector3.LEFT]:

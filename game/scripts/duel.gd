@@ -891,9 +891,9 @@ func _control(delta: float) -> void:
 	if controller and wind==0.:
 		wind = controller.wind
 	reel_input = wind
-	# Recovery casts and low transfers can take in slack. Let go at any time, or take
-	# over the reel manually. Stop well before the player reaches the bark.
-	if not quick_hook or hero.position.y>.5 or wind!=.0 or _wheel!=.0:
+	# Manual reeling always replaces automatic take-up. Shortening a
+	# recovery cast can still round a brace. Paying out cancels that too.
+	if not quick_hook or hero.position.y>.5 or wind>.0 or _wheel>.0:
 		hero.recovering = false
 	if hero.position.y>=_climb_to or hero.rope_length<3.5 or wind!=.0 or _wheel!=.0:
 		_climb_to = -INF
