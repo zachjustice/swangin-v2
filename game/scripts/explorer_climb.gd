@@ -370,10 +370,15 @@ func _foot(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, breath: f
 	var planted := is_finite(depth) and depth>reach and depth<-.27
 	_brace[i] = move_toward(_brace[i],float(planted),dt*8.)
 	toe.z += .029+(clampf(depth,reach,-.27) if is_finite(depth) else -.54)
+	var was_pinned := _mark[i+2].is_finite()
 	toe = _pin(rig,i+2,toe,planted and is_zero_approx(step.z))
 	var boot := Vector3(.84,-.12*s,.055*s)
 	var loose := Vector3(.191*s,.261-.069*s+.024*breath,.056*s)+step*.53
 	var ankle := loose.lerp(toe-Basis.from_euler(boot)*TOE,_brace[i])
+	# A sudden stop can shorten the stride enough to break a plant.
+	# Limit the drop on release without moving a planted toe.
+	if _ledge==.0 and _brace[i]==1. and was_pinned and not _mark[i+2].is_finite():
+		ankle = _ankles[i].move_toward(ankle,12.*dt)
 	boot = Vector3(-.65,-.16*s,.12*s).lerp(boot,_brace[i])
 	# The lead foot clears the deck while the trailing knee is still below it.
 	var lift := smoothstep(.08+.13*i,.36+.19*i,mantle)
