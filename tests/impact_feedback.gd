@@ -159,6 +159,16 @@ func _brace():
 	cues = await _ticks(32)
 	_check(cues.count(Sound.BARK)==1,"one continuous scrape played %d thuds"%cues.count(Sound.BARK))
 	pad.key(KEY_ALT,false)
+	# A new cast can immediately drive the climber into the boards.
+	await _start()
+	hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
+	hero.velocity = Vector3(4.334986,2.50915,-14.93324)
+	await _ticks(28)
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_F)
+	cues = await _ticks(1)
+	_check(hero.hooked and Sound.BARK in cues,"fresh cast lost the overhead strike")
+	pad.key(KEY_ALT,false)
 
 
 func _run():

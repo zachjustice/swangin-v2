@@ -409,6 +409,8 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 		grip.release()
 	clear_jump()
 	_attach(point,cast)
+	# The first tug can strike the boards even from a stationary hold.
+	_impact_wait = .0
 	# A real catch, including a handoff, restores one air jump. A missed
 	# cast or an old button held through a release cannot refill it.
 	_air_jump = true
