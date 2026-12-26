@@ -485,6 +485,8 @@ func _gestures(dt: float):
 
 
 func _reset_motion():
+	# A teleport or return from a tumble has no previous limb pose.
+	_first = true
 	_strike.reset()
 	_leap.reset()
 	_dive.reset()
@@ -997,9 +999,13 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			# A buffered launch can follow a single planted frame. Lift the
 			# boot from that position even if the flight blend is still high.
 			boot = _solve_leg(label,pelvis,previous.move_toward(boot.origin,12.*dt)-hip,pole,boot.basis,true)
-	# Strike cues can change on the same tick that a loaded line hits
-	# a bough. Follow the new mark without snapping the trailing knee.
-	var carry := _strike.weight>.0 or (actor.hooked and not actor.grounded and (_arc.contact>.0 or _burst>.0))
+	# Follow the new mark through a dash or a glancing step on a bough.
+	# A hard landing still has to plant the leading boot on the impact tick.
+	var carry := _strike.weight>.0
+	if actor.grounded:
+		carry = carry or (_flight>.0 and _impact_time>.21 and not actor.hooked)
+	else:
+		carry = carry or _burst>.0 or (actor.hooked and _arc.contact>.0)
 	if not _first and (_arc.toe_time>.0 or (_primary and carry)):
 		var leaving := _arc.toe_off(last_boot,boot,dt)
 		if leaving!=boot:
@@ -1242,7 +1248,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		_capsule("Arm"+label,upper_basis)
 		_capsule("Elbow"+label,fore_basis)
 		return
-	if not _first and _primary and (_climb.weight==.0 or actor.grip.mode==Climber.SurfaceGrip.Mode.FREE):
+	if not _first and _primary and (_climb.weight<1. or actor.grip.mode==Climber.SurfaceGrip.Mode.FREE):
 		# A free hand can go straight from supporting a grip to striking.
 		# Only a fully loaded hand must reach its mark in one tick.
 		var pinned := actor.hooked and reaching>=.999
@@ -1250,9 +1256,10 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		var target := clavicle.basis*upper_basis
 		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,sweep,_strike.weight>.0)
 		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,sweep,_strike.weight>.0)
-		if i==1 and _burst>.0 and _leap.shock>.0 and not pinned:
+		if i==1 and _burst>.0 and not pinned and (_leap.shock>.0 or _strike.weight>.0):
 			var stop := _leap.stop_fist(global_transform,shoulder,arm,fore,
-					-_rest[_bones[&"ElbowR"]].y,-_rest[_bones[&"HandR"]].y)
+					-_rest[_bones[&"ElbowR"]].y,-_rest[_bones[&"HandR"]].y,
+					actor,dt if _strike.weight>.0 else .0)
 			arm = stop[0]
 			fore = stop[1]
 		upper_basis = clavicle.basis.inverse()*arm
