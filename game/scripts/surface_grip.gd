@@ -9,6 +9,8 @@ const PULL_TIME := .6
 const RIM_CLEARANCE := .16
 const SPRING_WINDOW := .26
 const CATCH_WINDOW := .12
+const RELEASE_TIME := .32
+const DROP_GRACE := .13
 enum Mode { FREE, WALL, LEDGE, MANTLE }
 
 var mode := Mode.FREE
@@ -19,6 +21,8 @@ var motion := Vector2.ZERO
 var progress := .0
 var blocked := false
 var _cooldown := .0
+var _drop_requested := false
+var _drop_face := Vector3.ZERO
 var _swing_face := Vector3.ZERO
 var _contact_time := .0
 var _start := Vector3.ZERO
@@ -37,12 +41,38 @@ func reset():
 	blocked = false
 	_age = .0
 	_cooldown = .0
+	_drop_requested = false
+	_drop_face = Vector3.ZERO
 	_contact_time = .0
 
 
 func release():
 	reset()
-	_cooldown = .32
+	_cooldown = RELEASE_TIME
+
+
+# An edge press can start and finish between two physics steps. A held
+# direction carried into the catch still gets a moment to settle.
+func request_drop():
+	_drop_requested = mode==Mode.LEDGE
+
+
+func _push_off(p: Actor, out: Vector3, jump: bool):
+	var side := Vector3.UP.cross(out)
+	var carry := clampf(p.velocity.dot(side),-p.run_speed*.5,p.run_speed*.5)
+	p.velocity = side*carry+out*(8. if jump else 1.8)+Vector3.UP*(Actor.JUMP_SPEED if jump else -1.)
+	release()
+	if not jump:
+		_drop_face = out
+
+
+# Down and jump need not land on the same tick. Preserve the air jump
+# just as if both buttons had arrived while still on the rim.
+func jump_after_drop(p: Actor) -> bool:
+	if _drop_face==Vector3.ZERO or _cooldown<RELEASE_TIME-DROP_GRACE:
+		return false
+	_push_off(p,_drop_face,true)
+	return true
 
 
 func spring_normal(p: Actor) -> Vector3:
@@ -96,6 +126,8 @@ func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
 
 func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, dt: float):
 	_cooldown = maxf(.0,_cooldown-dt)
+	if p.hooked or p.grounded or p.dead or p.dash_cooldown==Actor.DASH_PERIOD:
+		_drop_face = Vector3.ZERO
 	_contact_time = maxf(.0,_contact_time-dt)
 	if _cooldown>.0 or p.grounded or p.dead or (incoming.y>2. and not p.hooked):
 		_contact_time = .0
@@ -262,11 +294,14 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 	_age += dt
 	if mode==Mode.FREE:
 		return false
-	if (jump and (mode==Mode.WALL or input.y<-.35)) or (
-			mode==Mode.LEDGE and input.y<-.5 and _age>.13):
-		var push := normal*(8. if jump else 1.8)
-		p.velocity = push+Vector3.UP*(Actor.JUMP_SPEED if jump else -1.)
-		release()
+	var drop := mode==Mode.LEDGE and (_drop_requested or (input.y<-.4 and _age>DROP_GRACE))
+	_drop_requested = false
+	# Space pulls up from rest. A lateral jump carries the shimmy around
+	# the rim, and a second press under a blocked rail springs free.
+	var away := mode==Mode.WALL or input.y<-.35 or (mode==Mode.LEDGE
+			and (blocked or (absf(input.x)>.18 and input.y<=.4)))
+	if drop or (jump and away):
+		_push_off(p,normal,jump)
 		return false
 	var before := p.position
 	motion = motion.lerp(input,1.-exp(-18.*dt))

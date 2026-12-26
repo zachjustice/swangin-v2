@@ -142,6 +142,59 @@ func ledges():
 	expect(hero.grip.mode==Mode.LEDGE and hero.position.distance_to(hang)<.1,"rail blocks the pull-up")
 
 
+func shimmy_exits():
+	for key in [KEY_A,KEY_D]:
+		await approach(PORCH)
+		var away := hero.grip.normal
+		var across := Vector3.UP.cross(away)*(1. if key==KEY_D else -1.)
+		pad.key(key,true)
+		await ticks(12)
+		pad.press(KEY_SPACE)
+		await ticks(1)
+		pad.key(key,false)
+		expect(hero.grip.mode==Mode.FREE and hero.velocity.y>9. and hero.velocity.dot(away)>6.
+				and hero.velocity.dot(across)>2. and hero._air_jump,"spring clear and carry a moving shimmy")
+		await ticks(24)
+		expect(hero.grip.mode==Mode.FREE,"do not magnetize a ledge jump back onto the rim")
+
+		await approach(PORCH)
+		pad.key(key,true)
+		await ticks(12)
+		pad.key(KEY_S,true)
+		await ticks(1)
+		pad.key(key,false)
+		pad.key(KEY_S,false)
+		expect(hero.grip.mode==Mode.FREE and hero.velocity.y<.0 and hero.velocity.dot(across)>2.,
+				"diagonal down drops in one tick")
+		await ticks(5)
+		pad.press(KEY_SPACE)
+		await ticks(1)
+		expect(hero.velocity.dot(away)>6. and hero.velocity.y>9. and hero._air_jump,
+				"late jump still pushes from the ledge")
+		pad.press(KEY_SPACE)
+		await ticks(1)
+		expect(not hero._air_jump and hero.velocity.y>11.,"next tap gets a distinct air kick")
+
+	setup_fall(PORCH)
+	await ticks(10)
+	expect(hero.grip.mode==Mode.LEDGE,"catch before the drop grace expires")
+	hero.grip.request_drop()
+	await ticks(1)
+	expect(hero.grip.mode==Mode.FREE and hero.velocity.y<.0,"latch a short drop on a fresh grip")
+	await ticks(10)
+	pad.press(KEY_SPACE)
+	await ticks(1)
+	expect(not hero._air_jump and hero.velocity.y>9.,"ordinary air jump once the hands are out of reach")
+
+	await approach(Vector3(5.58,-.9,24.))
+	pad.press(KEY_SPACE)
+	await ticks(3)
+	expect(hero.grip.blocked,"rail holds on the first pull")
+	pad.press(KEY_SPACE)
+	await ticks(1)
+	expect(hero.grip.mode==Mode.FREE and hero.velocity.y>9.,"a second press under the rail jumps away")
+
+
 func wall():
 	await approach(OAK)
 	var start := hero.position
@@ -387,6 +440,7 @@ func play():
 	await setup_world()
 	await takeoff_and_contact()
 	await ledges()
+	await shimmy_exits()
 	await wall()
 	await swing_contact()
 	await jump_to_bough(false)

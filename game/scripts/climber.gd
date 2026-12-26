@@ -132,7 +132,10 @@ func jump_input(dt: float, pressed: bool, held: bool, brake := false) -> bool:
 	if pressed:
 		clear_jump()
 		_jump_age = .0
-		if not gripping and not grounded and _coyote_time<=dt and _plant_left<=dt and _air_jump:
+		if grip.jump_after_drop(self):
+			jump = false
+			launched.emit(Jump.WALL)
+		elif not gripping and not grounded and _coyote_time<=dt and _plant_left<=dt and _air_jump:
 			# A quick second press still lifts. Never trim a faster launch.
 			var rise := clampf(velocity.y+3.,JUMP_SPEED,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
 			velocity.y = maxf(velocity.y,rise)
