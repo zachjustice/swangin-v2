@@ -175,6 +175,31 @@ func approach(site: int, delay: int, goal := Goal.LAND, speed := 18., degrees :=
 	return path
 
 
+# The high bough above the yellow porch pins a manually aimed camera to
+# eye height. The shoulder opening used to leave a leaf across the reticle.
+func close_aim():
+	world.start(false)
+	for brain in world.session._brains:
+		brain.wait = 100.
+	for tick in 40:
+		await physics_frame
+	hero.spawn(Vector3(-8.819,19.70,25.324))
+	lens.start(false)
+	lens.yaw = -.338
+	lens.pitch = .08
+	lens._dolly = .0
+	pad.move(Vector2.LEFT)
+	for tick in 40:
+		await physics_frame
+	expect(hero.grounded and lens.hero_occlusion>.9,"eye-level view on high branch")
+	panel.global_transform = lens.global_transform.translated_local(Vector3.FORWARD*10.)
+	panel.force_update_transform()
+	await physics_frame
+	var open := exposed()
+	print("High branch reticle exposed %.1f%%"%(100.*open))
+	expect(open>.90,"foliage across the reticle after the camera moved in")
+
+
 func play():
 	if DisplayServer.get_name()=="headless":
 		root.size = Vector2i(1280,720)
@@ -245,6 +270,8 @@ func play():
 				# A glancing slide and a clean miss pass the same inside sprig.
 				await approach(site,39,Goal.GRAZE,25.,18)
 				await approach(site,40,Goal.MISS,25.,20)
+	if panel:
+		await close_aim()
 	if "--timing" in args or "--sweep" in args or "--combined" in args:
 		print("Low approach sample complete")
 	elif not failed:
