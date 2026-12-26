@@ -155,6 +155,18 @@ func _stride():
 		_expect(_joint(&"Hip").origin.y-_low>.055,"abrupt stop without weight transfer")
 
 
+func _grip():
+	# The throwing wrist can flip on a recast, or the free hand as it
+	# reaches up to support the line. Measure both in the body's frame.
+	for label: StringName in [&"HandL",&"HandR"]:
+		var hand := _joint(label)
+		if hero.hooked and _last.has(label):
+			var last: Transform3D = _last[label]
+			var turn := hand.basis.get_rotation_quaternion().angle_to(last.basis.get_rotation_quaternion())
+			_expect(turn<.8 and hand.origin.distance_to(last.origin)<.32,"sudden grip change in "+label)
+		_last[label] = hand
+
+
 func _sample():
 	super()
 	if tick==0:
@@ -173,5 +185,7 @@ func _sample():
 		_footwork()
 	if drill=="stride":
 		_stride()
+	if drill in ["swing","dash","relay","yellow","blue"]:
+		_grip()
 	if (drill=="trunk" and tick>=32 and tick<=86) or (drill=="mantle" and tick>=22 and tick<=85):
 		_climbing()

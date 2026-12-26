@@ -11,6 +11,7 @@ var load := .0
 var kick := .0
 var rise := .0
 var transfer := .0
+var cast := .0
 var brace := .0
 var landing := .0
 var contact := 1.
@@ -38,17 +39,26 @@ func reset():
 	_release = .0
 	toe_time = .0
 	transfer = .0
+	cast = .0
 	_elapsed = INF
 	_anchor = Vector3.INF
 
 
-func follow(actor: Actor, handoff: float, release: float, lift: float, dt: float):
+func follow(actor: Actor, handoff: float, hold: float, release: float, lift: float, dt: float):
 	var free := not actor.grounded and not actor.dead
 	var flying := free and actor.hooked
 	var braking: bool = free and actor is Climber and actor.air_braking
 	brace = move_toward(brace,float(braking),dt*8.)
 	contact = clampf(contact+(dt if actor.grounded else -3.*dt),.0,.18)
 	transfer = sin(PI*handoff) if flying and handoff<1. else .0
+	# Throw the right shoulder past the hip, then let the glove take
+	# the load as the rest of the body falls behind it.
+	if flying:
+		var throw := smoothstep(.0,.098,hold)*(1.-smoothstep(.104,.227,hold))
+		var settle := smoothstep(.114,.24,hold)*(1.-smoothstep(.253,.419,hold))
+		cast = throw-.47*settle+.31*transfer
+	else:
+		cast = move_toward(cast,.0,dt*11.)
 	var drive := .0
 	var opening := .0
 	var trail := .0
@@ -130,8 +140,13 @@ func landing_step(boot: Vector3, side: float, leading: bool) -> Vector3:
 	return Vector3(side*.20,.287,-.15*rim)
 
 
-func ankle(at: Vector3, side: float, leading: bool) -> Vector3:
-	var trailing := Vector3(side*.225,.47,.062) if leading else Vector3(side*.25,.48,.605)
+func ankle(at: Vector3, side: float, leading: bool, tension: float) -> Vector3:
+	# Gather the knees gradually as the line tightens. The leading boot
+	# still clears the trunk before extending through the bottom.
+	var draw := smoothstep(.12,.94,tension)
+	var trailing := Vector3(side*.225,.365+.184*draw,.094-.126*draw)
+	if not leading:
+		trailing = Vector3(side*.25,.387+.143*draw,.56+.065*draw)
 	var boot := at.lerp(trailing,load)
 	var extended := Vector3(.5*side,.61,-.755) if leading else Vector3(.38*side,.34,.206)
 	boot = boot.lerp(extended,kick)

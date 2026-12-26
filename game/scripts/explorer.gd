@@ -422,7 +422,7 @@ func _swing(dt: float):
 			_missed = actor is Climber and actor.released and not actor.good_release
 		_release_time += dt
 	_held = actor.hooked
-	_arc.follow(actor,_handoff,_release_time,lift,dt)
+	_arc.follow(actor,_handoff,_hold_time,_release_time,lift,dt)
 	catch = maxf(catch,_wall.load)
 	_tension = lerpf(_tension,tension,1.-exp(-15.*dt))
 	_support_load = move_toward(_support_load,catch,dt*(3.85 if catch>_support_load else 5.0))
@@ -563,6 +563,7 @@ func _locomotion(speed: float, dt: float):
 	var sprint := _gait.sprint
 	var brake := _gait.stop*(1.-_flight)
 	var float_step := _leap.stride*(1.-_burst)*(1.-_leap.drive)
+	var cast := _arc.cast*(1.-_burst)*(1.-_wall.weight)
 	# The pelvis catches the fall. The shoulder over the loaded leg
 	# follows through a few frames later, even as the knees rebound.
 	var sink := _impact_load*smoothstep(.0,.085,_impact_time)*(1.-smoothstep(.103,.275,_impact_time))
@@ -576,6 +577,8 @@ func _locomotion(speed: float, dt: float):
 	shift.x += .029*_menu-.037*_style*settle
 	shift += _strike.pelvis+_pivot.shift+_dive.shift
 	shift += _leap.shift()
+	shift += Vector3(-.023,.024,-.052)*cast
+	shift.y += .027*_arc.kick-.021*_arc.load
 	if actor.grounded and _impact_time>.29 and not tracking and run>.0:
 		var brace := run*smoothstep(2.7,5.6,absf(_turned))*(1.-smoothstep(8.,12.,speed))
 		brace *= smoothstep(.937,.992,actor.get_floor_normal().y)*(1.-_pivot.ready)
@@ -599,6 +602,8 @@ func _locomotion(speed: float, dt: float):
 	hip.y += .12*lead*sink
 	hip.x -= .09*brake
 	hip.y += .084*lead*float_step
+	hip.y -= .114*cast
+	hip.z += .084*cast
 	hip += _leap.pelvis()
 	hip.z -= .056*_style*settle
 	if _wall.weight>0:
@@ -618,12 +623,15 @@ func _locomotion(speed: float, dt: float):
 	tilt -= .14*_leap.bank*float_step
 	tilt -= .049*step+.132*run*_gait.toward.x
 	lean -= .327*sink+.065*_preplant
+	lean -= .134*cast
+	tilt += .079*cast
 	lean += hang*clampf(.14+tug.z*.29-.19*reach+.08*_tension,-.39,.37)-_flight*.13*lift
 	lean -= incline.z*.139+.065*_ground.effort
 	tilt += incline.x*.218
 	var counter := .295*drive+twist-(.095+tug.x*.39)*hang-.095*settle-.15*_cheer
 	counter -= .224*lead*sink
 	counter -= lead*.213*float_step+.127*_gait.arm_ahead*brake
+	counter += .43*cast
 	tilt += .083*lead*sink
 	counter += _pivot.twist-.31*_pivot.lag-.15*_pivot.guard
 	lean -= .086*_pivot.ready+.11*_pivot.guard
@@ -714,6 +722,7 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.x += .22*_drop*cos(_air_time*5.4)
 	look.x += .15*_leap.drive-.17*_leap.tuck-.23*_leap.shock
 	look.z -= .108*_leap.drive*_leap.side
+	look.z += .084*_arc.kick-.055*_arc.rise
 	look = look.lerp(_strike.gaze,.95*_strike.weight)
 	look.y = _pivot.watch(look.y)
 	look = look.lerp(_climb.look,_climb.weight)
@@ -820,6 +829,7 @@ func _secondary(wind: float, hang: float, dt: float):
 	# in the chase view, with the same lag as the rest of the tail.
 	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
 	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
+	turn -= .22*_arc.cast
 	if _climb.weight>.0:
 		turn -= 2.65*_climb.shift.x*_climb.weight
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
@@ -842,6 +852,7 @@ func _secondary(wind: float, hang: float, dt: float):
 	flutter += Vector3(.102*_style,.17*_style,.12*_style+.09*_flair)
 	flutter.x += -.22*_gait.pace*(1-_flight)-.79*_drop
 	flutter += Vector3(.27*_leap.drive,.28*_leap.tuck*_leap.side,.16*_leap.shock)
+	flutter.y += .21*_arc.cast
 	flutter.z -= .32*_drop+.044*_spin.z
 	if greeting:
 		flutter += Vector3(.043,.264,.048)
@@ -974,7 +985,7 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			boot = _solve_leg(label,pelvis,stance-hip,pole,desired,true)
 		elif not actor.grounded and (hang>.0 or _release_time>.0 or _arc.brace>.0):
 			var weight := 1.-smoothstep(.73,1.,_burst)
-			var shape := ankle.lerp(_arc.ankle(ankle,s,leading),weight)
+			var shape := ankle.lerp(_arc.ankle(ankle,s,leading,_tension),weight)
 			if not _first:
 				shape = previous.move_toward(shape,14.*dt)
 			var pitch := lerpf(angles.x,_arc.pitch(angles.x,leading),weight)
@@ -1016,7 +1027,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	var sway := .017*sin(_clock*2.61-.3*s)
 	var load := hang if i==1 else hang*assist
 	var shoulders := _frames[_bones[&"Chest"]].basis
-	var shoulder_lift := .0
+	var shoulder_lift := .041*_arc.cast*i
 	if celebrating:
 		shoulder_lift = .012*_portrait.breath-.017*_portrait.exhale
 		shoulder_lift += .026*_portrait.reach if i==1 else -.008*_cheer
@@ -1066,6 +1077,8 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		var side := -.84+.34*sweep-.61*_descent+.16*_flair+.20*_style
 		upper = upper.lerp(Vector3(rear,-.06,side),hang)
 		elbow = elbow.lerp(Vector3(.24+.51*sweep-.36*_descent+.17*_style,.10,-.06),hang)
+		upper.x -= .28*_arc.cast
+		elbow.x += .39*_arc.cast
 	if _release_time>0:
 		# Open the throwing hand last on rebound. Windmill briefly on a missed catch.
 		var lift := smoothstep(.025,.19,_release_time)*(1-smoothstep(.20,.54,_release_time))
@@ -1226,10 +1239,13 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		_capsule("Elbow"+label,fore_basis)
 		return
 	if not _first and _primary and _climb.weight==.0 and _strike.weight==.0:
-		var pinned := actor.hooked and reaching>.0
+		# The throwing wrist can still sweep while the cable pays out.
+		# Carry the supporting glove through the same turn before it loads.
+		var pinned := actor.hooked and reaching>=.999
+		var sweep := dt*(1.1+.46*smoothstep(.44,.79,reaching)) if i==1 and actor.hooked and not pinned else dt
 		var target := clavicle.basis*upper_basis
-		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,dt)
-		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,dt)
+		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,sweep)
+		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,sweep)
 		if i==1 and _burst>.0 and _leap.shock>.0 and not pinned:
 			var stop := _leap.stop_fist(global_transform,shoulder,arm,fore,
 					-_rest[_bones[&"ElbowR"]].y,-_rest[_bones[&"HandR"]].y)
@@ -1237,6 +1253,9 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 			fore = stop[1]
 		upper_basis = clavicle.basis.inverse()*arm
 		fore_basis = arm.inverse()*fore
+		if hang>.0 and assist*hang<.99:
+			var cuff := IK.follow_arm(_frames[_bones["Hand"+label]].basis,fore*palm_basis,false,dt*1.23)
+			palm_basis = fore.inverse()*cuff
 	_set_pose("Arm"+label,upper_basis)
 	_set_pose("Elbow"+label,fore_basis)
 	var wrist := _set_pose("Hand"+label,palm_basis)
