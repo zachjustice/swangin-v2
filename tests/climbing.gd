@@ -450,6 +450,38 @@ func brake_through_grip():
 	pad.key(KEY_SPACE,false)
 
 
+# A turn at the split in the west oak moves one ray onto a different
+# face. Vary the speed so both the free hand and loaded foot cross it.
+func fork_turn():
+	var rig := world.rigs[0]
+	for speed: float in [1.5,2.25,3.75]:
+		hero.tuning.climb_speed = speed
+		setup_fall(OAK)
+		var last := {}
+		for tick in 105:
+			match tick:
+				27: pad.key(KEY_W,true)
+				63: pad.key(KEY_D,true)
+				66: pad.key(KEY_W,false)
+				86: pad.key(KEY_D,false)
+				91: pad.key(KEY_S,true)
+			await physics_frame
+			if tick==60:
+				expect(hero.grip.mode==Mode.WALL,"reach the fork at %.2fx"%speed)
+			if tick<33 or hero.grip.mode!=Mode.WALL:
+				last.clear()
+				continue
+			for key: StringName in [&"HandR",&"HandL",&"BootR",&"BootL",&"ElbowR",&"ElbowL",&"KneeR",&"KneeL"]:
+				var pose := rig._frames[rig._bones[key]]
+				if key in last:
+					var prior: Transform3D = last[key]
+					var rot := prior.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
+					expect(prior.origin.distance_to(pose.origin)<.35 and rot<PI/3.,
+							"%s through fork at %.2fx +%d"%[key,speed,tick])
+				last[key] = pose
+		pad.key(KEY_S,false)
+
+
 func speed_range():
 	for speed: float in [1.,4.]:
 		hero.tuning.climb_speed = speed
@@ -496,6 +528,7 @@ func play():
 	await overhang()
 	await exits()
 	await brake_through_grip()
+	await fork_turn()
 	await speed_range()
 	print("Climbing  ",checks," checks  ",failures," failures")
 	world.shutdown(1 if failures else 0)

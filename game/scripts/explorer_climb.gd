@@ -31,6 +31,7 @@ var _brace: Array[float] = [.0,.0]
 var _wood: TriangleMesh
 var _bark_lip := Vector3.ZERO
 var _frame := Transform3D.IDENTITY
+var _wall_normal := Vector3.ZERO
 var _probe := PhysicsRayQueryParameters3D.new()
 
 
@@ -160,7 +161,7 @@ func _find_bough(rig: Node3D, grip: Climber.SurfaceGrip):
 		_bark_lip = grip.lip-hit.collider.global_position
 
 
-func _depth(rig: Node3D, point: Vector3) -> float:
+func _depth(rig: Node3D, point: Vector3, hand := false) -> float:
 	if _wood:
 		var from := _frame*Vector3(point.x,point.y,.08)
 		var bark := _wood.intersect_segment(from,from-_frame.basis.z*1.52)
@@ -169,6 +170,8 @@ func _depth(rig: Node3D, point: Vector3) -> float:
 	_probe.to = _probe.from-rig.global_basis.z*1.52
 	_probe.collision_mask = 1
 	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
+	if hand and hit:
+		_wall_normal = rig.global_basis.inverse()*hit.normal
 	return rig.to_local(hit.position).z if hit else -INF
 
 
@@ -206,8 +209,15 @@ func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
 	# At the root of a bough the trunk can slope away by more than
 	# an arm's length. Take the next hold lower on the same face.
 	wall.y -= .78*maxf(.0,_slope-.34)+.50*smoothstep(.29,.6,_slope)*step.y
-	var depth := _depth(rig,wall) if _ledge<1. else -INF
+	var depth := _depth(rig,wall,true) if _ledge<1. else -INF
 	wall.z += clampf(depth,-1.375,-.31) if is_finite(depth) else -.54-_slope
+	# A grazing ray can skip from a branch to the trunk behind it.
+	# Slide the new hold along the face and leave room for the fingers.
+	if _ledge==.0 and weight==1. and is_finite(depth) and _wall_normal.z<.75:
+		var previous := _wrists[i].origin.z-.024
+		var diff := Vector3.BACK*(move_toward(previous,wall.z,.12)-wall.z)
+		var clearance := .054*(1.-smoothstep(.0,.36,_wall_normal.z))
+		wall += diff.slide(_wall_normal)+_wall_normal*clearance
 	var high := lip+Vector3(.286*s+step.x,.009+.65*step.z,-.032+step.z*.41)
 	var angle := (1.-_ledge)*PI*.5
 	if _wood and mantle<.83:
@@ -256,6 +266,9 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 	# would roll over when the elbows spread at the top of a pull-up.
 	var pole := Vector3(.99*s,-.32,.28).lerp(Vector3(-.22,-.32,1.),_palm_turn(i))
 	var target := (wrist.origin-shoulder).limit_length(upper+fore-.003)
+	# Fold the elbow down as the wrist draws level with the shoulder.
+	if _ledge==.0:
+		pole = pole.lerp(Vector3(.29*s,-.83,.96),smoothstep(-.27,-.08,target.z))
 	var mid := IK.bend(target,pole,upper,fore)
 	var axis := pole.cross(target)
 	var arm := IK.along(mid,axis)
@@ -272,9 +285,11 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 func _foot(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, breath: float, dt: float):
 	var toe := Vector3(.283*s,.56-.012*s,.0)+step
 	var depth := _depth(rig,toe) if mantle<.55 else -INF
-	var planted := is_finite(depth) and depth>-.73-.236*smoothstep(.28,.59,_slope) and depth<-.27
+	# Keep the last reachable depth while the boot unloads off a steep face.
+	var reach := -.73-.236*smoothstep(.28,.59,_slope)
+	var planted := is_finite(depth) and depth>reach and depth<-.27
 	_brace[i] = move_toward(_brace[i],float(planted),dt*8.)
-	toe.z += .029+(depth if planted else -.54)
+	toe.z += .029+(clampf(depth,reach,-.27) if is_finite(depth) else -.54)
 	toe = _pin(rig,i+2,toe,planted and is_zero_approx(step.z))
 	var boot := Vector3(.84,-.12*s,.055*s)
 	var loose := Vector3(.191*s,.261-.069*s+.024*breath,.056*s)+step*.53

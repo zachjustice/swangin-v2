@@ -1312,11 +1312,14 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		_capsule("Arm"+label,upper_basis)
 		_capsule("Elbow"+label,fore_basis)
 		return
-	if not _first and _primary and (_climb.weight<1. or actor.grip.mode==Climber.SurfaceGrip.Mode.FREE):
-		# A free hand can go straight from supporting a grip to striking.
-		# Only a fully loaded hand must reach its mark in one tick.
+	var wall: bool = _primary and _climb.weight==1. and actor.grip.mode==Climber.SurfaceGrip.Mode.WALL
+	if not _first and _primary and (wall or _climb.weight<1. or actor.grip.mode==Climber.SurfaceGrip.Mode.FREE):
+		# A climber can reach faster than a free arm swings. Still cap the
+		# turn at a fork where the elbow can switch sides in one solve.
 		var pinned := actor.hooked and reaching>=.999
 		var sweep := dt*(1.1+.46*smoothstep(.44,.79,reaching)) if i==1 and actor.hooked and not pinned else dt
+		if wall:
+			sweep *= 1.7
 		var target := clavicle.basis*upper_basis
 		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,sweep,_strike.weight>.0)
 		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,sweep,_strike.weight>.0)
@@ -1326,11 +1329,14 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 					actor,dt if _strike.weight>.0 else .0)
 			arm = stop[0]
 			fore = stop[1]
-		upper_basis = clavicle.basis.inverse()*arm
-		fore_basis = arm.inverse()*fore
-		if (hang>.0 or _strike.weight>.0 or _climb.weight>.0) and assist*hang<.99:
+		if wall:
+			# Keep the glove facing the bark while the elbow catches up.
+			palm_basis = fore.inverse()*(target*fore_basis)*palm_basis
+		elif (hang>.0 or _strike.weight>.0 or _climb.weight>.0) and assist*hang<.99:
 			var cuff := IK.follow_arm(_frames[_bones["Hand"+label]].basis,fore*palm_basis,false,dt*1.23)
 			palm_basis = fore.inverse()*cuff
+		upper_basis = clavicle.basis.inverse()*arm
+		fore_basis = arm.inverse()*fore
 	_set_pose("Arm"+label,upper_basis)
 	_set_pose("Elbow"+label,fore_basis)
 	var wrist := _set_pose("Hand"+label,palm_basis)
