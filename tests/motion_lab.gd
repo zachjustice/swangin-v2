@@ -30,7 +30,8 @@ var last_anchor := Vector3.ZERO
 var surface := Vector3.ZERO
 var at := Vector3.ZERO
 var before := Vector3.ZERO
-var start_eye := Vector3.ZERO
+var last_view := Transform3D.IDENTITY
+var fastest_turn := .0
 var highest := .0
 var longest_step := .0
 var quiet := false
@@ -123,7 +124,8 @@ func _start():
 		world.camera.yaw = .0
 		world.camera._look_time = 4.
 	dash_count = 0
-	start_eye = world.camera.position
+	last_view = world.camera.transform
+	fastest_turn = .0
 	longest_step = .0
 	highest = hero.position.y
 	print("Begin ",drill,"  frame ",Engine.get_process_frames())
@@ -261,9 +263,14 @@ func _sample():
 	var cam := world.camera
 	var rig := world.rigs[0]
 	highest = maxf(highest,hero.position.y)
+	# Skip the setup cut. Measure the gameplay camera even in the side view.
 	if tick>5:
-		longest_step = maxf(longest_step,cam.position.distance_to(start_eye))
-	start_eye = cam.position
+		longest_step = maxf(longest_step,cam.position.distance_to(last_view.origin))
+		var turn := last_view.basis.get_rotation_quaternion().angle_to(cam.quaternion)
+		fastest_turn = maxf(fastest_turn,rad_to_deg(turn))
+	last_view = cam.transform
+	if tick==LENGTH[drill]-1:
+		_expect(longest_step<1. and fastest_turn<6.,"camera jumped during "+drill)
 	if lens.current:
 		var target := hero.get_global_transform_interpolated().origin+Vector3.UP*1.05
 		lens.look_at_from_position(target+offset,target)
@@ -330,7 +337,7 @@ func _run():
 			if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
 				RenderingServer.force_draw(false)
 		print(drill,"  apex ",snappedf(highest,.01),"  end ",hero.position.snapped(Vector3.ONE*.01),
-				"  max eye step ",snappedf(longest_step,.001))
+				"  max eye step ",snappedf(longest_step,.001)," m  turn ",snappedf(fastest_turn,.01),"°")
 	if log_file: log_file.close()
 	print("Motion observations" if quiet else "Motion lab","  ",samples," ticks  ",checks," checks  ",failures," differences")
 	world.shutdown(int(failures>0 and not quiet))
