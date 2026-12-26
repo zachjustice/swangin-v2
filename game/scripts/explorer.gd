@@ -39,6 +39,7 @@ const UP := Vector3.UP
 const PALM := Vector3(-.028,-.082,.004)
 const FORWARD := Vector3.FORWARD
 const CONTACT_FADE := 15.
+const GRIP_RELEASE := .2
 
 
 var actor: Actor
@@ -341,7 +342,7 @@ func _physics_process(dt: float) -> void:
 
 	# Blend poses across ticks to avoid snapping from a run to a full hang.
 	_flight = move_toward(_flight,0.0 if actor.grounded else 1.0,dt*(10 if actor.grounded else 7))
-	_grip = move_toward(_grip,float(actor.hooked),dt*(10 if actor.hooked else 5))
+	_grip = move_toward(_grip,float(actor.hooked),dt*(10. if actor.hooked else 1./GRIP_RELEASE))
 	var falling := smoothstep(7.8,17.,-velocity.y)*_flight*(1-_grip)*(1-_preplant)
 	_drop = lerpf(_drop,falling if not actor.dead else 0.,1-exp(-13*dt))
 	# Hold the attack pose until the climber veers off or plants a foot.
@@ -1268,18 +1269,21 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 				reaching,humerus,radius,_wall.weight,_wall.release,pole)
 		fingers = lerpf(fingers,.97,reaching)
 		palm_basis = Basis.from_euler(palm.lerp(Vector3(-.62,.14*s,-.123*s),reaching))
-		if (_primary and not physical and i==1 and _release_time>.0
+		if (_primary and not physical and i==1 and not actor.hooked
 				and _strike.weight==.0 and _leap.shock==.0):
-			# Let go first, then roll the forearm palm down as it swings
-			# out past the cheek. Leave the tumble capsules on the old arc.
+			# Landing ends the aerial swing. The grip still fades, even if
+			# the next stride carries the player off the bough.
+			var elapsed := _release_time if _release_time>.0 else GRIP_RELEASE*(1.-_grip)
 			var release := (1.-_burst)*(1.-_wall.release)*(1.-_climb.weight)
-			release *= 1.-smoothstep(.12,.2,_release_time)
-			var open := release*smoothstep(.0,.066,_release_time)
+			release *= 1.-smoothstep(.12,GRIP_RELEASE,elapsed)
+			var open := release*smoothstep(.0,.066,elapsed)
 			reaching *= 1.-open
 			fingers = lerpf(fingers,.09,open)
-			var sweep := -arm[1].y
-			sweep.y = minf(sweep.y,-.09)
-			arm[1] = arm[1].slerp(IK.along(sweep,UP),release*smoothstep(.05,.122,_release_time))
+			if _release_time>.0:
+				# Roll palm down as the forearm swings past the cheek.
+				var sweep := -arm[1].y
+				sweep.y = minf(sweep.y,-.09)
+				arm[1] = arm[1].slerp(IK.along(sweep,UP),release*smoothstep(.05,.122,_release_time))
 		upper_basis = clavicle.basis.inverse()*arm[0]
 		fore_basis = arm[0].inverse()*arm[1]
 		if assist>0:

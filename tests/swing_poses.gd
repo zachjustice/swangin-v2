@@ -87,6 +87,9 @@ func _observe(f: int):
 	if f<509:
 		return
 	_expect(hero.grounded and hero.hooked==(f<538),"lost fork stance at %d"%f)
+	if f==537 or f==541:
+		var curl := _joint(&"HandR").basis.y.angle_to(_joint(&"GripR").basis.y)
+		_expect(curl>.9 if hero.hooked else curl<.3,"grip missed the slack release at %d"%f)
 	if hero.hooked:
 		_expect(hero.rope_length>hero.chest().distance_to(hero.anchor)+.12,"lost slack at %d"%f)
 	_expect(_on_bark(_joint("BootL")) or _on_bark(_joint("BootR")),"unsupported soles at %d"%f)
