@@ -71,6 +71,8 @@ var quick_hook := false
 var quick_key := KEY_NONE
 var quick_miss := .0
 var reel_input := .0
+# Expose the assisted impulse to dash and takeoff cues during the player step.
+var dash_direction := Vector3.ZERO
 var _local_move := Vector3.ZERO
 var _brake_held := false
 var _drop_requested := false
@@ -852,6 +854,7 @@ func _control(delta: float) -> void:
 		_queued_dash = Vector3.ZERO
 		if aim_help:
 			dash = _dash_towards(dash,_dash_neutral)
+		dash_direction = dash
 		dashed.emit(0)
 	quick_miss = maxf(.0,quick_miss-delta)
 	# A direction pressed with jump is air steering, even when the quick
@@ -913,6 +916,7 @@ func _control(delta: float) -> void:
 		climb.x = _jump_side
 	_jump_side = .0
 	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
+	dash_direction = Vector3.ZERO
 	if intro<=.0 and hero.grip.mode==Climber.SurfaceGrip.Mode.FREE:
 		hero.rotation.y = heading
 	_active = _active or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE

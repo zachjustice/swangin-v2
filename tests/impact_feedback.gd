@@ -69,6 +69,43 @@ func _dash():
 	_check(not fx._rush.visible and fx._sweeps[0].visible,"let wrist trails outlast the flash")
 
 
+func _jump_dash():
+	await _start()
+	var fx := world.impacts
+	var next := fx._index
+	pad.press(KEY_SHIFT)
+	pad.press(KEY_SPACE)
+	var cues := await _ticks(1)
+	_check(hero.velocity.y>9. and fx._rush.visible and Sound.RUSH in cues and Sound.BREATH in cues,
+			"combined launch lost jump or dash feedback")
+	_check(cues.count(Sound.KICK)==1,"two kicks on a single takeoff")
+	_check(fx._index==(next+1)%fx.POOL,"two dust bursts on a single takeoff")
+
+
+func _dash_contact():
+	# One tick later the exact same left dash clips bark on its first step.
+	for lead in [22,23]:
+		await _start()
+		hero.spawn(Vector3(-7.,8.,-1.6))
+		hero.velocity = Vector3(-14.,-2.,.0)
+		hero.protection = .0
+		hero._coyote_time = .0
+		world.camera.start(false)
+		world.camera.yaw = .0
+		world.camera.pitch = -.21
+		world.camera._dolly = .0
+		world.camera._look_time = 4.
+		await _ticks(lead)
+		pad.key(KEY_A,true)
+		pad.press(KEY_SHIFT)
+		var cues := await _ticks(1)
+		pad.key(KEY_A,false)
+		_check((Sound.BARK in cues)==(lead==23),"expected bark only on the later dash")
+		var rush := world.impacts._rush
+		var direction: Vector3 = rush.get_instance_shader_parameter("direction")
+		_check(rush.visible and direction.dot(Vector3.LEFT)>.99,"dash wake points away from the input")
+
+
 func _air():
 	await _start()
 	var fx := world.impacts
@@ -120,6 +157,8 @@ func _run():
 		mix.setup(world.session,world.camera)
 	mix.set_music(false)
 	await _dash()
+	await _jump_dash()
+	await _dash_contact()
 	await _air()
 	await _wall()
 	mix.stop_all()

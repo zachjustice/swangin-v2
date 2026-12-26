@@ -24,7 +24,6 @@ var _rush := MeshInstance3D.new()
 var _lift := MeshInstance3D.new()
 var _surge := .0
 var _lift_age := INF
-var _entry := Vector3.ZERO
 
 
 func setup(session: Duel, puppets: Array[Explorer]):
@@ -182,7 +181,8 @@ func _throw(at: Vector3,impulse: Vector3,force: float,dust := false):
 func _dash(i: int):
 	var p := _session.actors[i]
 	if i==0:
-		_entry = p.velocity
+		# An immediate hit can send the capsule back against its dash.
+		_rush.set_instance_shader_parameter("direction",_session.dash_direction)
 		_rush.position = p.chest()
 		_rush.reset_physics_interpolation()
 	if p.grounded:
@@ -203,7 +203,7 @@ func _launch(kind: int):
 		_lift_age = .0
 		_lift.position = hero.position+(kick-hero.position).limit_length(.62)
 		_lift.reset_physics_interpolation()
-	elif kind==Jump.GROUND and hero.grounded:
+	elif kind==Jump.GROUND and hero.grounded and _session.dash_direction==Vector3.ZERO:
 		_throw(hero.position+Vector3.UP*.04,Vector3.UP,.42,true)
 
 
@@ -226,8 +226,6 @@ func _wind(dt: float):
 	# Two held impact frames followed by three frames of returning color.
 	_ink((1.-smoothstep(.017,.071,age)) if not p.dead else .0)
 	_rush.visible = age<.172 and _rigs[0].visible and not p.dead
-	if age<dt*.5:
-		_rush.set_instance_shader_parameter("direction",(p.velocity-_entry).normalized())
 	if _rush.visible:
 		_rush.position = p.chest()
 		_rush.set_instance_shader_parameter("age",age)

@@ -307,7 +307,8 @@ func _launch(kind: int):
 	if kind == Jump.AIR:
 		_local(CLASP, -17., _rng.randf_range(1.22, 1.31))
 		_local(RUSH, -15., _rng.randf_range(1.52, 1.66))
-	else:
+	elif _round.dash_direction == Vector3.ZERO or not _runner.grounded:
+		# A dash on the same footprint already played the kick.
 		_local(KICK, -18. if kind == Jump.ROPE else -14., _rng.randf_range(.86, 1.04))
 	if _effort_wait <= 0.:
 		_local(BREATH, -19., _rng.randf_range(1.02, 1.14))
