@@ -269,6 +269,10 @@ func _disarm_quick() -> void:
 	_climb_to = -INF
 
 
+func quick_cast_needs_release() -> bool:
+	return _quick_held and not _quick_armed
+
+
 func note_hook_release():
 	if not _hook_held and not quick_hook and not (controller and controller.swing):
 		_released_hook = player.hooked
