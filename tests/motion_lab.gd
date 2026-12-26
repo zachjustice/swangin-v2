@@ -108,7 +108,7 @@ func _start():
 			prior.origin -= approach
 			_expect(approach!=Vector3.ZERO and not hero.test_move(prior,approach)
 					and not hero.test_move(hero.global_transform,Vector3.ZERO,null,.001,true),"clear blue approach")
-			offset = Vector3(2.4,-1.1,-3.65)
+			offset = Vector3(3.78,-.98,-1.68)
 		"underpass":
 			# A shallow dive from open air reaches the yellow truss.
 			hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
@@ -128,7 +128,9 @@ func _start():
 		"swing","dash","relay":
 			offset = Vector3(4.65,.83,1.6)
 			yaw = Canopy.Chase.YAW
-	if drill=="stride" or (not hero.grounded and drill not in ["yellow","blue","underpass"]):
+	if drill in RECOVERY_TICK:
+		hero.protection = .0
+	elif drill=="stride" or not hero.grounded:
 		hero.protection = .0
 		if not hero.grounded: hero._coyote_time = .0
 		hero.rotation.y = yaw
@@ -137,7 +139,7 @@ func _start():
 		world.camera.pitch = -.21
 		world.camera._dolly = .0
 		world.camera._look_time = 4.
-	elif yaw==.0 and drill not in ["yellow","blue","underpass"]:
+	elif yaw==.0:
 		world.camera.yaw = .0
 		world.camera._look_time = 4.
 	dash_count = 0
