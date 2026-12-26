@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three Oaks · Movement review</title>
+<style>
+*{box-sizing:border-box}
+body{width:min(1440px,94%);margin:4vh auto;color:#143731;background:#f7f3e9;font:16px/1.5 system-ui,sans-serif}
+header,nav,figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem}
+h1{font:clamp(30px,5vw,64px)/1 Georgia,serif;letter-spacing:-.04em;margin:.6rem 0}
+small,output{font:14px ui-monospace,monospace}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:1rem;margin:1rem 0}
+figure{margin:0}figure:only-child{width:min(100%,105vh);margin:auto}video{display:block;width:100%;background:#123c33;border-radius:10px;aspect-ratio:var(--ratio)}
+figcaption{padding:.6rem 0}a{color:inherit;overflow-wrap:anywhere}p{color:#526862}
+button,select{font:inherit;color:inherit;background:#fffcf6;border:1px solid #a9bcb0;border-radius:12px;padding:.45rem .8rem;cursor:pointer}
+#play{background:#123c33;color:white;min-width:6em}button:hover,select:hover{border-color:#143731}
+input{flex:1;min-width:120px;accent-color:#123c33}output{min-width:7em;text-align:center}
+</style>
+<small>CANOPY ADVENTURE &nbsp; / &nbsp; MOVEMENT REVIEW</small>
+<header><h1>Three Oaks</h1><select id="drill" aria-label="Movement"></select></header>
+<main></main>
+<nav aria-label="Playback">
+<button id="play">Play</button>
+<button id="prev" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button>
+<input type="range" aria-label="Frame" min="0" value="0"><output></output>
+<select id="rate" aria-label="Speed"><option value=".25">¼×</option><option value=".5" selected>½×</option><option value="1">1×</option></select>
+</nav>
+<p>Simulated input at 60 Hz. Each drill starts from a staged position. Select a run name for its data. Camera measurements follow the gameplay camera in both views.</p>
+<script>
+const runs = /*RECORDINGS*/;
+const $ = query => document.querySelector(query);
+const drill = $('#drill'), frame = $('input'), play = $('#play'), rate = $('#rate');
+const current = runs.at(-1);
+for (const key in current.clips) drill.add(new Option(key, key));
+const views = runs.map((run, i) => {
+  const box = document.createElement('figure');
+  box.innerHTML = '<video preload="auto" playsinline></video><figcaption><a></a><small></small></figcaption><small></small>';
+  $('main').append(box);
+  const film = box.querySelector('video'), link = box.querySelector('a');
+  const path = run === current ? './' : '../' + encodeURIComponent(run.name) + '/';
+  film.src = path + 'take.mp4';
+  film.style.setProperty('--ratio', run.size.replace('x','/'));
+  film.muted = run !== current;
+  film.onloadedmetadata = () => seek(+frame.value);
+  film.onerror = () => { pause(); $('p').textContent = 'Missing video. Keep the original run folder beside this one.' };
+  link.href = path + 'summary.json';
+  link.textContent = (runs.length === 1 ? '' : i ? 'After · ' : 'Before · ') + run.name + (run.side ? ' · Side' : ' · Player');
+  box.lastChild.textContent = run.result;
+  return {film, run, caption:box.querySelector('figcaption small')};
+});
+const leader = views.at(-1).film;
+let timer;
+function pause(){
+  cancelAnimationFrame(timer);
+  for (const {film} of views) film.pause();
+  play.textContent = 'Play';
+}
+function seek(tick, playing=false){
+  frame.value = tick;
+  $('output').textContent = '+' + frame.value + ' / ' + frame.max;
+  for (const {film,run} of views) {
+    const t = (run.clips[drill.value].start + Number(frame.value) + .25) / 60;
+    if (film.readyState && (!playing || (film !== leader && Math.abs(film.currentTime-t) > .025))) film.currentTime = t;
+  }
+}
+function sync(){
+  const tick = Math.floor(leader.currentTime*60) - current.clips[drill.value].start;
+  if (tick >= +frame.max || leader.ended){pause();seek(+frame.max);return}
+  seek(tick,true);
+  timer = requestAnimationFrame(sync);
+}
+drill.onchange = () => {
+  pause();
+  frame.max = current.clips[drill.value].ticks - 1;
+  for (const {run,caption} of views) {
+    const clip = run.clips[drill.value];
+    caption.textContent = 'Largest camera step ' + clip.eye_step_m + ' m at +' + clip.eye_tick;
+  }
+  seek(0);
+};
+rate.onchange = () => {for (const {film} of views) film.playbackRate = Number(rate.value)};
+play.onclick = () => {
+  if (!leader.paused) {pause();seek(+frame.value);return}
+  if (frame.value === frame.max) seek(0);
+  rate.onchange();
+  for (const {film} of views) film.play().catch(e => {if (e.name !== 'AbortError') pause()});
+  play.textContent = 'Pause';
+  timer = requestAnimationFrame(sync);
+};
+frame.oninput = () => {pause();seek(+frame.value)};
+$('#prev').onclick = () => {pause();seek(+frame.value-1)};
+$('#next').onclick = () => {pause();seek(+frame.value+1)};
+drill.onchange();
+</script>
+</html>

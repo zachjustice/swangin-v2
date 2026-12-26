@@ -102,9 +102,33 @@ Open **Settings → Movement & paths** from the title screen or the pause menu. 
 
 ## Development
 
+Run `make import` once per worktree and again after changing assets. List checks with `tools/check.sh --list` and run a few by name, e.g. `tools/check.sh air swing release`. Use `make check` for the full suite. Each run writes `build/checks/results.tsv` and individual logs.
+
+Test the check runner and recording tools with `python3 -m unittest discover -s tests`.
+
+### Gameplay evidence
+
+Use a fresh name for each run. Record before editing, then repeat the same drill, camera and resolution after editing.
+
+```sh
+tools/evidence.py record first --drill dash --side
+tools/evidence.py record second --before first
+tools/evidence.py frames second dash 14
+```
+
+Open `build/evidence/second/index.html` to step through both recordings. Keep both folders together. `dash-14.jpg` shows ticks 14–17 with the first run on top. Each folder includes the MP4, per-tick CSV, logs and `summary.json`. Rebuild the viewer from saved runs with `tools/evidence.py report second --before first`.
+
+Recording and frame extraction need FFmpeg or the Python package `imageio-ffmpeg`. Omit `--drill` for all drills. Use `--observe` only to capture a baseline that fails assertions. It reports differences without failing the run.
+
+Use `tools/evidence.py profile live` for separate stress and match timings at 1080p. Keep the window visible. Check the 3D resolution and power source in `build/evidence/live/summary.json`. Record power manually if unavailable.
+
+### Direct Godot checks
+
 Run `make playtest` to exercise 15 movement sequences and save per-tick input outcomes, camera positions and joint positions in `build/motion/run.csv`. Run `make motion-record` to record the same checks to `build/motion/take.avi` and `take.csv`. Both accept `ARGS="--drill=trunk --side"` for a close view of one sequence. Omit `--side` for the normal camera.
 
-For an uninterrupted match, `make rally` records a five-KO round with simulated keyboard and mouse inputs in `build/motion/rally.avi`. It starts at the title screen and chains double jumps, grapple recoveries, a ledge leap and a climb against all three bots. These recordings run at a fixed 60 Hz. Use `make profile` for live frame times.
+For an uninterrupted match, `make rally` records a five-KO round with simulated keyboard and mouse inputs in `build/motion/rally.avi`. It starts at the title screen and chains double jumps, grapple recoveries, a ledge leap and a climb against all three bots. These recordings run at a fixed 60 Hz. Set `MOTION_DIR` to keep another take.
+
+`make record` saves `build/gauntlet/bout.avi` and `make stills` writes to `build/gauntlet/match/`. For live timings, `make profile` (stress) and `make profile ARGS=--match` each replace `build/gauntlet/frames.csv`.
 
 See the [Three Oaks traversal report](docs/three-oaks/morning.md) for the changes, [matched replays](docs/three-oaks/traversal.md) and remaining playtests. To compare the optional [release marker](docs/three-oaks/release.md) with the usual path, run `godot --path game -- --no-save --release-preview`.
 

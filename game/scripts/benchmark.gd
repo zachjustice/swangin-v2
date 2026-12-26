@@ -204,15 +204,21 @@ func profile():
 	for tag in frames:
 		report(tag,frames[tag])
 	report("ALL",data)
-	var folder := DEV_OUTPUT if OS.has_feature("editor") else APP_OUTPUT
+	var folder := APP_OUTPUT
+	if OS.has_feature("editor"):
+		folder = DEV_OUTPUT
+		for arg in args:
+			if arg.begins_with("--profile-dir="):
+				folder = arg.trim_prefix("--profile-dir=")
 	var dir := ProjectSettings.globalize_path(folder)
 	DirAccess.make_dir_recursive_absolute(dir)
-	var file := FileAccess.open(dir+"frames.csv",FileAccess.WRITE)
+	var path := dir.path_join("frames.csv")
+	var file := FileAccess.open(path,FileAccess.WRITE)
 	if file==null:
 		push_error("Cannot save timings in "+dir)
 		world.shutdown(1)
 		return
-	print("Samples written to ",dir+"frames.csv")
+	print("Samples written to ",path)
 	file.store_csv_line(["tick","stage","frame_ms","gpu_ms","render_cpu_ms","draws","primitives","physics_ms","frame","pass","canvas","mesh","surface","draw","specialization","opacity1","opacity2","opacity3"])
 	for row in data:
 		file.store_csv_line(PackedStringArray(row))

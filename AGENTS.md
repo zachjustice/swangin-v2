@@ -11,23 +11,18 @@ Godot 4.8 starts at `game/scenes/main.tscn` → `game/scripts/canopy.gd`.
 
 ## Checks
 
-- `make check` imports assets and runs headless tests (`build/checks/`).
-- After import, play without saves via `godot --path game -- --no-save`.
-- `make interface` checks menus at five sizes.
-- Refresh `docs/review/` with `make review` (Godot) and `make turntables` (Blender 5.3). Compare against `docs/art/`.
-- For fixed-step captures in `build/gauntlet/`, use `make record` (`bout.avi`) or `make stills` (`match/`).
-- Check 60 FPS with `make profile` (stress) and `make profile ARGS=--match`. Record power source and 3D resolution. Each run replaces `build/gauntlet/frames.csv`.
+Run `make import` in each worktree. Play with `godot --path game -- --no-save`.
 
-## Agent skills
+- List checks with `tools/check.sh --list`. Run affected cases, e.g. `tools/check.sh poses motion feedback`. Read failures in `build/checks/`.
+- For movement, use `make playtest ARGS=--drill=dash`. Check nearby transitions and compare consecutive frames from matching inputs.
+- For menus, use `make interface ARGS=--current RESOLUTION=800x450`. Omit both options for all seven sizes.
+- For art, compare `docs/art/` with `docs/review/` after `make review` and `make turntables` (Blender 5.3).
+- At integration run `make check`. For gameplay changes inspect a full round with `make rally` and check 60 FPS with `tools/evidence.py profile live`.
 
-### Issue tracker
+Use [named recordings](README.md#gameplay-evidence) for comparisons. Reuse evidence for unchanged behavior. Keep logs and media in `build/`.
 
-Use GitHub Issues in `zachjustice/swangin-v2`. See `docs/agents/issue-tracker.md`.
+Start agents with fresh context. Share one short task list in a temp directory. Send findings and file paths instead of pasting logs.
 
-### Triage labels
+## Project conventions
 
-Use the five default triage labels. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Use a single-context layout with `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+Use [GitHub Issues](docs/agents/issue-tracker.md) in `zachjustice/swangin-v2` and the five [triage labels](docs/agents/triage-labels.md). Keep one [domain context](docs/agents/domain.md) with `GLOSSARY.md` and `docs/adr/`.

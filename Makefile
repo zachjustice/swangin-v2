@@ -2,6 +2,7 @@ GODOT ?= godot
 BLENDER ?= blender
 PYTHON ?= python3
 RESOLUTION ?= 1920x1080
+MOTION_DIR ?= build/motion
 TOOL_HOME = $(CURDIR)/build/home
 HEADLESS = HOME="$(TOOL_HOME)" "$(GODOT)" --headless --path game --log-file "$(CURDIR)/build/godot.log"
 GENERATE = HOME="$(TOOL_HOME)" BLENDER_USER_RESOURCES="$(TOOL_HOME)/blender" "$(BLENDER)" --background --factory-startup --python-exit-code 1 --python
@@ -21,7 +22,9 @@ build/home:
 	mkdir -p "$@"
 
 import: | build/home
-	$(HEADLESS) --import
+	@$(HEADLESS) --import > build/import.log 2>&1 || { tail -20 build/import.log; exit 1; }
+	@if grep -Em 1 -A 6 'ERROR:|SCRIPT ERROR|Warning treated as error' build/import.log; then \
+		echo "Import failed. See build/import.log"; exit 1; fi
 
 check: import
 	GODOT="$(GODOT)" tools/check.sh
@@ -45,8 +48,9 @@ stills: import
 
 # Godot opens the movie before validating a drill and can exit zero on
 # early close. Keep the last good take until the script finishes.
-STAGE_MOTION = set -eu; mkdir -p build/motion; \
-	stage=$$(mktemp -d "$(CURDIR)/build/motion/.new.XXXXXX"); \
+STAGE_MOTION = set -eu; mkdir -p "$(MOTION_DIR)"; \
+	out=$$(cd "$(MOTION_DIR)" && pwd); \
+	stage=$$(mktemp -d "$$out/.new.XXXXXX"); \
 	trap 'rm -f "$$stage"/*; rmdir "$$stage"' EXIT; \
 	publish() { \
 		log=$$1; marker=$$2; shift 2; \
@@ -55,13 +59,13 @@ STAGE_MOTION = set -eu; mkdir -p build/motion; \
 		fi; \
 		for file do \
 			test -s "$$file"; \
-			dest="build/motion/$$(basename "$$file")"; \
+			dest="$$out/$$(basename "$$file")"; \
 			if [ -e "$$dest" ] && [ ! -f "$$dest" ]; then \
 				echo "Cannot replace $$dest. Keeping the previous files." >&2; exit 1; \
 			fi; \
 		done; \
-		mv "$$@" build/motion/; \
-		echo "Saved to $(CURDIR)/build/motion/"; \
+		mv "$$@" "$$out/"; \
+		echo "Saved to $$out/"; \
 	}
 MOTION_SCRIPT = --script ../tests/motion_poses.gd -- --no-save
 
@@ -82,8 +86,9 @@ rally: import
 		--script ../tests/rally.gd -- --no-save; \
 	publish "$$stage/run.log" '^Rally  0 differences' "$$stage/rally.avi"
 
+interface: RESOLUTION = 1280x720
 interface: import
-	$(CAPTURE) --resolution 1280x720 --script ../tests/interface.gd
+	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/interface.gd -- $(ARGS)
 
 review: import
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd
