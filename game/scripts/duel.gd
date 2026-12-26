@@ -75,6 +75,7 @@ var _local_move := Vector3.ZERO
 var _brake_held := false
 var _drop_requested := false
 var _jump_side := .0
+var _dash_move := Vector3.ZERO
 var _queued_dash := Vector3.ZERO
 var _dash_neutral := false
 var _quick_pending := KEY_NONE
@@ -198,13 +199,13 @@ func _jump_held() -> bool:
 
 
 func resume_inputs() -> void:
+	# Let jump_input process a release on the first tick back. Clearing
+	# the jump here would discard the early cutoff on a rope launch.
 	super()
 	_released_hook = false
 	_clear_taps()
 	if not Input.is_physical_key_pressed(bindings.brake.x):
 		_brake_held = false
-	if not _jump_held() and not _braking():
-		(player as Climber).clear_jump()
 	_quick_pending = KEY_NONE
 	if not Input.is_physical_key_pressed(bindings.free_look.x):
 		free_look = false
@@ -220,6 +221,8 @@ func resume_inputs() -> void:
 
 func release_inputs() -> void:
 	super()
+	if controller:
+		controller.brake_held = false
 	_local_move = Vector3.ZERO
 	_clear_taps()
 	if player:
@@ -238,6 +241,7 @@ func release_inputs() -> void:
 func _clear_taps():
 	_drop_requested = false
 	_jump_side = .0
+	_dash_move = Vector3.ZERO
 	_queued_dash = Vector3.ZERO
 
 
@@ -267,6 +271,11 @@ func note_hook_release():
 func note_jump():
 	if (player as Climber).grip.mode==Climber.SurfaceGrip.Mode.LEDGE:
 		_jump_side = _movement().x
+
+
+func note_dash():
+	# Direction can return to neutral before the next physics tick.
+	_dash_move = _movement()
 
 
 func release_binding(key: Vector2i):
@@ -320,14 +329,16 @@ func _unhandled_input(event: InputEvent) -> void:
 						if KEYS.has(held_key) or (held_key in [KEY_Q,KEY_E] and _quick_pending==KEY_NONE):
 							_quick_pending = held_key
 			return
-		if code==KEY_S and event.pressed and not _pressed.has(KEY_S):
-			_drop_requested = true
-		if code==KEY_SPACE and event.pressed and not _pressed.has(code):
-			if controller and controller.jump_held:
-				# Take over a gamepad jump without starting a second jump.
-				_pressed[code] = true
-				return
-			note_jump()
+		if event.pressed and not _pressed.has(code):
+			match code:
+				KEY_S: _drop_requested = true
+				KEY_SHIFT: note_dash()
+				KEY_SPACE:
+					if controller and controller.jump_held:
+						# Take over a gamepad jump without starting a second jump.
+						_pressed[code] = true
+						return
+					note_jump()
 		if not event.pressed and code==_tap_direction:
 			_tap_direction = KEY_NONE
 		if event.pressed and _quick_held:
@@ -832,8 +843,10 @@ func _control(delta: float) -> void:
 	# A tap just before the meter fills waits for the actual cooldown.
 	# Keep the requested direction. Assist still checks sight at launch.
 	if _dash_requested and hero.dash_cooldown<=delta+DASH_BUFFER:
-		_dash_neutral = movement==Vector3.ZERO
-		_queued_dash = view*Vector3.FORWARD if _dash_neutral else movement.normalized()
+		var wish := view*_dash_move if _dash_move!=Vector3.ZERO else movement
+		_dash_neutral = wish==Vector3.ZERO
+		_queued_dash = view*Vector3.FORWARD if _dash_neutral else wish.normalized()
+	_dash_move = Vector3.ZERO
 	if _queued_dash!=Vector3.ZERO and hero.dash_cooldown<=delta:
 		dash = _queued_dash
 		_queued_dash = Vector3.ZERO

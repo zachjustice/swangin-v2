@@ -340,7 +340,9 @@ func _button(button: JoyButton, down: bool):
 		JOY_BUTTON_B:
 			brake_held = down
 		JOY_BUTTON_X:
-			_dash = _dash or down
+			if down:
+				_run.note_dash()
+				_dash = true
 		JOY_BUTTON_RIGHT_STICK:
 			_center = _center or down
 		JOY_BUTTON_LEFT_SHOULDER:

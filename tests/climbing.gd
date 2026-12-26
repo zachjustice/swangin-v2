@@ -130,8 +130,9 @@ func ledges():
 	await ticks(3)
 	expect(hero.grip.mode==Mode.LEDGE and hero.grip.blocked,"retain a hold below a rail")
 	await hold(KEY_D,54)
-	pad.press(KEY_SPACE)
-	await ticks(45)
+	# Ask for a pull while the shimmy still has momentum.
+	await hold(KEY_W,1)
+	await ticks(44)
 	expect(hero.grounded,"shimmy clear before pulling over the rail")
 	# The rail spans this part of the porch. A blocked climb must leave the
 	# hands on the edge so the player can move sideways to a clear spot.
@@ -433,8 +434,8 @@ func speed_range():
 		await hold(KEY_D,12)
 		expect(hero.grip.mode==Mode.LEDGE and absf(hero.position.distance_to(start)-.29*speed)<.10,
 				"scale the shimmy at %.1fx speed"%speed)
-		pad.press(KEY_SPACE)
-		await ticks(22)
+		await hold(KEY_W,1)
+		await ticks(21)
 		expect(hero.grounded==(speed>1.),"scale pull-up time at %.1fx speed"%speed)
 		await ticks(20)
 		expect(hero.grounded and hero.grip.mode==Mode.FREE,"clear the lip at %.1fx speed"%speed)

@@ -627,7 +627,7 @@ func _guide():
 	var controls := [
 		["HOLD LEFT MOUSE  /  F","Swing. Release to coast or press Space to jump."],
 		["W A S D","Move or climb. S steers back, even on a rope."],
-		["SPACE","Jump again in midair. Grapple to refill the leaf."],
+		["SPACE","Double jump. Grapple for another air jump."],
 		["HOLD "+ArenaKeys.label(book.bindings.brake).to_upper(),"Brake a swing or glide without spending a jump."],
 		["ON A LEDGE","W pulls up. S drops. Jump while shimmying."],
 		["Q   /   E   /   WHEEL","Shorten or lengthen the rope. Reel in to climb."],
@@ -642,9 +642,9 @@ func _guide():
 		controls = [
 			["HOLD RT","Swing. Release to coast or press A to jump."],
 			["LEFT STICK","Move or climb. Pull back to steer backward."],
-			["A","Jump again in midair. Grapple to refill the leaf."],
+			["A","Double jump. Grapple for another air jump."],
 			["HOLD B","Brake a swing or glide without spending a jump."],
-			["ON A LEDGE","Up pulls you over. Down drops. A jumps sideways."],
+			["ON A LEDGE","Up climbs over. Down drops. Jump while shimmying."],
 			["X","Dash where you steer or straight ahead."],
 			["LB    /    RB","Shorten or lengthen the rope. Reel in to climb."],
 			["RIGHT STICK","Aim and steer a swing. Click to recenter."],
@@ -1146,7 +1146,7 @@ func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 			_hint(x-183,y,"LS" if pad else "A / D","SHIMMY CLEAR",1.,EMBER)
 		else:
 			_hint(x-163,y,"LS" if pad else "A / D","SHIMMY",1.)
-		if grip.blocked or absf(session._local_move.x)>.18:
+		if grip.jumps_away(Vector2(session._local_move.x,-session._local_move.z)):
 			_hint(x,y,"A" if pad else "SPACE","JUMP OFF",1.,MINT)
 		else:
 			_hint(x,y,"LS UP" if pad else "W","PULL UP",1.,MINT)
