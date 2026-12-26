@@ -11,6 +11,7 @@ const SPRING_WINDOW := .26
 const CATCH_WINDOW := .12
 const RELEASE_TIME := .32
 const DROP_GRACE := .13
+const SHIMMY_GRACE := .04
 enum Mode { FREE, WALL, LEDGE, MANTLE }
 
 var mode := Mode.FREE
@@ -22,6 +23,7 @@ var progress := .0
 var blocked := false
 var _cooldown := .0
 var _drop_requested := false
+var _shimmy_left := .0
 var _drop_face := Vector3.ZERO
 var _swing_face := Vector3.ZERO
 var _contact_time := .0
@@ -41,6 +43,7 @@ func reset():
 	blocked = false
 	_age = .0
 	_cooldown = .0
+	_shimmy_left = .0
 	_drop_requested = false
 	_drop_face = Vector3.ZERO
 	_contact_time = .0
@@ -290,11 +293,10 @@ func _mantle(p: Actor, dt: float):
 		_stand(p)
 
 
-# Share this decision with the HUD. A fast shimmy still carries the
-# climber for two ticks after the thumb leaves the stick. Up pulls over
-# the lip, and a second press under a blocked rail always springs free.
+# The hint and the jump remember lateral input for two ticks after
+# release, regardless of shimmy speed. Up still pulls over a clear lip.
 func jumps_away(input: Vector2) -> bool:
-	var moving := absf(input.x)>.18 or absf(motion.x)>.42
+	var moving := absf(input.x)>.18 or _shimmy_left>.0
 	return mode==Mode.WALL or input.y<-.35 or (mode==Mode.LEDGE
 			and (blocked or (moving and input.y<=.4)))
 
@@ -309,6 +311,8 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 	if drop or (jump and jumps_away(input)):
 		_push_off(p,normal,jump)
 		return false
+	if mode==Mode.LEDGE:
+		_shimmy_left = SHIMMY_GRACE if absf(input.x)>.18 else maxf(.0,_shimmy_left-dt)
 	var before := p.position
 	motion = motion.lerp(input,1.-exp(-18.*dt))
 	if motion.length_squared()<.0001:

@@ -516,10 +516,13 @@ func _running_landing(flat: Vector3, wish: Vector3) -> Vector3:
 	if pace<=.0 or forward.dot(wish)<.65 or get_floor_normal().y<STEEP_LANDING:
 		return Vector3.ZERO
 	var start := global_position+Vector3.UP*.4
-	var stride := forward*run_speed*LANDING_TIME*2.
-	if not _floor_below(start+stride*.5) or not _floor_below(start+stride):
-		return Vector3.ZERO
-	return wish.normalized()*pace
+	# Steering can turn off a narrow limb during the landing stride.
+	var target := wish.normalized()
+	for direction: Vector3 in [forward,target]:
+		var stride := direction*run_speed*LANDING_TIME*2.
+		if not _floor_below(start+stride*.5) or not _floor_below(start+stride):
+			return Vector3.ZERO
+	return target*pace
 
 
 ## After a hit over walkable ground, briefly allow braking by steering back.

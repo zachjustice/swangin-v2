@@ -1,5 +1,5 @@
 extends SceneTree
-## Exercise the live controller in empty space so terminal falls have unlimited room.
+## Exercise the live controller in free flight and across angled branch landings.
 
 const Climber := preload("res://scripts/climber.gd")
 const DT := 1./60.
@@ -200,10 +200,36 @@ func tuning():
 	runner.free()
 
 
+func angled_landings():
+	var grove := preload("res://scripts/grove.gd").new()
+	root.add_child(grove)
+	await physics_frame
+	# The incoming line has wood ahead, but steering bends toward the edge.
+	for route in [
+		[Vector3(2.576008,4.717427,-2.343076),Vector3(10.82702,-7.75766,-8.141657),Vector3(.371238,0,-.928538),14],
+		[Vector3(-1.024415,4.877003,.63799),Vector3(9.573121,-16.63656,3.854589),Vector3(.318053,0,.948073),13],
+		[Vector3(.666034,-3.165626,-12.66975),Vector3(-1.194537,-15.28052,-12.8695),Vector3(.498131,0,-.867102),13],
+	]:
+		hero.spawn(route[0])
+		hero.velocity = route[1]
+		hero.air_time = .3
+		hero._coyote_time = .0
+		var touch := -1
+		for tick in 55:
+			fly(1,route[2] if touch<0 or tick-touch<=route[3] else Vector3.ZERO)
+			if touch<0 and hero.grounded:
+				touch = tick
+			if touch>=0 and not hero.grounded:
+				break
+		expect(touch>=0 and hero.grounded,"plant on the turn from "+str(route[0]))
+	grove.free()
+
+
 func play():
 	hero.player_controlled = true
 	root.add_child(hero)
 	await physics_frame
+	await angled_landings()
 	jump_chain()
 	steering()
 	corrections()
