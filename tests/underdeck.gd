@@ -6,6 +6,8 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Landing := preload("res://scripts/forest_landing.gd")
 const DT := 1./60.
+const YELLOW_START := Vector3(2.995693,-3.096877,30.7545)
+const YELLOW_VELOCITY := Vector3(-11.91599,5.891468,-16.11415)
 var world: Canopy
 var run: Canopy.Duel
 var hero: Canopy.Duel.Climber
@@ -42,10 +44,7 @@ func trial(side: int, index: int):
 	_recover(site,start,velocity,lead,"side %d trial %d"%[side,index])
 
 
-func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: String,
-		pocket := false, override := KEY_NONE):
-	var center: Vector3 = Canopy.Grove.STATIONS[site]
-	var toward := Vector3.FORWARD if site==0 else Vector3.BACK
+func _cast(start: Vector3, velocity: Vector3, lead: int) -> bool:
 	run.release_inputs()
 	hero.spawn(start)
 	hero._coyote_time = .0
@@ -55,17 +54,29 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	var approach := velocity.normalized()*18.
 	prior.origin -= approach
 	if hero.test_move(hero.global_transform,Vector3.ZERO,null,.001,true) or hero.test_move(prior,approach):
-		return
+		return false
 	for tick in lead:
 		run._control(DT)
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_F)
+	return true
+
+
+func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: String,
+		pocket := false, override := KEY_NONE, shorten := -1):
+	if not _cast(start,velocity,lead):
+		return
+	var center: Vector3 = Canopy.Grove.STATIONS[site]
+	var toward := Vector3.FORWARD if site==0 else Vector3.BACK
 	var stalled := 0
 	var touched := false
 	var mark := hero.position
 	var entered := false
 	var interrupt := -1
-	for tick in 148:
+	for tick in (300 if shorten>=0 else 148):
+		if tick==shorten:
+			pad.mouse(MOUSE_BUTTON_WHEEL_UP,true)
+			pad.mouse(MOUSE_BUTTON_WHEEL_UP,false)
 		if override!=KEY_NONE:
 			if interrupt<0 and hero._reel_exit.is_finite():
 				interrupt = tick
@@ -74,6 +85,10 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 				pad.key(override,false)
 		var before := hero.position
 		run._control(DT)
+		run._wheel = .0
+		if tick==shorten and is_finite(run._climb_to):
+			failures += 1
+			push_error("Wheel did not stop automatic reeling on "+label)
 		if interrupt>=0 and tick<interrupt+3 and hero._reel_exit.is_finite():
 			failures += 1
 			push_error("Recovery ignored "+label)
@@ -115,6 +130,39 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	pad.key(KEY_ALT,false)
 
 
+# Release before the assisted turn, with boots on the crook and the
+# boards overhead. A stride, jump or dash must still leave the pinch.
+func _let_go(key: Key, slack := false):
+	if not _cast(YELLOW_START,YELLOW_VELOCITY,23):
+		failures += 1
+		push_error("Yellow approach obstructed")
+		return
+	for tick in 20:
+		run._control(DT)
+	if slack:
+		var rope := hero.rope_length
+		pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+		pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,false)
+		run._control(DT)
+		run._wheel = .0
+		if hero.recovering or is_finite(run._climb_to) or hero.rope_length<=rope:
+			failures += 1
+			push_error("Paying out should give slack and stop recovery")
+	pad.key(KEY_ALT,false)
+	for tick in 16:
+		run._control(DT)
+	var start := hero.position
+	pad.key(key,true)
+	for tick in 60:
+		run._control(DT)
+		run._jump = false
+		run._dash_requested = false
+	pad.key(key,false)
+	if hero.hooked or start.distance_to(hero.position)<.7:
+		failures += 1
+		push_error("Trapped after release with "+OS.get_keycode_string(key))
+
+
 func play():
 	var samples := 32
 	for arg in OS.get_cmdline_user_args():
@@ -134,17 +182,25 @@ func play():
 		for i in samples:
 			trial(side,i)
 	# Shallow and fast approaches that used to stop or chatter at a brace.
-	_recover(1,Vector3(-.41641,-4.910529,-30.73202),Vector3(11.60334,-.066742,18.12456),5,"blue trunk",true)
+	for tick in [-1,30,34]:
+		_recover(1,Vector3(-.41641,-4.910529,-30.73202),Vector3(11.60334,-.066742,18.12456),5,
+				"blue trunk %d"%tick,true,KEY_NONE,tick)
 	_recover(1,Vector3(3.576882,-2.578618,-25.79234),Vector3(-20.60052,4.291822,-7.425464),26,"blue rear",true)
-	_recover(0,Vector3(2.995693,-3.096877,30.7545),Vector3(-11.91599,5.891468,-16.11415),23,"yellow trunk",true)
+	for tick in [-1,20,25]:
+		_recover(0,YELLOW_START,YELLOW_VELOCITY,23,"yellow trunk %d"%tick,true,KEY_NONE,tick)
+	_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
+			"low wheel",true,KEY_NONE,10)
 	# A brief steering or brake input pauses an exit without losing the held F cast.
 	for key: Key in [KEY_NONE, KEY_S, KEY_V]:
 		_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
 				"low cast "+OS.get_keycode_string(key),true,key)
 	_recover(1,Vector3(.7727,-4.449587,-30.11932),Vector3(-3.238332,-.11273,9.421901),4,"flat orbit",true)
-	if pockets!=5:
+	for key: Key in [KEY_SPACE,KEY_SHIFT,KEY_W,KEY_D]:
+		_let_go(key)
+	_let_go(KEY_SPACE,true)
+	if pockets!=10:
 		failures += 1
-		push_error("Only %d of 5 trapped approaches reached safety"%pockets)
+		push_error("Only %d of 10 trapped approaches reached safety"%pockets)
 	if casts<maxi(1,samples/2):
 		failures += 1
 		push_error("Too few recoveries under a porch")
