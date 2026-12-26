@@ -26,6 +26,7 @@ var _impact := INF
 var _normal := Vector3.ZERO
 var _point := Vector3.ZERO
 var _force := .0
+var _sweep := KinematicCollision3D.new()
 
 
 func reset():
@@ -64,15 +65,22 @@ func contact(point: Vector3, normal: Vector3, speed: float):
 
 
 func stop_fist(body: Transform3D, shoulder: Vector3, arm: Basis, fore: Basis,
-		upper: float, lower: float) -> Array[Basis]:
+		upper: float, lower: float, actor: Climber, ahead: float) -> Array[Basis]:
 	# The fist can outrun the capsule on the collision frame. Catch it at
 	# the contact plane and fold the elbow out while the chest recoils.
-	var normal := body.basis.inverse()*_normal
+	var normal := _normal
 	var offset := -arm.y*upper-fore.y*lower
-	var depth := normal.dot(body.inverse()*_point-shoulder-offset)+.09
+	var wrist := body*(shoulder+offset)
+	var depth := normal.dot(_point-wrist)+.09 if shock>.0 else .0
+	# A rival can pull the fist across a second face of the same bough.
+	# Start folding one tick early but give the current wall priority.
+	if depth<=.0 and ahead>.0 and actor.test_move(actor.global_transform,actor.velocity*ahead,_sweep):
+		normal = _sweep.get_normal()
+		if normal.y<.707:
+			depth = .5*(normal.dot(_sweep.get_position()-wrist-_sweep.get_travel())+.09)
 	if depth<=.0:
 		return [arm,fore]
-	offset += normal*depth
+	offset += body.basis.inverse()*normal*depth
 	var mid := IK.bend(offset,Vector3(1.,-.57,.46),upper,lower)
 	arm = Basis(Quaternion(-arm.y,mid.normalized()))*arm
 	fore = Basis(Quaternion(-fore.y,(offset-mid).normalized()))*fore

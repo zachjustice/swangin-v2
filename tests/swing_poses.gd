@@ -197,6 +197,35 @@ func _loaded_transfer(tick: int, key: Key):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
+# Clip the sloping bough while rising in a dash, then tumble off the fork.
+func _graze():
+	route = "graze"
+	await _prepare()
+	hero.spawn(Vector3(1.78,2.82,-5.4))
+	hero.velocity = Vector3(-12.9,6.9,17.74)
+	hero.rotation.y = atan2(-hero.velocity.x,-hero.velocity.z)
+	hero.dash_cooldown = .6
+	hero.protection = .0
+	var touched := false
+	var last := {}
+	for f in 17:
+		await physics_frame
+		touched = touched or (hero.grounded and hero.velocity.y>.0)
+		for key: StringName in [&"BootL",&"BootR",&"KneeL",&"KneeR"]:
+			var at := _joint(key).origin
+			if f>0:
+				_expect(at.distance_to(last[key])<.32,"%s jumped over the fork at %d"%[key,f])
+			last[key] = at
+	_expect(touched and not hero.grounded,"no rising contact")
+	world.session._eliminate(hero,null)
+	for f in 120:
+		await physics_frame
+		if not hero.dead: break
+	_expect(not hero.dead and not hero.ragdoll_active,"did not return")
+	for key: StringName in [&"BootL",&"BootR"]:
+		_expect(_joint(key).origin.y<.25,key+" carried the tumble into respawn")
+
+
 func _play():
 	if "--late-return" in args:
 		await super()
@@ -227,5 +256,6 @@ func _play():
 	await _run("shelf","bear",90)
 	await _run("outer","panda",167)
 	await _run("lip","fox",70)
+	await _graze()
 	print("Swing poses  ",failures," failures")
 	world.shutdown(1 if failed else 0)
