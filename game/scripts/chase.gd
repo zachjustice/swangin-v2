@@ -565,8 +565,10 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 		return 0.
 	var length := arm.length()
 	var hit := _sweep(origin,arm)
-	# Check eye height before shortening the arm for a waist-high rail.
-	if session.player.grounded and hit*length<2.84 and length>3. and arm.y>.54:
+	# A low branch beside the torso can graze the arm even in midair.
+	# Keep the shot if we can sweep above it from the climber's face.
+	var rail := 2.84 if session.player.grounded else 1.2
+	if hit*length<rail and length>3. and arm.y>.54:
 		var rise := Vector3.UP*.775
 		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1.:
 			return length
@@ -784,6 +786,16 @@ func _follow_arc(origin: Vector3,prev: Vector3,choice: Vector3,want: Vector3,
 	# more gently so the view keeps pace as the camera eases around.
 	var rising := session.player.velocity.y>5. and choice.dot(want)<prev.dot(want)
 	var turn := (7.7 if rising else 4.83)*dt
+	# A wide detour can send a spherical interpolation over the pole.
+	# Continue around the same shoulder while clear, slowing yaw on steep shots.
+	if rising and not _manual and _sweep(origin,prev*eye)>=1.:
+		var across := absf(_offset.x)
+		if jump>1.4 and across>.25 and across<1.8:
+			var lateral := prev.rotated(Vector3.UP,signf(_offset.x)*4.83*dt)
+			if _sweep(origin,lateral*eye)>=1.:
+				return lateral
+		if _sweep(soon,prev*eye)>=1.:
+			turn = 4.83*dt*maxf(.33,Vector2(prev.x,prev.z).length())
 	var adjusted := choice
 	if jump>turn and prev.length_squared()>.99 and not _reset:
 		adjusted = prev.slerp(choice,turn/jump)
@@ -1069,11 +1081,15 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	# A thin bough can graze the boom for several ticks on a fast reel.
 	# Slip over or under it while easing in to the shorter safe distance.
 	if future!=origin and remaining+.65<minf(distance,forecast):
-		for height_shift: float in [.10,-.18]:
-			var nearby := arm+Vector3.UP*height_shift
+		for nearby: Vector3 in [arm+Vector3.UP*.10,arm-Vector3.UP*.18,
+				arm.rotated(Vector3.UP,.05),arm.rotated(Vector3.UP,-.05)]:
 			if _sweep(origin,nearby)>=1.:
+				forecast = _travel(future,nearby)
+				# After lifting over a bough follow the new forecast. Below
+				# or beside it the eye may still need to pull in on the next tick.
+				if nearby.y<=arm.y:
+					forecast = minf(forecast,remaining)
 				arm = nearby
-				forecast = minf(remaining,_travel(future,arm))
 				remaining = arm.length()
 				break
 	# During a manual turn keep the viewing ray under the player's control.
@@ -1150,6 +1166,13 @@ func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt
 	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
 	var eased := (move_toward(distance,target,dt*speed) if target<distance
 			else lerpf(distance,target,1.-exp(-8.3*dt)))
+	# Turning to track a rival can clip the final, tilted arm even at rest.
+	if eased-remaining>.42 and not _manual and not _reset:
+		for nearby: Vector3 in [arm+Vector3.UP*.37,arm.rotated(Vector3.UP,.05),arm.rotated(Vector3.UP,-.05)]:
+			if _sweep(origin,nearby.normalized()*eased)>=1.:
+				arm = nearby.normalized()*length
+				remaining = eased
+				break
 	distance = minf(remaining,eased)
 	var destination := origin+arm*(distance/length)
 	hero_occlusion = 1.-smoothstep(1.14,2.36,distance)
