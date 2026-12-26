@@ -16,6 +16,21 @@ var observing := "--observe" in OS.get_cmdline_user_args()
 var failures := 0
 var tick := 0
 var last_pose := {}
+var palm := Vector3.INF
+var bough: TriangleMesh
+var branch_base: Vector3
+
+
+# Sample after the rig on both clocks. A slow display skips poses, and a fast
+# one can draw several times between solves of the same loaded hand.
+class PoseCheck extends Node:
+	var sample: Callable
+
+	func _physics_process(_dt: float):
+		sample.call(false)
+
+	func _process(_dt: float):
+		sample.call(true)
 
 
 func _initialize():
@@ -60,34 +75,49 @@ func _follow_pose(rig: Canopy.Explorer):
 
 # The collision hull sits outside the visible timber. Follow the rendered
 # pose through the handoff from the loaded glove to the uphill toe.
-func _plant(game: Canopy, previous: Vector3):
-	var rig := game.rigs[0]
-	var grip := (game.session.player as Canopy.Duel.Climber).grip
-	var high := grip.top+Vector3.UP*.25
-	var hit := game.session._ray(high,high-Vector3.UP*.5)
-	if not hit or not hit.collider.has_meta(&"bark"):
-		_expect(false,"bough below climber")
+func _sample_pose(draw: bool, game: Canopy):
+	if game.session.state!=game.session.ACTIVE:
 		return
-	var wood: TriangleMesh = hit.collider.get_meta(&"bark")
+	var rig := game.rigs[0]
+	if not draw:
+		_follow_pose(rig)
+	var grip := (game.session.player as Canopy.Duel.Climber).grip
+	if grip.mode!=Grip.MANTLE or grip.progress<=.24:
+		palm = Vector3.INF
+		return
+	if not draw:
+		var high := grip.top+Vector3.UP*.25
+		var hit := game.session._ray(high,high-Vector3.UP*.5)
+		if not hit or not hit.collider.has_meta(&"bark"):
+			_expect(false,"bough below climber")
+			return
+		bough = hit.collider.get_meta(&"bark")
+		branch_base = hit.collider.global_position
+	if not bough:
+		return
+	var bones := rig.skeleton
 	var load := grip.progress<.5
-	var hand: Transform3D = last_pose[&"HandR"]
-	var elbow := rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(&"ElbowR"))
+	var hand := bones.get_bone_global_pose(bones.find_bone(&"HandR"))
+	var elbow := bones.get_bone_global_pose(bones.find_bone(&"ElbowR"))
 	_expect((hand.origin-elbow.origin).angle_to(-hand.basis.y)<PI*.5,"right wrist supports the pull-up")
 	if not load:
-		var knee: Transform3D = last_pose[&"KneeR"]
-		var ankle: Transform3D = last_pose[&"BootR"]
+		var knee := bones.get_bone_global_pose(bones.find_bone(&"KneeR"))
+		var ankle := bones.get_bone_global_pose(bones.find_bone(&"BootR"))
+		var fingers := bones.get_bone_global_pose(bones.find_bone(&"FingersR"))
 		var gap := Geometry3D.get_closest_points_between_segments(
-				hand.origin,rig.to_local(rig.tips[2]),knee.origin,ankle.origin)
+				hand.origin,fingers*Vector3(0,-.033,0),knee.origin,ankle.origin)
 		_expect(gap[0].distance_to(gap[1])>.13,"trailing fingers clear the shin")
-	var limb: Transform3D = hand if load else last_pose[&"BootL"]
+	var limb := hand if load else bones.get_bone_global_pose(bones.find_bone(&"BootL"))
 	var tip := limb*(Vector3(-.024,-.08,0) if load else Vector3(0,-.079,-.212))
-	var origin := rig.global_position
-	if rig.is_physics_interpolated_and_enabled():
-		origin = previous.lerp(origin,Engine.get_physics_interpolation_fraction())
-	var at: Vector3 = origin+rig.global_basis*tip-hit.collider.global_position
-	var axis := (Vector3.UP+rig.global_basis.z).normalized()
-	var bark := wood.intersect_segment(at+axis*.4,at-axis*.4)
+	var frame := bones.get_global_transform_interpolated() if draw else bones.global_transform
+	var at := frame*tip-branch_base
+	var axis := (Vector3.UP+frame.basis.z).normalized()
+	var bark := bough.intersect_segment(at+axis*.4,at-axis*.4)
 	_expect(bark and at.distance_to(bark.position)<.065,"weight on visible bark")
+	if draw and load:
+		if palm.is_finite():
+			_expect(at.distance_to(palm)<.012,"palm stays on its hold between draws")
+		palm = at
 
 
 func _run():
@@ -105,7 +135,9 @@ func _run():
 		await physics_frame
 		if pre==60: controls.press(KEY_ENTER)
 	print("Rally start frame ",Engine.get_process_frames())
-	var previous := game.rigs[0].global_position
+	var check := PoseCheck.new()
+	check.sample = _sample_pose.bind(game)
+	root.add_child(check)
 	var eye := game.camera.transform
 	var step := .0
 	var turn := .0
@@ -131,10 +163,6 @@ func _run():
 			624: _expect(hero.grip.mode==Grip.MANTLE,"pull onto the fork")
 			648: _expect(hero.grounded,"stand on bark")
 		if run.state==run.ACTIVE:
-			_follow_pose(game.rigs[0])
-			if hero.grip.mode==Grip.MANTLE and hero.grip.progress>.24:
-				_plant(game,previous)
-			previous = game.rigs[0].global_position
 			var travel := eye.origin.distance_to(game.camera.position)
 			var angle := rad_to_deg(eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion))
 			if travel>step:

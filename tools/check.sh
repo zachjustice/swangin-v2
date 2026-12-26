@@ -12,7 +12,7 @@ check() {
     complete=$3
     shift 3
     log="build/checks/$id.log"
-    if ! "$engine" --headless --path game --fixed-fps 60 --quit-after 16000 \
+    if ! "$engine" --headless --path game --fixed-fps "${check_fps:-60}" --quit-after 16000 \
             --log-file "$PWD/build/checks/$id-engine.log" --script "../$script.gd" "$@" > "$log" 2>&1 ||
             grep -Eq 'ERROR:|SCRIPT ERROR|Warning treated as error' "$log" ||
             ! grep -Fq "$complete" "$log"; then
@@ -57,6 +57,7 @@ check shared tests/classic_gameplay 'Gameplay passed'
 check recovery tests/replay 'Recorder collected'
 check match tests/replay 'Recorder collected' -- --demo
 check rally tests/rally 'Rally  0 differences' -- --no-save
+check_fps=90 check rally-90 tests/rally 'Rally  0 differences' -- --no-save
 check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
 check homebound tests/traversal 'Traversal crossing live true' -- --no-save crossing --live --early-return
 check skim tests/traversal 'Traversal skim live true' -- --no-save skim --live

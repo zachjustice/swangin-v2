@@ -111,9 +111,6 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	var lip := rig.to_local(grip.lip) if rim else Vector3(0,1.80,-.54)
 	var crown := lip
 	if mantle>0.:
-		# Bone targets update in physics, but the capsule is drawn between ticks.
-		if rig.is_physics_interpolated_and_enabled():
-			lip += rig.global_basis.inverse()*delta*(1.-Engine.get_physics_interpolation_fraction())
 		if _wood:
 			_frame = Transform3D(rig.global_basis,_bark_lip-rig.global_basis*lip)
 		# Branches curve up from the handhold. Transfer the weight toward

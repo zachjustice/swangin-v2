@@ -67,6 +67,8 @@ var _bones := {}
 var _parents := PackedInt32Array()
 var _rest := PackedVector3Array()
 var _frames: Array[Transform3D] = []
+var _pull_from: Array[Transform3D] = []
+var _pull_to: Array[Transform3D] = []
 # Keep the release poses of the physical capsules independent of the
 # animal's wider stance and head clearance. A fall drives the chase camera.
 var _capsules: Array[Transform3D] = []
@@ -278,6 +280,7 @@ func _physics_process(dt: float) -> void:
 	if actor==null:
 		return
 	if not actor.visible:
+		_end_pull()
 		_retire_fall()
 		_first = true
 		return
@@ -357,12 +360,44 @@ func _physics_process(dt: float) -> void:
 		_ragdoll(dt)
 	else:
 		_locomotion(speed,dt)
+	if (not actor.dead and actor is Climber and actor.grip.mode==Climber.SurfaceGrip.Mode.MANTLE
+			and is_physics_interpolated_and_enabled()):
+		_capture_pull()
+	elif not _pull_to.is_empty():
+		_end_pull()
 	_old_yaw = actor.rotation.y
 	_old_position = actor.global_position
 	_old_velocity = velocity
 	if reset or _first:
 		reset_physics_interpolation()
 	_first = false
+
+
+# Godot interpolates the parent transform, but bones retain their last pose.
+# Match both samples to the same tick so a planted palm stays on the bark.
+func _capture_pull() -> void:
+	var swap := _pull_from
+	_pull_from = _pull_to
+	_pull_to = swap
+	_pull_to.resize(_frames.size())
+	for i in _frames.size():
+		_pull_to[i] = skeleton.get_bone_pose(i)
+	if _pull_from.is_empty():
+		_pull_from.assign(_pull_to)
+		get_tree().process_frame.connect(_present_pull)
+
+
+func _end_pull() -> void:
+	if not _pull_to.is_empty():
+		get_tree().process_frame.disconnect(_present_pull)
+		_pull_to.clear()
+		_pull_from.clear()
+
+
+func _present_pull() -> void:
+	var t := Engine.get_physics_interpolation_fraction()
+	for i in _pull_to.size():
+		skeleton.set_bone_pose(i,_pull_from[i].interpolate_with(_pull_to[i],t))
 
 
 func _swing(dt: float):
