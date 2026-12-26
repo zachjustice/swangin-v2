@@ -72,6 +72,7 @@ var _door := 0.
 var _arc := Vector3.ZERO
 var _grip_bias := Vector2.ZERO
 var _perch_arm := Vector3.ZERO
+var _sliding := false
 
 
 func setup(run: Duel):
@@ -278,6 +279,7 @@ func recenter():
 
 
 func _clear_detour():
+	_sliding = false
 	_arc = Vector3.ZERO
 	_grip_bias = Vector2.ZERO
 	_perch_arm = Vector3.ZERO
@@ -495,7 +497,8 @@ func _physics_process(dt: float):
 			if change>limit:
 				var eased := basis.slerp(pose,limit/change)
 				var local := eased.transposed()*(destination-origin)
-				if absf(local.x)<.48*local.z and absf(local.y)<.42*local.z:
+				# A pinned eye has no visible shoulder to reframe yet.
+				if not hero_visible or (absf(local.x)<.48*local.z and absf(local.y)<.52*local.z):
 					pose = eased
 	# A deck can hold the boom horizontal even when the player aims straight up.
 	# Move in along the cleared arm, keeping the manual ray independent of framing.
@@ -540,7 +543,7 @@ func _physics_process(dt: float):
 
 
 # Limit the shoulder slide so a high branch cannot push the climber offscreen.
-func _frame_limit(local: Vector3) -> Vector3:
+func _frame_limit(local: Vector3, allow_low := false) -> Vector3:
 	var vertical := tan(deg_to_rad((fov-_pulse)*.5))
 	var viewport := get_viewport().get_visible_rect().size
 	var width := vertical*minf(1.778,viewport.aspect())
@@ -552,7 +555,9 @@ func _frame_limit(local: Vector3) -> Vector3:
 		# reach well past the chest as the player turns through a catch.
 		var side := width*.38*z
 		return Vector3(clampf(local.x,-side,side),clampf(local.y,.0,limit.y),z)
-	return Vector3(clampf(local.x,-limit.x,limit.x),clampf(local.y,-limit.y,limit.y),z)
+	# The chest can dip to the bottom edge when looking over a lip.
+	var bottom := vertical*.975*z if allow_low else limit.y
+	return Vector3(clampf(local.x,-limit.x,limit.x),clampf(local.y,-limit.y,bottom),z)
 
 
 func _compose(pose: Basis, arm: Vector3) -> Basis:
@@ -575,10 +580,10 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 		return 0.
 	var length := arm.length()
 	var hit := _sweep(origin,arm)
-	# A low branch beside the torso can graze the arm even in midair.
-	# Keep the shot if we can sweep above it from the climber's face.
+	# Keep a moving shoulder above a low branch. When changing sides
+	# in midair, demand a clear chest path through the transition.
 	var rail := 2.84 if session.player.grounded else 1.2
-	if hit*length<rail and length>3. and arm.y>.54:
+	if hit*length<rail and length>3. and arm.y>.54 and (session.player.grounded or basis.z.dot(arm)>.0):
 		var rise := Vector3.UP*.775
 		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1.:
 			return length
@@ -950,7 +955,8 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	var want := desired.normalized()
 	var prev := _arc
 	if prev==Vector3.ZERO:
-		prev = want if _reset else (position-origin).normalized()
+		# The eye-height fallback points almost straight up, regardless of aim.
+		prev = want if _reset or not hero_visible else (position-origin).normalized()
 	var move := (session.player.velocity*.36).limit_length(6.65)
 	var ahead := origin
 	if future!=origin:
@@ -968,9 +974,13 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	var limit := (5.2 if absf(basis.x.dot(prev))>.35 else 10.)*dt
 	if step>limit and not _reset:
 		var closer := prev.slerp(_arc,limit/step)
-		if _sweep(origin,closer*4.81)>=1.:
+		# Use the same clearance over the lip as the incoming boom.
+		# Keep easing through a catch even while the eye is pinned.
+		var arm := closer*4.81
+		var clear := _travel(origin,arm)
+		if clear>=arm.length() or (_on_line and distance<1.45):
 			_arc = closer
-			room = 4.81
+			room = clear
 	var adjusted := _arc
 	if adjusted.dot(want)>.998 and room>3.45:
 		_arc = Vector3.ZERO
@@ -1066,6 +1076,8 @@ func _spacing(axis: Vector3, ray: Vector3, reach: float) -> float:
 func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2, dt: float) -> Vector3:
 	# Sweep past corners that rays miss. Hold yaw when crossing the anchor.
 	var arm := dest-origin
+	if not _manual or _arc!=Vector3.ZERO:
+		_sliding = false
 	if session.finding_grip() and session.player.grounded and velocity.length_squared()<.32:
 		if _reset:
 			_perch_arm = _perch_view(origin,session.grip_goal(),arm)
@@ -1118,6 +1130,9 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 			_arc = _arc.rotated(Vector3.UP,turn.x)
 			_arc = _arc.rotated(Vector3.RIGHT.rotated(Vector3.UP,yaw),turn.y)
 			return _low_shot(origin,arm,future,dt,.0)
+		# The long swing forecast can miss a narrow branch in between.
+		if _on_line and future!=origin and forecast>MIN_AUTO_ARM:
+			forecast = minf(forecast,maxf(MIN_AUTO_ARM,_travel(origin.lerp(future,.34),arm)))
 		# Ease in before a continued turn would drive the eye into the wood.
 		# A flick should only anticipate the immediate surroundings.
 		if turn!=Vector2.ZERO:
@@ -1178,6 +1193,54 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	return _place_arm(origin,arm,remaining,forecast,dt)
 
 
+# Keep the reticle fixed while the boom skims a branch or the lip of a deck.
+func _manual_slide(origin: Vector3, arm: Vector3, reach: float, remaining: float, dt: float) -> Vector3:
+	var turn := angle_difference(rotation.y,yaw)
+	# On a quick turn on foot, take the new sightline immediately if
+	# the runner still fits. Carrying the old shoulder can expose a new rival.
+	if not _sliding and session.player.grounded and session.lock_index<0 and remaining>1.45 and absf(turn)>8.*dt:
+		return Vector3.ZERO
+	var view := Basis.from_euler(Vector3(pitch,yaw,_bank))
+	var blocked := remaining<reach
+	if blocked:
+		# Leave room to see over the boards while hanging. Withdraw if
+		# the climber drops through instead, before the boom crosses them.
+		if _dropping_past_edge(arm.length()) or _overhead>.01:
+			reach = move_toward(distance,1.5,dt*30.)
+		elif (session.player as Duel.Climber).grip.mode==Duel.Climber.SurfaceGrip.Mode.LEDGE:
+			reach = move_toward(distance,4.31,dt*14.)
+		else:
+			reach = move_toward(distance,3.2 if session.player.grounded else 3.8,dt*22.)
+	var prior := (position-origin).rotated(Vector3.UP,turn).normalized()*reach
+	var next := prior
+	if not blocked:
+		var target := arm.normalized()*reach
+		next = prior.move_toward(target,dt*22.)
+		if next==target:
+			return Vector3.ZERO
+	elif not _on_line and session._view_ray(origin+prior,origin+Vector3.UP*.25):
+		next.y += dt*16.
+	var rise := Vector3.UP*1.02
+	for nearby: Vector3 in [next,prior,prior+Vector3.UP*.24,prior+view.x*.32,
+			prior-view.x*.32,prior-Vector3.UP*.32,prior+Vector3.UP*.52,prior+view.x*.64,prior-view.x*.64]:
+		var local := _frame_limit(view.transposed()*nearby,true)
+		var shift := view*local.normalized()*reach
+		# Keep the lock's line of sight. Losing it changes dash steering.
+		if session.lock_index>0:
+			var rival := session.actors[session.lock_index]
+			if session._view_ray(origin+shift,rival.chest()) and session._view_ray(
+					origin+shift,rival.position+Vector3.UP*1.74):
+				continue
+		if _travel(origin,shift)>=shift.length():
+			return shift
+		# Hanging below the lip can leave just the head exposed. Guard
+		# the path above the boards and check that we can see the head.
+		if shift.y>.0 and _sweep(origin,rise)==1. and _sweep(origin+rise,shift-rise)==1. and not session._view_ray(
+				origin+shift,origin+Vector3.UP*.65):
+			return shift
+	return Vector3.ZERO
+
+
 func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float) -> Vector3:
 	var length := maxf(.01,arm.length())
 	var target := maxf(1.5 if _manual else MIN_AUTO_ARM,forecast)
@@ -1185,6 +1248,17 @@ func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt
 	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
 	var eased := (move_toward(distance,target,dt*speed) if target<distance
 			else lerpf(distance,target,1.-exp(-8.3*dt)))
+	if _manual and _arc==Vector3.ZERO and not _reset and distance>2.36 and (
+			_sliding or (_overhead<.01 and distance-remaining>.8)):
+		var slide := _manual_slide(origin,arm,eased,remaining,dt)
+		_sliding = slide!=Vector3.ZERO
+		if _sliding:
+			arm = slide
+			length = slide.length()
+			remaining = length
+			eased = length
+	else:
+		_sliding = false
 	# Turning to track a rival can clip the final, tilted arm even at rest.
 	if eased-remaining>.42 and not _manual and not _reset:
 		for nearby: Vector3 in [arm+Vector3.UP*.37,arm.rotated(Vector3.UP,.05),arm.rotated(Vector3.UP,-.05)]:
