@@ -89,13 +89,15 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	# shoulders into reach so a high hand doesn't skate above the bark.
 	if not rim:
 		var depth := _depth(rig,Vector3(0,1.55,0))
-		var slope := clampf(-depth-.54,-.22,.454)
+		var slope := clampf(-depth-.54,-.22,.875)
 		_slope = lerpf(_slope,slope,1.-exp(-23.*dt))
-	var incline := (1.-_ledge)*_slope
+	var incline := (1.-_ledge)*minf(.454,_slope)
 	shift.y += .059*_ledge*(1.-fold)
-	shift.z -= .415*incline
+	shift.z -= .415*incline+.17*(1.-_ledge)*maxf(.0,_slope-.36)
 	hip.x -= .61*incline
-	lean -= 1.13*incline
+	# Leave space for the muzzle on the straight climb. Fold farther
+	# forward only when the face recedes above the supporting boot.
+	lean -= (.35+.70*smoothstep(.46,.72,_slope))*incline
 	twist = .30*gait-.35*fold
 	look = Vector3(.27+.24*_travel.y-.53*fold,-.46*_travel.x-.12*gait,.069*gait)
 	var lip := rig.to_local(grip.lip) if rim else Vector3(0,1.80,-.54)
@@ -159,14 +161,20 @@ func _pin(rig: Node3D, i: int, point: Vector3, loaded: bool) -> Vector3:
 
 
 func shoulder(i: int) -> Vector3:
-	var reach := smoothstep(1.47,1.82,_wrists[i].origin.y)*weight
-	return Vector3(.026*(i*2.-1.),.052,-.041)*reach
+	var s := i*2.-1.
+	var wrist := _wrists[i].origin
+	var reach := smoothstep(1.47,1.82,wrist.y)*weight
+	var across := smoothstep(.285,.51,absf(wrist.x))*smoothstep(.32,.58,_slope)*(1.-_ledge)*weight
+	return Vector3(.026*s,.052,-.041)*reach+Vector3(.058*s,-.029,-.086)*across
 
 
 func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
 	var wall := Vector3(.271*s,1.525+.038*s,0)+step
+	# At the root of a bough the trunk can slope away by more than
+	# an arm's length. Take the next hold lower on the same face.
+	wall.y -= .78*maxf(.0,_slope-.34)+.50*smoothstep(.29,.6,_slope)*step.y
 	var depth := _depth(rig,wall) if _ledge<1. else -INF
-	wall.z += clampf(depth,-1.04,-.31) if is_finite(depth) else -.54-_slope
+	wall.z += clampf(depth,-1.375,-.31) if is_finite(depth) else -.54-_slope
 	var high := lip+Vector3(.286*s+step.x,.009+.65*step.z,-.032+step.z*.41)
 	var palm := _pin(rig,i,wall.lerp(high,_ledge),is_zero_approx(step.z))
 	palm.x = s*clampf(s*palm.x,.073,.566)
@@ -204,9 +212,9 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 
 
 func _foot(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, breath: float, dt: float):
-	var toe := Vector3(.283*s,.508-.048*s,.0)+step
+	var toe := Vector3(.283*s,.56-.012*s,.0)+step
 	var depth := _depth(rig,toe)
-	var planted := is_finite(depth) and depth>-.73 and depth<-.27
+	var planted := is_finite(depth) and depth>-.73-.236*smoothstep(.28,.59,_slope) and depth<-.27
 	_brace[i] = move_toward(_brace[i],float(planted),dt*8.)
 	toe.z += .029+(depth if planted else -.54)
 	toe = _pin(rig,i+2,toe,planted and is_zero_approx(step.z))

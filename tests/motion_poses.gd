@@ -16,9 +16,21 @@ func _joint(name: StringName) -> Transform3D:
 	return bones.get_bone_global_pose(bones.find_bone(name))
 
 
+func _bark_gap(point: Vector3) -> float:
+	var back := world.rigs[0].global_basis.z
+	var hit := world.session._ray(point+back*.6,point-back)
+	if not hit or not hit.collider.has_meta(&"bark"):
+		return INF
+	var wood: TriangleMesh = hit.collider.get_meta(&"bark")
+	var local: Vector3 = point-hit.collider.global_position
+	var surface := wood.intersect_segment(local+back*.6,local-back)
+	return (local-surface.position).dot(back) if surface else INF
+
+
 func _climbing():
 	var rig := world.rigs[0]
 	var smallest := INF
+	var closest := INF
 	for i in 4:
 		var label: StringName = [&"HandL",&"HandR",&"BootL",&"BootR"][i]
 		var limb := _joint(label)
@@ -29,13 +41,26 @@ func _climbing():
 			var last: Transform3D = _last[i]
 			var turn := limb.basis.get_rotation_quaternion().angle_to(last.basis.get_rotation_quaternion())
 			_expect(turn<.95 and limb.origin.distance_to(last.origin)<.30,"sudden turn or skip in "+label)
-			smallest = minf(smallest,at.distance_to(_last[label]))
+			var moved := at.distance_to(_last[label])
+			smallest = minf(smallest,moved)
+			if drill=="trunk" and (i<2 or moved<.025):
+				var gap := absf(_bark_gap(at))
+				if moved<.025:
+					_expect(gap<.055,"stationary "+label+" missed visible bark")
+				if i<2:
+					closest = minf(closest,gap)
 		_last[i] = limb
 		_last[label] = at
 		if drill=="trunk":
 			var span: Vector2 = _reach.get(label,Vector2(INF,-INF))
 			_reach[label] = Vector2(minf(span.x,point.y),maxf(span.y,point.y))
 	_steady += int(smallest<.025)
+	if drill=="trunk" and tick>=55:
+		# The trunk slopes away sharply above a bough. Keep a hold in
+		# reach and the raccoon's nose outside the visible triangles.
+		var nose := rig.to_global(_joint(&"Head")*Vector3(0,.065,-.249))
+		var clearance := _bark_gap(nose)
+		_expect(closest<.11 and clearance>.0 and is_finite(clearance),"lost contact or clipped face above the bough")
 	if drill=="trunk" and tick==63:
 		for label: StringName in _reach:
 			var span: Vector2 = _reach[label]
@@ -148,5 +173,5 @@ func _sample():
 		_footwork()
 	if drill=="stride":
 		_stride()
-	if (drill=="trunk" and tick>=32 and tick<=63) or (drill=="mantle" and tick>=22 and tick<=85):
+	if (drill=="trunk" and tick>=32 and tick<=86) or (drill=="mantle" and tick>=22 and tick<=85):
 		_climbing()
