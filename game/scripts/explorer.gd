@@ -384,17 +384,31 @@ func _capture_pull() -> void:
 		_pull_to[i] = skeleton.get_bone_pose(i)
 	if _pull_from.is_empty():
 		_pull_from.assign(_pull_to)
+	if not get_tree().process_frame.is_connected(_present_pull):
 		get_tree().process_frame.connect(_present_pull)
+
+
+func _exit_tree() -> void:
+	_end_pull()
 
 
 func _end_pull() -> void:
 	if not _pull_to.is_empty():
-		get_tree().process_frame.disconnect(_present_pull)
+		if get_tree().process_frame.is_connected(_present_pull):
+			get_tree().process_frame.disconnect(_present_pull)
 		_pull_to.clear()
 		_pull_from.clear()
 
 
 func _present_pull() -> void:
+	# A pause between ticks can finish drawing the current frame. Once
+	# the body stops at its latest tick, keep the joints there too.
+	if (get_tree().paused and
+			skeleton.get_global_transform_interpolated().is_equal_approx(skeleton.global_transform)):
+		for i in _pull_to.size():
+			skeleton.set_bone_pose(i,_pull_to[i])
+		get_tree().process_frame.disconnect(_present_pull)
+		return
 	var t := Engine.get_physics_interpolation_fraction()
 	for i in _pull_to.size():
 		skeleton.set_bone_pose(i,_pull_from[i].interpolate_with(_pull_to[i],t))

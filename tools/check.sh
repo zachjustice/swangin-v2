@@ -57,7 +57,7 @@ check shared tests/classic_gameplay 'Gameplay passed'
 check recovery tests/replay 'Recorder collected'
 check match tests/replay 'Recorder collected' -- --demo
 check rally tests/rally 'Rally  0 differences' -- --no-save
-check_fps=90 check rally-90 tests/rally 'Rally  0 differences' -- --no-save
+check_fps=90 check rally-90 tests/rally 'Rally  0 differences' -- --no-save --pause-climb
 check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
 check homebound tests/traversal 'Traversal crossing live true' -- --no-save crossing --live --early-return
 check skim tests/traversal 'Traversal skim live true' -- --no-save skim --live

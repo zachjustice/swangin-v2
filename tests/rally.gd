@@ -120,6 +120,19 @@ func _sample_pose(draw: bool, game: Canopy):
 		palm = at
 
 
+# Keep the menu out of the standard recording. The body stops at its latest
+# physics position but the display clock continues sampling subframes.
+func _pause_climb(game: Canopy):
+	game.pause(true)
+	_expect(paused,"pause on bark")
+	for i in 5:
+		await process_frame
+		_sample_pose(true,game)
+	await physics_frame
+	game.pause(false)
+	controls.key(KEY_W,true)
+
+
 func _run():
 	seed(47)
 	var game: Canopy = load("res://scenes/main.tscn").instantiate()
@@ -145,6 +158,8 @@ func _run():
 	var turn_at := 0
 	for f in 930:
 		tick = f
+		if f==624 and "--pause-climb" in OS.get_cmdline_user_args():
+			await _pause_climb(game)
 		_drive()
 		await physics_frame
 		match tick:
