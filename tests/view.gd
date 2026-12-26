@@ -269,6 +269,37 @@ func swing_framing():
 	run.set_physics_process(true)
 
 
+# Aim back over the boards on the way down. A rescue cast from the lip
+# used to inherit the near-vertical arm of the eye-level fallback.
+func porch_rescue():
+	ready()
+	for tick in 40:
+		await process_frame
+	var p := run.player as Canopy.Duel.Climber
+	p.spawn(Vector3(.72,-.03,-20.18))
+	p.velocity = Vector3(.0,-3.5,-1.)
+	lens.start(false)
+	lens._dolly = .0
+	lens.yaw = -2.78
+	lens.pitch = .08
+	pad.move(Vector2.RIGHT)
+	var heading := lens.control_heading()
+	var sweep := Sweep.new()
+	for tick in 30:
+		if tick==16:
+			expect(p.grip.mode==Canopy.Duel.Climber.SurfaceGrip.Mode.LEDGE,"catch the porch before casting")
+			pad.key(KEY_ALT,true)
+			pad.press(KEY_F)
+		await process_frame
+		sweep.sample(lens)
+		if tick<16:
+			expect(absf(lens.rotation.x-.08)<.001 and absf(angle_difference(lens.rotation.y,heading))<.001,
+					"preserve manual aim falling past the porch")
+	pad.key(KEY_ALT,false)
+	expect(p.hooked and p.position.y>.0,"rescue from hanging below the porch")
+	check_pass("Porch rescue",sweep,2.36,1.1,6.)
+
+
 # Reel up from the tip and base of the low limb looking back towards the grove.
 # The boom has to round the porch before the runner reaches the deck.
 func climb():
@@ -516,6 +547,7 @@ func inspect():
 	world._select_view(Canopy.Chase.SwingView.STEADY)
 	post()
 	await swing_framing()
+	await porch_rescue()
 	await climb()
 	await bough_drop(1,25)
 	await bough_drop(1,27,-5.)
