@@ -90,6 +90,28 @@ func takeoff_and_contact():
 	hero.struck.disconnect(strike)
 
 
+# The gloves must beat the hips to the porch and hold it as the body drops.
+func lip_catch():
+	setup_fall(PORCH)
+	world.camera.yaw = PI*.5
+	world.camera._look_time = 1.
+	var rig := world.rigs[0]
+	var contacts := 0
+	for tick in 14:
+		await physics_frame
+		if tick==5:
+			expect((hero.position-rig.hand).dot(rig.global_basis.z)>.4,"reach forward before contact")
+		if hero.grip.mode!=Mode.LEDGE:
+			continue
+		contacts += 1
+		for i in 2:
+			var glove := rig._frames[rig._bones[&"HandL" if i==0 else &"HandR"]]
+			var palm := rig.to_global(glove*Vector3(.024 if i==0 else -.024,-.08,0))
+			var target := hero.grip.lip+Vector3.UP.cross(hero.grip.normal)*(-.28 if i==0 else .28)
+			expect(palm.distance_to(target)<.05,"open palm on the lip at tick %d"%tick)
+	expect(contacts==8,"catch on the impact tick and hold through the drop")
+
+
 func ledges():
 	await approach(PORCH)
 	var hang := hero.position
@@ -454,21 +476,24 @@ func brake_through_grip():
 # face. Vary the speed so both the free hand and loaded foot cross it.
 func fork_turn():
 	var rig := world.rigs[0]
-	for route: Vector2 in [Vector2(1.5,0),Vector2(1.75,0),Vector2(2.25,-13),
-			Vector2(2.25,-5),Vector2(2.25,0),Vector2(3.75,0)]:
-		var speed := route.x
-		var arc := int(route.y)
+	# Speed, turn direction and ticks for turning, releasing W and ending the turn.
+	for route in [[1.5,KEY_D,63,66,86],[1.75,KEY_D,63,66,86],[2.25,KEY_D,50,53,73],
+			[2.25,KEY_D,58,61,81],[2.25,KEY_D,63,66,86],[3.75,KEY_D,63,66,86],
+			[3.75,KEY_A,54,66,81],[4.,KEY_A,54,66,81]]:
+		var speed: float = route[0]
+		var side: Key = route[1]
+		var start: int = route[2]
+		var release: int = route[3]
+		var stop: int = route[4]
 		hero.tuning.climb_speed = speed
 		setup_fall(OAK)
 		var last := {}
 		for tick in 105:
-			if tick==27:
-				pad.key(KEY_W,true)
-			match tick-arc:
-				63: pad.key(KEY_D,true)
-				66: pad.key(KEY_W,false)
-				86: pad.key(KEY_D,false)
-				91: pad.key(KEY_S,true)
+			if tick==27: pad.key(KEY_W,true)
+			if tick==start: pad.key(side,true)
+			if tick==release: pad.key(KEY_W,false)
+			if tick==stop: pad.key(side,false)
+			if tick==stop+5: pad.key(KEY_S,true)
 			await physics_frame
 			if tick==60:
 				expect(hero.grip.mode==Mode.WALL,"reach the fork at %.2fx"%speed)
@@ -480,7 +505,7 @@ func fork_turn():
 				if key in [&"ElbowR",&"KneeR"] and tick>=66:
 					var point := rig.to_global(pose.origin)
 					var hit := run._ray(point+rig.global_basis.z*.6,point)
-					expect(hit.is_empty(),"%s inside bough at %.2fx turn %+d tick %d"%[key,speed,arc,tick])
+					expect(hit.is_empty(),"%s inside bough at %.2fx turn %d tick %d"%[key,speed,start,tick])
 				if key in last:
 					var prior: Transform3D = last[key]
 					var rot := prior.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
@@ -524,6 +549,7 @@ func setup_world():
 func play():
 	await setup_world()
 	await takeoff_and_contact()
+	await lip_catch()
 	await ledges()
 	await shimmy_exits()
 	await wall()
