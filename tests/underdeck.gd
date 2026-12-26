@@ -78,7 +78,7 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 			pad.mouse(MOUSE_BUTTON_WHEEL_UP,true)
 			pad.mouse(MOUSE_BUTTON_WHEEL_UP,false)
 		if override!=KEY_NONE:
-			if interrupt<0 and hero._reel_exit.is_finite():
+			if interrupt<0 and (tick==30 if override==KEY_SHIFT else hero._reel_exit.is_finite()):
 				interrupt = tick
 				pad.key(override,true)
 			if interrupt>=0 and tick==interrupt+3:
@@ -86,6 +86,10 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 		var before := hero.position
 		run._control(DT)
 		run._wheel = .0
+		run._dash_requested = false
+		if tick==interrupt and override==KEY_SHIFT and hero.dash_cooldown<=.0:
+			failures += 1
+			push_error("Recovery blocked dash on "+label)
 		if tick==shorten and is_finite(run._climb_to):
 			failures += 1
 			push_error("Wheel did not stop automatic reeling on "+label)
@@ -196,8 +200,8 @@ func play():
 		_recover(0,YELLOW_START,YELLOW_VELOCITY,23,"yellow trunk %d"%tick,true,KEY_NONE,tick)
 	_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
 			"low wheel",true,KEY_NONE,10)
-	# A brief steering or brake input pauses an exit without losing the held F cast.
-	for key: Key in [KEY_NONE, KEY_S, KEY_V]:
+	# A brief steer, brake or dash pauses an exit without losing the held F cast.
+	for key: Key in [KEY_NONE, KEY_S, KEY_V, KEY_SHIFT]:
 		_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
 				"low cast "+OS.get_keycode_string(key),true,key)
 	_recover(1,Vector3(.7727,-4.449587,-30.11932),Vector3(-3.238332,-.11273,9.421901),4,"flat orbit",true)
