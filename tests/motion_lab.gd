@@ -17,7 +17,7 @@ var args := OS.get_cmdline_user_args()
 var world: Canopy
 var hero: Canopy.Duel.Climber
 var pad: Playback
-var lens := Camera3D.new()
+var lens: Camera3D
 var offset: Vector3
 var log_file: FileAccess
 var drill := ""
@@ -286,7 +286,7 @@ func _sample():
 	last_view = cam.transform
 	if tick==LENGTH[drill]-1:
 		_expect(longest_step<1. and fastest_turn<6.,"camera jumped during "+drill)
-	if lens.current:
+	if lens:
 		var target := hero.get_global_transform_interpolated().origin+Vector3.UP*1.05
 		lens.look_at_from_position(target+offset,target)
 	if log_file:
@@ -302,24 +302,33 @@ func _sample():
 
 func _run():
 	var only := ""
+	var output := ""
 	quiet = "--observe" in args
+	# A bad drill name must not truncate the previous take.
 	for arg in args:
-		if arg.begins_with("--drill="): only = arg.trim_prefix("--drill=")
-		if arg.begins_with("--csv="):
-			log_file = FileAccess.open(arg.trim_prefix("--csv="),FileAccess.WRITE)
-			if not log_file:
-				push_error("Cannot write "+arg)
+		if arg.begins_with("--drill="):
+			only = arg.trim_prefix("--drill=")
+			if only not in LENGTH:
+				push_error("Unknown drill. Choose from "+str(LENGTH.keys()))
 				quit(1)
 				return
-			var header := "drill,tick,frame,grip,grounded,hooked,brake,ready,dashes"
-			for name in ["feet","v","eye","rotation","left_hand","left_toe","right_hand","right_toe","hip","head"]:
-				for axis in ["x","y","z"]:
-					header += ","+name+"_"+axis
-			log_file.store_line(header+",fov")
-	if only!="" and only not in LENGTH:
-		push_error("Unknown drill. Choose from "+str(LENGTH.keys()))
-		quit(1)
-		return
+		if arg.begins_with("--csv="):
+			output = arg.trim_prefix("--csv=")
+			if output.is_empty():
+				push_error("Missing --csv path")
+				quit(1)
+				return
+	if output:
+		log_file = FileAccess.open(output,FileAccess.WRITE)
+		if not log_file:
+			push_error("Cannot write "+output)
+			quit(1)
+			return
+		var header := "drill,tick,frame,grip,grounded,hooked,brake,ready,dashes"
+		for name in ["feet","v","eye","rotation","left_hand","left_toe","right_hand","right_toe","hip","head"]:
+			for axis in ["x","y","z"]:
+				header += ","+name+"_"+axis
+		log_file.store_line(header+",fov")
 	seed(47)
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -328,8 +337,9 @@ func _run():
 	pad = Playback.new(root,world)
 	hero = world.session.player
 	world.session.dashed.connect(func(index): dash_count += int(index==0))
-	world.add_child(lens)
 	if "--side" in args:
+		lens = Camera3D.new()
+		world.add_child(lens)
 		lens.fov = 40.
 		lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		lens.make_current()
