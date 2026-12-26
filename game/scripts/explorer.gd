@@ -221,6 +221,11 @@ func foot_phase() -> float:
 	return _stride
 
 
+## Left and right glove contacts are half a cycle apart.
+func climb_phase() -> float:
+	return _climb.phase
+
+
 func interpolated_face() -> Vector3:
 	return get_global_transform_interpolated()*(_frames[_bones[&"Head"]]*Vector3(0.,.16,-.04))
 
@@ -679,7 +684,12 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	# Follow a fixed point in the world while the feet turn underneath.
 	_look = look if _first else _pivot.follow_point(_look,look,dt)
 	# Counter the shoulder roll. Split the motion at the base of the neck.
-	var local := (chest.basis.inverse()*Basis.from_euler(_look)).get_euler()
+	var gaze := _look
+	if _climb.weight>.0:
+		# A steep trunk can put the next handhold almost directly above
+		# the chest. Limit pitch before converting to avoid a roll flip.
+		gaze.x = minf(gaze.x,chest.basis.get_euler().x+.93)
+	var local := (chest.basis.inverse()*Basis.from_euler(gaze)).get_euler()
 	local.x = clampf(local.x,-.62,.74)
 	local.y = clampf(local.y,-.83,.83)
 	local.z = clampf(local.z,-.45,.45)
@@ -766,6 +776,9 @@ func _secondary(wind: float, hang: float, dt: float):
 	# The brush curls to the right. Sweep it clear of the kicking boot
 	# in the chase view, with the same lag as the rest of the tail.
 	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
+	if _climb.weight>.0:
+		turn -= 2.65*_climb.shift.x*_climb.weight
+		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
 	var root := _tail.follow(Vector3(clampf(pitch,-.11,.15),turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)
@@ -958,14 +971,15 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		shoulder_lift = .012*_portrait.breath-.017*_portrait.exhale
 		shoulder_lift += .026*_portrait.reach if i==1 else -.008*_cheer
 	var roll := Vector3(-.02*run,.075*swing*run,.13*reaching+.16*s*hang*_tension)
+	var strain := _climb.shoulder(i) if _climb.weight>.0 else Vector3.ZERO
 	var clavicle: Transform3D
 	if physical:
 		var lift := shoulder_lift+.034*reaching+.26*sway+.039*hang*assist
-		clavicle = _capsule("Clavicle"+label,Basis.from_euler(roll),UP*lift)
+		clavicle = _capsule("Clavicle"+label,Basis.from_euler(roll),UP*lift+strain)
 	else:
 		var shift := Vector3(s*.043,-.023,-.027).lerp(UP*(.034*float(i)+.039),_wall.weight)
 		clavicle = _angles("Clavicle"+label,roll,
-			UP*(shoulder_lift+.26*sway)+RIGHT*.037*_cheer*i+shift*load)
+			UP*(shoulder_lift+.26*sway)+RIGHT*.037*_cheer*i+shift*load+strain)
 	var shoulder := clavicle*_rest[_bones["Arm"+label]]
 	var weight := 1.-.58*s*_style
 	var upper := Vector3(_carriage.x*weight+sway,-s*.08,s*(_carriage.y+sway))

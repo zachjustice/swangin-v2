@@ -6,8 +6,8 @@ const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
 const Mode := Climber.SurfaceGrip.Mode
 const IK := preload("res://scripts/explorer_ik.gd")
-const STRIDE := .66
-const MAX_CADENCE := 3.5
+const STRIDE := 1.42
+const MAX_CADENCE := 2.55
 const TOE := Vector3(0,-.079,-.212)
 
 var weight := .0
@@ -18,8 +18,12 @@ var twist := .0
 var look := Vector3.ZERO
 var mantle := .0
 var _ledge := .0
-var _phase := .0
+var phase := .0
+var _stride := STRIDE
 var _travel := Vector2.ZERO
+var _slope := .0
+var _mark: Array[Vector3] = [Vector3.INF,Vector3.INF,Vector3.INF,Vector3.INF]
+var _drift: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var _wrists: Array[Transform3D] = [Transform3D.IDENTITY,Transform3D.IDENTITY]
 var _ankles: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var _boots: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
@@ -32,7 +36,11 @@ func reset():
 	_ledge = .0
 	mantle = .0
 	_travel = Vector2.ZERO
-	_phase = .0
+	_slope = .0
+	_mark.fill(Vector3.INF)
+	_drift.fill(Vector3.ZERO)
+	phase = .0
+	_stride = STRIDE
 	_brace.fill(.0)
 
 
@@ -55,19 +63,41 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	weight = move_toward(weight,facing,dt*8.)
 	var step := Vector2(delta.dot(Vector3.UP.cross(grip.normal)),delta.y)
 	var direction := grip.motion.normalized() if mantle==.0 else Vector2.ZERO
-	# Keep each hand transfer legible when climbing at several times normal speed.
-	var distance := clampf(step.dot(direction),.0,dt*STRIDE*MAX_CADENCE)
-	_phase = fposmod(_phase+distance/STRIDE,1.)
-	_travel = _travel.lerp(direction*smoothstep(.0,.46,distance/dt),1.-exp(-20.*dt))
-	var gait := sin(TAU*_phase)*_travel.length()
+	if rim:
+		direction.y = .0
+	var distance := maxf(.0,step.dot(direction))
+	# At sprint speed use a shorter contact to keep the same reach
+	# and cadence while each loaded hand moves with the bark.
+	var stride := lerpf(STRIDE,.91,absf(direction.x))
+	var cadence := lerpf(MAX_CADENCE,3.0,_ledge)
+	_stride = maxf(stride,distance/(dt*cadence))
+	phase = fposmod(phase+distance/_stride,1.)
+	var drive := direction*smoothstep(.0,.92,distance/dt)
+	_travel = _travel.lerp(drive,1.-exp(-22.*dt))
+	var gait := -cos(TAU*(phase-.085))*_travel.length()
+	var lift := -cos(2.*TAU*(phase-.027))*_travel.length()
+	var pull := absf(_travel.y)
 	var breath := sin(2.91*clock)
 	# Fold over the leading knee as the capsule clears the rim, then stand up.
-	var fold := smoothstep(.03,.53,mantle)*(1.-smoothstep(.58,.98,mantle))
-	shift = Vector3(.038*gait,-.018+.009*breath-.30*fold,-.041-.087*fold)
-	hip = Vector3(-.095-.44*fold,-.13*gait,.042*gait)
-	lean = -.22-.52*fold
-	twist = .22*gait
-	look = Vector3(.28+.24*_travel.y-.53*fold,-.46*_travel.x,.041*gait)
+	var fold := smoothstep(.03,.50,mantle)*(1.-smoothstep(.60,1.,mantle))
+	var sway := .071*gait
+	shift = Vector3(sway-.066*fold,-.029+.009*breath+.026*lift,
+		-.057-.034*pull-.076*fold-.021*lift)
+	hip = Vector3(-.095-.44*fold,-.16*gait+.18*fold,-.071*gait-.102*fold)
+	lean = -.215-.11*pull-.55*fold-.044*lift
+	# On leaning trunks the toes touch before the chest. Settle the
+	# shoulders into reach so a high hand doesn't skate above the bark.
+	if not rim:
+		var depth := _depth(rig,Vector3(0,1.55,0))
+		var slope := clampf(-depth-.54,-.22,.454)
+		_slope = lerpf(_slope,slope,1.-exp(-23.*dt))
+	var incline := (1.-_ledge)*_slope
+	shift.y += .059*_ledge*(1.-fold)
+	shift.z -= .415*incline
+	hip.x -= .61*incline
+	lean -= 1.13*incline
+	twist = .30*gait-.35*fold
+	look = Vector3(.27+.24*_travel.y-.53*fold,-.46*_travel.x-.12*gait,.069*gait)
 	var lip := rig.to_local(grip.lip) if rim else Vector3(0,1.80,-.54)
 	if mantle>0.:
 		# Bone targets update in physics, but the capsule is drawn between ticks.
@@ -78,38 +108,68 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 		lip.y += (grip.top.y-grip.lip.y)*smoothstep(.34,.91,mantle)
 		# The upright collider rises before it can cross the lip. Tuck the
 		# hips below its centre so a palm stays loaded until the first step.
-		var load := smoothstep(.28,.44,mantle)*(1.-smoothstep(.54,.76,mantle))
-		var shoulder := .953+.17*cos(hip.x)+.192*cos(hip.x+.58*lean)+.15*cos(hip.x+lean)
-		shift.y = lerpf(shift.y,minf(shift.y,lip.y+.574-shoulder),load)
+		var height := lerpf(-.875,.275,smoothstep(.0,.51,mantle))
+		height += .644*smoothstep(.47,1.,mantle)
+		var load := smoothstep(.0,.27,mantle)
+		shift.y = lerpf(shift.y,lip.y+height-.953,load)
 	for i in 2:
 		var s := float(2*i-1)
-		_hand(rig,i,s,lip,_step(.5*i))
-		_foot(rig,i,s,lip,_step(.5*(1-i)),breath,dt)
+		_hand(rig,i,s,lip,_step(.5*i,.625))
+		# Drive off the opposite boot after each glove takes the load.
+		_foot(rig,i,s,lip,_step(.5*(1-i)-.218,.715),breath,dt)
 
 
-# For the first half of a stride the contact stays planted. Lift the limb
-# away from the wall and ease it into the next hold during the second half.
-func _step(offset: float) -> Vector3:
-	var t := fposmod(_phase+offset,1.)
-	var move := smoothstep(.5,1.,t)
-	var reach := _travel*((.25-t+move)*STRIDE)
-	return Vector3(reach.x,reach.y,.105*sin(PI*move)*_travel.length())
+# A straight loaded stroke, then a curved return with room for the elbow or knee.
+func _step(offset: float, length: float) -> Vector3:
+	var t := fposmod(phase+offset,1.)
+	var span := minf(lerpf(length,.461,absf(_travel.x)),.5*_stride)
+	var contact := span/_stride
+	var move := maxf(.0,(t-contact)/(1.-contact))
+	var along := .5*span-t*_stride
+	if move>.0:
+		along = span*(smoothstep(.0,1.,move)-.5)-.047*sin(TAU*move)
+	var reach := _travel*along
+	if _ledge==1.:
+		# One glove stays down as the other lifts along a shallow arc.
+		move = clampf((t-.47)/.50,.0,1.)
+	return Vector3(reach.x,reach.y,.161*sin(PI*move)*_travel.length())
 
 
 func _depth(rig: Node3D, point: Vector3) -> float:
 	_probe.from = rig.to_global(Vector3(point.x,point.y,.08))
-	_probe.to = _probe.from-rig.global_basis.z*1.11
+	_probe.to = _probe.from-rig.global_basis.z*1.52
 	_probe.collision_mask = 1
 	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
 	return rig.to_local(hit.position).z if hit else -INF
 
 
+# The trunk turns under a planted glove. Keep the contact in world space,
+# easing out the remaining correction at lift-off or on a change of course.
+func _pin(rig: Node3D, i: int, point: Vector3, loaded: bool) -> Vector3:
+	if loaded and _travel.length_squared()>.32 and mantle==.0 and weight>.9:
+		if not _mark[i].is_finite():
+			_mark[i] = rig.to_global(point)
+		var offset := rig.to_local(_mark[i])-point
+		if offset.length_squared()<.04:
+			_drift[i] = offset
+			return point+offset
+	_mark[i] = Vector3.INF
+	_drift[i] = _drift[i].move_toward(Vector3.ZERO,.047)
+	return point+_drift[i]
+
+
+func shoulder(i: int) -> Vector3:
+	var reach := smoothstep(1.47,1.82,_wrists[i].origin.y)*weight
+	return Vector3(.026*(i*2.-1.),.052,-.041)*reach
+
+
 func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3):
-	var wall := Vector3(.273*s,1.602+.073*s,0)+step
+	var wall := Vector3(.271*s,1.525+.038*s,0)+step
 	var depth := _depth(rig,wall) if _ledge<1. else -INF
-	wall.z += clampf(depth,-.71,-.31) if is_finite(depth) else -.54
-	var high := lip+Vector3(.269*s+step.x,.009+step.z,-.032+step.z*.41)
-	var palm := wall.lerp(high,_ledge)
+	wall.z += clampf(depth,-1.04,-.31) if is_finite(depth) else -.54-_slope
+	var high := lip+Vector3(.286*s+step.x,.009+.65*step.z,-.032+step.z*.41)
+	var palm := _pin(rig,i,wall.lerp(high,_ledge),is_zero_approx(step.z))
+	palm.x = s*clampf(s*palm.x,.073,.566)
 	# Rotate from the vertical face of the bark to the top of the ledge.
 	var axis := Basis(Vector3.UP*s,Vector3.BACK,Vector3.RIGHT*s)
 	var wrist := Basis(Vector3.RIGHT,(1.-_ledge)*PI*.5)*axis
@@ -121,29 +181,42 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 	var wrist := _wrists[i]
 	var s := float(2*i-1)
 	# Open the lead arm before its knee crests the rim, then push off the trailing palm.
-	var release := smoothstep(.26,.41,mantle) if i==0 else smoothstep(.54,.72,mantle)
+	var release := smoothstep(.23,.49,mantle) if i==0 else smoothstep(.45,.74,mantle)
+	if release>.0:
+		var reach := 1.-smoothstep(.53,1.,mantle)
+		var swing := Vector3(-.19+reach*(1.57 if i==0 else -.31),.07*s,s*(.31+.37*reach))
+		start = start.slerp(Basis.from_euler(swing),weight)
+		elbow = elbow.slerp(Basis.from_euler(Vector3(.48+.48*reach,0,-.18*s)),weight)
 	var load := weight*(1.-release)
 	if load==.0:
 		return [start,elbow,palm]
-	wrist.origin.y += .22*sin(PI*release)
-	var bones := IK.reach(clavicle*start,elbow,wrist.origin-shoulder,s,load,upper,fore,load)
-	return [clavicle.inverse()*bones[0],bones[0].inverse()*bones[1],
-			palm.slerp(bones[1].inverse()*wrist.basis,load)]
+	wrist.origin.y += .12*sin(PI*release)
+	# The pole and hand define one hinge plane. A fixed shoulder axis
+	# would roll over when the elbows spread at the top of a pull-up.
+	var pole := Vector3(.99*s,-.32,.28)
+	var target := (wrist.origin-shoulder).limit_length(upper+fore-.003)
+	var mid := IK.bend(target,pole,upper,fore)
+	var axis := pole.cross(target)
+	var arm := IK.along(mid,axis)
+	var lower := IK.along(target-mid,axis)
+	return [start.slerp(clavicle.inverse()*arm,load),elbow.slerp(arm.inverse()*lower,load),
+			palm.slerp(lower.inverse()*wrist.basis,load)]
 
 
 func _foot(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, breath: float, dt: float):
-	var toe := Vector3(.283*s,.531-.111*s,.0)+step
+	var toe := Vector3(.283*s,.508-.048*s,.0)+step
 	var depth := _depth(rig,toe)
 	var planted := is_finite(depth) and depth>-.73 and depth<-.27
 	_brace[i] = move_toward(_brace[i],float(planted),dt*8.)
 	toe.z += .029+(depth if planted else -.54)
+	toe = _pin(rig,i+2,toe,planted and is_zero_approx(step.z))
 	var boot := Vector3(.84,-.12*s,.055*s)
 	var loose := Vector3(.191*s,.261-.069*s+.024*breath,.056*s)+step*.53
 	var ankle := loose.lerp(toe-Basis.from_euler(boot)*TOE,_brace[i])
 	boot = Vector3(-.65,-.16*s,.12*s).lerp(boot,_brace[i])
 	# The lead foot clears the deck while the trailing knee is still below it.
 	var lift := smoothstep(.08+.13*i,.36+.19*i,mantle)
-	var place := smoothstep(.36+.23*i,.57+.24*i,mantle)
+	var place := smoothstep(.326+.264*i,.621+.19*i,mantle)
 	var tuck := Vector3(-.12,.366,.06)
 	if i==1:
 		tuck = Vector3(.29,-.25+.475*smoothstep(.50,.69,mantle),.10)
@@ -171,6 +244,6 @@ func knee(i: int, s: float, pole: Vector3) -> Vector3:
 	var up := Vector3(s*.53,.31,-.85)
 	if i==0:
 		# Open the leading knee to the side as the boot passes under the hip.
-		up = Vector3(-.98,.09,-.39).lerp(up,smoothstep(.47,.62,mantle))
+		up = Vector3(-.98,.09,-.39).lerp(up,smoothstep(.42,.71,mantle))
 	bend = bend.lerp(up,smoothstep(.18,.37,mantle))
 	return pole.lerp(bend,weight)
