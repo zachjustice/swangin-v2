@@ -15,6 +15,10 @@ var second := .0
 var recoil := Vector3.ZERO
 var shock := .0
 var attack := 1.
+var stride := .0
+var bank := .0
+var forward := .0
+var fall := .0
 var _kind := Jump.GROUND
 var _age := INF
 var _onset := INF
@@ -35,6 +39,10 @@ func reset():
 	recoil = Vector3.ZERO
 	shock = .0
 	attack = 1.
+	stride = .0
+	bank = .0
+	forward = .0
+	fall = .0
 
 
 func launch(kind: int):
@@ -80,6 +88,14 @@ func follow(actor: Climber, frame: Basis, lead: int, plant: float, dt: float):
 	var newer := _onset+.5*dt<Climber.DASH_PERIOD-actor.dash_cooldown
 	attack = .0 if newer else 1.-shock
 	_onset += dt
+	var clear := not actor.grounded and not actor.hooked and actor.grip.mode==Climber.SurfaceGrip.Mode.FREE
+	var local := frame.inverse()*actor.velocity
+	var moving := smoothstep(1.5,11.,Vector2(local.x,local.z).length())
+	var away := (1.-shock) if clear else .0
+	stride = lerpf(stride,moving*away,1.-exp(-12.*dt))
+	bank = lerpf(bank,clampf(local.x*.09,-1.,1.)*away,1.-exp(-10.*dt))
+	forward = lerpf(forward,clampf(-local.z*.12,-.52,1.),1.-exp(-11.*dt))
+	fall = lerpf(fall,smoothstep(.0,11.,-local.y),1.-exp(-17.*dt))
 	if _age==INF:
 		return
 	if _age<.0:
@@ -94,7 +110,6 @@ func follow(actor: Climber, frame: Basis, lead: int, plant: float, dt: float):
 		second = float(_kind==Jump.AIR)
 		side = (lead*2.-1.)*(1.-2.*second)
 	_age += dt
-	var clear := not actor.grounded and not actor.hooked and actor.grip.mode==Climber.SurfaceGrip.Mode.FREE
 	var open := (1.-plant)*(1.-shock) if clear and newer else .0
 	var target := open*(1.-smoothstep(.39,.73,_age))
 	weight = move_toward(weight,target,dt*10.)

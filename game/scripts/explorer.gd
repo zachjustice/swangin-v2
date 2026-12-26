@@ -56,6 +56,7 @@ var _primary := false
 
 var _arc := preload("res://scripts/explorer_swing.gd").new()
 var _leap := preload("res://scripts/explorer_leap.gd").new()
+var _gait := preload("res://scripts/explorer_stride.gd").new()
 var _pivot := preload("res://scripts/explorer_stance.gd").new()
 var _wall := preload("res://scripts/explorer_hang.gd").new()
 var _climb := preload("res://scripts/explorer_climb.gd").new()
@@ -81,9 +82,6 @@ var _dazed_index: int
 var _gaze_indices := PackedInt32Array()
 var _eyes := Vector2.ZERO
 var _clock := 0.0
-var _stride := .15
-var _cadence := 1.0
-var _pace := 0.0
 var _flight := 0.0
 var _grip := 0.0
 var _burst := 0.0
@@ -225,7 +223,7 @@ func set_species(choice: String) -> void:
 
 ## Normalized gait cycle. Left heel strike is zero, right heel strike is .5.
 func foot_phase() -> float:
-	return _stride
+	return _gait.phase
 
 
 ## Left and right glove contacts are half a cycle apart.
@@ -314,7 +312,7 @@ func _physics_process(dt: float) -> void:
 		if _air_time>.08 and _old_velocity.y < -2.5:
 			_impact_load = smoothstep(2.5,17.,-_old_velocity.y)
 			_land_rate = -lerpf(2.46,7.7,_impact_load)
-			_stride = .5*_lead
+			_gait.phase = .5*_lead
 			_impact_time = 0
 			_support = to_global(Vector3(.19*(_lead*2-1),0,-.245))
 			_preplant = 0
@@ -348,9 +346,7 @@ func _physics_process(dt: float) -> void:
 		_leap.follow(actor,global_basis,_lead,_preplant,dt)
 		dash *= _leap.attack
 	_burst = move_toward(_burst,dash,dt*(10.5 if dash>_burst else 7.9))
-	_pace = lerpf(_pace,smoothstep(.12,3.8,speed),1.0-exp(-16*dt))
-	_cadence = clampf(1.0+speed*.164,1.0,3.55)
-	_stride = fposmod(_stride+dt*_cadence*_pace,1.0)
+	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
 	_land_rate += (-_land*286-_land_rate*18)*dt
 	_land = clampf(_land+_land_rate*dt,-.185,.055)
 	var target_accel := global_basis.inverse()*((velocity-_old_velocity)/dt)
@@ -502,7 +498,7 @@ func _reset_motion():
 	_old_yaw = actor.rotation.y
 	_turned = 0
 	_inertia = Vector3.ZERO
-	_pace = 0
+	_gait.reset()
 	_flight = 0
 	_air_time = 0
 	_grip = 0
@@ -545,33 +541,38 @@ func _reset_motion():
 
 
 func _locomotion(speed: float, dt: float):
-	var settled := (1.-_pace)*(1.-_grip)*(1.-_flight) if actor.grounded else .0
+	var settled := (1.-_gait.pace)*(1.-_grip)*(1.-_flight) if actor.grounded else .0
 	_ground.follow(actor,global_basis,settled,dt)
 	_arc.settle(actor,global_basis,speed,dt)
 	var incline := _ground.incline
-	var cycle := _stride*TAU
-	var run := _pace*(1.0-_flight)
+	var cycle := _gait.phase*TAU
+	var run := _gait.pace*(1.0-_flight)
 	var lift := smoothstep(0,14,speed)
 	var step := sin(cycle)*run
 	var breath := sin(_clock*2.61)
 	var tug := global_basis.inverse()*actor.chest().direction_to(_last_hook)
 	var hang := smoothstep(0,1,_grip)
 	var over := cos(_clock*1.34)
-	var settle := (1-_pace)*(1-_flight)
+	var settle := (1-_gait.pace)*(1-_flight)
 	var twist := -.205*_menu
 	var lead := float(_lead*2-1)
 	var reach := smoothstep(.10,.55,_hold_time)*(1.-_descent)*(1.-_tension)
 	var kick := lead*hang*(.138+.15*_swing_arc+.064*_flair-.34*_through-.18*reach)
 	var glide := smoothstep(.09,.38,_release_time)*(1-_preplant)*_flight
-	var drive := cos(cycle+1.21)*run
+	var drive := _gait.drive()*run
+	var sprint := _gait.sprint
+	var brake := _gait.stop*(1.-_flight)
+	var float_step := _leap.stride*(1.-_burst)*(1.-_leap.drive)
 	# The pelvis catches the fall. The shoulder over the loaded leg
 	# follows through a few frames later, even as the knees rebound.
 	var sink := _impact_load*smoothstep(.0,.085,_impact_time)*(1.-smoothstep(.103,.275,_impact_time))
 	var shift := Vector3(
-		.035*step+(.018+.023*over)*settle+.046*lead*sink,
-		-.023+.004*breath+_land + run*(-.047-.037*cos(2*cycle-.91)),
+		-.032*step+(.018+.023*over)*settle+.046*lead*sink,
+		-.023+.004*breath+_land + run*(-.017-.021*sprint-(.021+.034*sprint)*cos(2*cycle-.31-.47*sprint)),
 		.013*settle-.018*run-.25*_land)
 	shift.x -= .028*_cheer+.040*_warning
+	shift.y -= .036*run*absf(_gait.toward.x)+.136*brake
+	shift.z += .048*brake
 	shift.x += .029*_menu-.037*_style*settle
 	shift += _strike.pelvis+_pivot.shift+_dive.shift
 	shift += _leap.shift()
@@ -591,11 +592,13 @@ func _locomotion(speed: float, dt: float):
 	var tilt := clampf(_turned*.041-_inertia.x*.0027,-.24,.24)
 	tilt += .16*_alarm*sin(_release_time*11.7)+.19*_drop*sin(_air_time*7.8)
 	var hip := Vector3(
-		-.08*run + hang*(.095-.17*reach+.14*_through) - .28*_burst + .36*_land,
-		.19*drive+.065*settle+kick-.147*_warning+.12*lead*glide+.086*_menu,
-		-.072*step+.049*settle+tilt*.27+.12*lead*hang*(1-1.69*_swing_arc)+.047*_menu)
+		-(.023+.057*sprint)*run + hang*(.095-.17*reach+.14*_through) - .28*_burst + .36*_land,
+		-.139*drive+.065*settle+kick-.147*_warning+.12*lead*glide+.086*_menu,
+		.059*step+.049*settle+tilt*.27+.12*lead*hang*(1-1.69*_swing_arc)+.047*_menu)
 	hip.y += .29*_strike.weight*_strike.knee*_strike.side-.174*_style*settle
 	hip.y += .12*lead*sink
+	hip.x -= .09*brake
+	hip.y += .084*lead*float_step
 	hip += _leap.pelvis()
 	hip.z -= .056*_style*settle
 	if _wall.weight>0:
@@ -609,13 +612,18 @@ func _locomotion(speed: float, dt: float):
 		shift = shift.lerp(_climb.shift,_climb.weight)
 		hip = hip.lerp(_climb.hip,_climb.weight)
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
-	var lean := clampf(_inertia.z*.0037,-.19,.19)-.275*run-.45*_burst+1.64*_land
+	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
+	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
+	lean -= (.111+.066*_leap.fall)*float_step*_leap.forward+.409*brake
+	tilt -= .14*_leap.bank*float_step
+	tilt -= .049*step+.132*run*_gait.toward.x
 	lean -= .327*sink+.065*_preplant
 	lean += hang*clampf(.14+tug.z*.29-.19*reach+.08*_tension,-.39,.37)-_flight*.13*lift
 	lean -= incline.z*.139+.065*_ground.effort
 	tilt += incline.x*.218
-	var counter := -.39*drive+twist-(.095+tug.x*.39)*hang-.095*settle-.15*_cheer
+	var counter := .295*drive+twist-(.095+tug.x*.39)*hang-.095*settle-.15*_cheer
 	counter -= .224*lead*sink
+	counter -= lead*.213*float_step+.127*_gait.arm_ahead*brake
 	tilt += .083*lead*sink
 	counter += _pivot.twist-.31*_pivot.lag-.15*_pivot.guard
 	lean -= .086*_pivot.ready+.11*_pivot.guard
@@ -689,12 +697,15 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 		if actor.name==&"Player" and not focus.is_finite():
 			# At rest, scan the treeline for overhead anchors.
 			var scan := smoothstep(.03,.5,.54+.5*cos(_clock*1.10))
-			var calm := (1-_pace)*(1-_flight)*(1-hang)
+			var calm := (1-_gait.pace)*(1-_flight)*(1-hang)
 			look.y = lerpf(look.y,-.26-.09*sin(_clock*2.04),calm*(.75+.25*scan))
 			look.x = lerpf(look.x,.13+.053*sin(_clock*1.27)-.23*_ground.effort,calm)
 		else:
-			look.y *= .5+.5*_pace
+			look.y *= .5+.5*_gait.pace
 	look.y = lerpf(clampf(look.y-_turned*.049,-.80,.80),_pivot.looking,_pivot.ready)
+	if _primary and actor.grounded and not tracking and not actor.hooked:
+		look.y = clampf(look.y-.45*_gait.toward.x*_gait.pace,-.8,.8)
+		look.x -= .073*_gait.sprint*_gait.pace
 	look.z += .035*sin(_clock*1.82)-.088*hang+.056*_warning-.10*_stagger+.058*_cheer
 	look.x += .04 + .028*cos(_clock*2.68)+.95*_land-.071*_warning+.23*_stagger
 	look.x = lerpf(look.x,-.18,smoothstep(.035,.144,-_land))
@@ -747,6 +758,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var joy := .024*hang+.36*_arc.rise
 	joy += .54*_leap.second*(_leap.weight-_leap.drive)
 	effort = maxf(effort,.81*_leap.tuck+.41*_leap.drive)
+	effort = maxf(effort,.37*_gait.sprint*_gait.pace*(1.-_flight)+.23*_gait.stop)
 	effort = maxf(effort,.64*_arc.load+.29*_arc.kick+.51*_arc.brace)
 	# Finish an in-progress blink as the camera leaves the portrait.
 	if _menu>0:
@@ -788,18 +800,19 @@ func _expression(look: Vector3, hang: float, dt: float):
 
 func _secondary(wind: float, hang: float, dt: float):
 	var wave := sin(_clock*5.4)+.34*sin(_clock*9.2)
-	var bob := _pace*cos(_stride*TAU*2)
+	var bob := _gait.pace*(1.-_flight)*cos(_gait.phase*TAU*2)
 	var load := clampf(_inertia.y*.005,-.18,.24)
 	# Counterbalance turns from the hips. Let each successive section lag
 	# farther behind, keeping the bend shallow at the belt opening.
 	var sway := sin(_clock*2.6+.6*_style)
 	var pitch := .13*wind+.37*load+.044*bob+.025*wave-.14*_drop
-	pitch += .23*_leap.drive-.24*_leap.tuck
+	pitch += .23*_leap.drive-.24*_leap.tuck-.19*_gait.stop
 	var turn := -.036*_turned-.002*_inertia.x+.11*sway-.012*_spin.y
+	turn += .16*sin(TAU*_gait.phase-.46)*_gait.pace*(1.-_flight)
 	var flare := .0
 	if actor.name==&"Player":
 		# Carry the tail beside the backpack while waiting to launch.
-		turn += .23*(1.-_pace)*(1.-_flight)
+		turn += .23*(1.-_gait.pace)*(1.-_flight)
 		# Fan the squirrel's high curl out at speed so it clears the head.
 		if species=="squirrel":
 			flare = (.17+.22*wind)*(1.-_menu)*(1.-_cheer)
@@ -827,7 +840,7 @@ func _secondary(wind: float, hang: float, dt: float):
 		-.29*hang + .080*wave,.09+wind*(.48-.19*hang)-.036*_turned,
 		.095*wave + .075*load + .041 - .12*hang)
 	flutter += Vector3(.102*_style,.17*_style,.12*_style+.09*_flair)
-	flutter.x += -.22*_pace*(1-_flight)-.79*_drop
+	flutter.x += -.22*_gait.pace*(1-_flight)-.79*_drop
 	flutter += Vector3(.27*_leap.drive,.28*_leap.tuck*_leap.side,.16*_leap.shock)
 	flutter.z -= .32*_drop+.044*_spin.z
 	if greeting:
@@ -841,7 +854,6 @@ func _secondary(wind: float, hang: float, dt: float):
 func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	var label: String = LABEL[i]
 	var s := float(2*i-1)
-	var phase := fposmod(_stride+.5*i,1)
 	var hip := pelvis*_rest[_bones["Thigh"+label]]
 	var ankle := Vector3(s*_stance.x,.107,-s*_stance.y)
 	ankle.z += s*.043*_menu
@@ -850,18 +862,16 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 		ankle.x += s*.021*_pivot.guard
 		ankle = ankle.rotated(UP,_pivot.foot[i])
 		ankle.y += .093*_pivot.lift[i]
-	var cycle := IK.stride(phase,s,speed,_cadence,angles.x,_pace,_warning)
+	var cycle := _gait.boot(i,angles.x,_warning)
 	var path := _pivot.path(Vector3(cycle.x,cycle.y,cycle.z),s)
 	var foot := _plant[i]
-	if speed>.1 and actor.grounded and not tracking:
-		path = foot.steer(path,global_basis.inverse()*actor.velocity,speed)
-	ankle = ankle.lerp(path,_pace)
+	ankle = ankle.lerp(path,_gait.pace)
 	ankle = ankle.lerp(Vector3(.239*s,.107,.264*s),_warning*(1-_flight))
 	angles.x = cycle.w
 	if i==1:
 		angles.x -= .41*_warning
 		ankle.y += .071*_warning
-	angles.y *= 1-.76*_pace
+	angles.y *= 1-.76*_gait.pace
 	ankle.y += .003
 	var ground_step := ankle
 	var ground_angles := angles
@@ -1002,7 +1012,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	var s := float(i*2-1)
 	var assist := _support_load if physical else _assist
 	var reaching := hang if i==1 else 0.0
-	var swing := s*cos(TAU*_stride+1.23)
+	var swing := _gait.swing(s)
 	var sway := .017*sin(_clock*2.61-.3*s)
 	var load := hang if i==1 else hang*assist
 	var shoulders := _frames[_bones[&"Chest"]].basis
@@ -1032,12 +1042,24 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		var brace := clampf(.91*bank.z-.55*bank.x*s,.0,.76)
 		upper = upper.lerp(Vector3(-.29+brace+s*.125,-s*.12,(.91+.26*s*bank.x+.15*s)*s),footing)
 		elbow = elbow.lerp(Vector3(.54+.74*brace-.36*s*bank.x,.16*s,-.18*s),footing)
-	upper = upper.lerp(Vector3(-.27+.96*swing,-.14*s,(.32-.115*swing)*s),run)
-	elbow = elbow.lerp(Vector3(1.46+.24*swing,0,-.12*s),run)
+	upper = upper.lerp(_gait.upper(s,swing),run)
+	elbow = elbow.lerp(_gait.elbow(s,swing),run)
+	if _gait.stop>.001:
+		var check := s==_gait.arm_ahead
+		upper = upper.lerp(Vector3(.39 if check else -.99,-.12*s,.64*s),_gait.stop)
+		elbow = elbow.lerp(Vector3(1.52 if check else .64,.1*s,-.12*s),_gait.stop)
 	var flight := maxf(hang,_flight)
 	var spread := .87+.19*_style+.29*(1.0-smoothstep(-9,1,actor.velocity.y))
 	upper = upper.lerp(Vector3(-.38+.18*s+.1*sin(_clock*4.82),.14*s,s*spread),flight)
 	elbow = elbow.lerp(Vector3(.39,.11*s,-.095*s),flight)
+	if _leap.stride>.001:
+		# Carry the arm opposite the knee through the flight. Let the
+		# rear hand trail, then open both elbows for the running catch.
+		var forward := i!=_lead
+		var reach := .73-.34*_leap.fall if forward else -1.26+.31*_leap.fall
+		var open := .82-.29*_leap.fall+.21*_leap.bank*s
+		upper = upper.lerp(Vector3(reach,-.131*s,open*s),_leap.stride)
+		elbow = elbow.lerp(Vector3(1.56 if forward else .53,.08*s,-.12*s),_leap.stride)
 	if i==0:
 		var sweep := smoothstep(.13,.67,_hold_time)
 		var rear := -.92-.34*sweep+.84*_descent+.48*_swing_arc+.22*_style
@@ -1063,7 +1085,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	if _leap.shock>.0:
 		upper = upper.lerp(Vector3(-.52,-.12*s,.54*s),_leap.shock)
 		elbow = elbow.lerp(Vector3(1.94,.09*s,-.13*s),_leap.shock)
-	var absorb := _brace
+	var absorb := _brace*(1.-.84*maxf(_leap.stride,_gait.sprint*_gait.pace))
 	upper = upper.lerp(Vector3(-.67+s*.23,-s*.11,.61*s),absorb)
 	elbow = elbow.lerp(Vector3(.84-.16*s,.10*s,-.091*s),absorb)
 	# Guard the chin with the lead fist. Draw back the striking arm and uncoil into the dash.
@@ -1080,7 +1102,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		elbow = elbow.lerp(Vector3(.33,.09,-.09),open)
 	var upper_basis := Basis.from_euler(upper)
 	var fore_basis := Basis.from_euler(elbow)
-	var fingers := clampf(.26+.74*run-.21*flight+_warning+1.15*_burst,0,1.45)
+	var fingers := clampf(.26+(.26+.61*_gait.sprint)*run-.21*flight+_warning+1.15*_burst,0,1.45)
 	fingers = lerpf(fingers,1.28,_leap.reach if _leap.side!=s else _leap.tuck)
 	var guard := _pivot.guard*(1.-_flight)*(1.-_burst)*(1.-_warning)*(1.-_stagger)
 	if guard>0:
@@ -1089,6 +1111,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		fore_basis = fore_basis.slerp(block[1],guard)
 		fingers = lerpf(fingers,1.47,guard)
 	var palm := Vector3(-.053,0,.04*s)
+	palm += Vector3(-.082+.175*s*cos(TAU*_gait.phase-1.1),-.078*s,.04*s)*run
 	if footing>0:
 		palm += Vector3(-.45,s*.85,.34*s)*footing*maxf(.0,-_ground.incline.x*s)
 	if i==1 and _burst>0:

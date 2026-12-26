@@ -22,19 +22,6 @@ func reset():
 	_mark = Vector3.INF
 
 
-func steer(path: Vector3, local: Vector3, speed: float) -> Vector3:
-	var toward := local/speed
-	var turn := smoothstep(.006,.054,1.+toward.z)*smoothstep(.6,3.7,speed)
-	if turn>0.:
-		var stride := Vector3(_side*.148,path.y,-toward.z*path.z+.217*toward.x*_side)
-		stride.x += _side*clampf(-1.87*toward.x*_side*path.z,-.073,.244)
-		stride.x = lerpf(stride.x,_side*.153,smoothstep(.151,.285,path.y))
-		stride.y += .054*smoothstep(.0,.4,absf(toward.x))*smoothstep(-.39,.2,toward.z)
-		stride.z = clampf(stride.z,-.36,.38)
-		return path.lerp(stride,turn)
-	return path
-
-
 func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
 		other: RefCounted, rest: Vector3, elapsed: float, dt: float) -> Vector3:
 	yaw = angles.y
