@@ -523,6 +523,7 @@ func _physics_process(dt: float):
 		target_fov = maxf(target_fov,minf(84.,2.*rad_to_deg(atan2(up.y,margin))))
 		if _reset and runner.grounded:
 			fov = target_fov
+	var previous := position
 	if _intro > 0.:
 		var mix_in := 1.-smoothstep(.0,.76,_intro)
 		_lens.dof_blur_amount = .077*(1.-mix_in)
@@ -537,7 +538,10 @@ func _physics_process(dt: float):
 		basis = pose
 		var base := lerpf(fov-_pulse,target_fov,1.-exp(-7.7*dt))
 		fov = base+_zoom(dt)
-	if _reset:
+	# A flick can put a clear view on the far side of a branch.
+	# Skip interpolation only if the eye would pass through the wood.
+	if _reset or (_manual and previous.distance_squared_to(position)>.25
+			and _sweep(previous,position-previous)<1.):
 		reset_physics_interpolation()
 		_reset = false
 
@@ -582,8 +586,10 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 	var hit := _sweep(origin,arm)
 	# Keep a moving shoulder above a low branch. When changing sides
 	# in midair, demand a clear chest path through the transition.
+	# A shortening boom on a fast drop must clear the whole arm too.
 	var rail := 2.84 if session.player.grounded else 1.2
-	if hit*length<rail and length>3. and arm.y>.54 and (session.player.grounded or basis.z.dot(arm)>.0):
+	if hit*length<rail and length>3. and arm.y>.54 and not _manual_drop() and (
+			session.player.grounded or basis.z.dot(arm)>.0):
 		var rise := Vector3.UP*.775
 		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1.:
 			return length
@@ -896,6 +902,10 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 	return room
 
 
+func _manual_drop() -> bool:
+	return _manual and not _on_line and _arc==Vector3.ZERO and _overhead<.01 and session.player.velocity.y< -8.
+
+
 # As a climber drops past an edge, the long boom can cross the same lip
 # a few ticks later. Withdraw at the manual rate while the eye is still clear.
 func _dropping_past_edge(reach := distance) -> bool:
@@ -1133,6 +1143,15 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 		# The long swing forecast can miss a narrow branch in between.
 		if _on_line and future!=origin and forecast>MIN_AUTO_ARM:
 			forecast = minf(forecast,maxf(MIN_AUTO_ARM,_travel(origin.lerp(future,.34),arm)))
+		# A quick descent can put the forecast below a deck before the
+		# camera has cleared its lip. Check the intervening path too.
+		if _manual_drop() and future.y<origin.y-1. and remaining>1.45 and forecast>1.45:
+			for t: float in [.67,.34]:
+				var room := _travel(origin.lerp(future,t),arm)
+				if room<3.:
+					if _sweep(origin-Vector3.UP*.73,future-origin)>=1.:
+						forecast = minf(forecast,room)
+					break
 		# Ease in before a continued turn would drive the eye into the wood.
 		# A flick should only anticipate the immediate surroundings.
 		if turn!=Vector2.ZERO:
@@ -1246,6 +1265,9 @@ func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt
 	var target := maxf(1.5 if _manual else MIN_AUTO_ARM,forecast)
 	# Judge the lip against the full arm so pulling in cannot slow the retreat.
 	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
+	var dropping := _manual_drop()
+	if dropping and forecast<1.45:
+		speed = 42.
 	var eased := (move_toward(distance,target,dt*speed) if target<distance
 			else lerpf(distance,target,1.-exp(-8.3*dt)))
 	if _manual and _arc==Vector3.ZERO and not _reset and distance>2.36 and (
@@ -1266,11 +1288,14 @@ func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt
 				arm = nearby.normalized()*length
 				remaining = eased
 				break
+	# Let the eye drop clear of the far corner before extending again.
+	if dropping and distance<1.45 and eased>distance and _sweep(position,origin+arm*(eased/length)-position)<1.:
+		eased = distance
 	distance = minf(remaining,eased)
 	var destination := origin+arm*(distance/length)
 	hero_occlusion = 1.-smoothstep(1.14,2.36,distance)
 	hero_visible = hero_occlusion<.999
-	if distance<1.45:
+	if distance<1.45 and not dropping:
 		# When pinned, raise the lens to eye height without losing aim or crossing a beam.
 		var offset := Vector3.UP*.79
 		var eye := origin+Vector3.UP*_travel(origin,offset)

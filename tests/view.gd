@@ -300,6 +300,35 @@ func porch_rescue():
 	check_pass("Porch rescue",sweep,2.36,1.1,6.)
 
 
+# A straight drop past the porch can leave both views clear while the
+# interpolated eye crosses the boards between physics ticks.
+func porch_drop():
+	ready()
+	run.set_physics_process(false)
+	var p := run.player
+	run.nearest_pad = 0
+	p.spawn(Vector3(0,4,19.9))
+	p.velocity = Vector3.DOWN*16.
+	lens.start(false)
+	lens._dolly = .0
+	lens.yaw = .0
+	lens.pitch = .08
+	pad.move(Vector2.RIGHT)
+	var heading := lens.control_heading()
+	var sweep := Sweep.new()
+	for tick in 32:
+		p.position += p.velocity*DT
+		await process_frame
+		if tick>0:
+			var old := sweep.last.origin
+			expect(lens._sweep(old,lens.position-old)==1.,"interpolation clears the porch on a fast drop")
+		sweep.sample(lens)
+		expect(absf(lens.rotation.x-.08)<.001 and absf(angle_difference(lens.rotation.y,heading))<.001,
+				"keep manual aim on a fast drop")
+	expect(sweep.shift<1.1 and sweep.lost<=5 and lens.distance>4.,"ease past the porch and return to chase")
+	run.set_physics_process(true)
+
+
 # Reel up from the tip and base of the low limb looking back towards the grove.
 # The boom has to round the porch before the runner reaches the deck.
 func climb():
@@ -548,6 +577,7 @@ func inspect():
 	post()
 	await swing_framing()
 	await porch_rescue()
+	await porch_drop()
 	await climb()
 	await bough_drop(1,25)
 	await bough_drop(1,27,-5.)
