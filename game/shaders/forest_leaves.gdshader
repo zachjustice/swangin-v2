@@ -5,6 +5,8 @@ uniform sampler2D spray : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 incident = vec3(.418,.616,-.668);
 uniform vec3 solar_color = vec3(1.,.76,.44);
 uniform float wind = 1.0;
+// Centre per metre of depth, far range and inverse width of the clearing.
+uniform vec4 sightline = vec4(.162,.171,7.2,1.);
 varying vec3 paint;
 
 void vertex() {
@@ -35,11 +37,11 @@ void fragment() {
 	float coverage = smoothstep(.013,.16,abs(dot(plane,VIEW)));
 	// Dither at the lens and in the shoulder cone. Stable screen coordinates prevent popping.
 	float z = -VERTEX.z;
-	if (z<7.2 && PROJECTION_MATRIX[3][3]<.5) {
-		vec2 offset = VERTEX.xy+z*vec2(.162,.171);
-		float distance_to_actor = length(offset);
+	if (z<sightline.z && PROJECTION_MATRIX[3][3]<.5) {
+		vec2 offset = VERTEX.xy+z*sightline.xy;
+		float distance_to_actor = length(offset)*sightline.w;
 		float actor = (1.-smoothstep(.91+.034*z,1.77+.083*z,distance_to_actor))
-			* (1.-smoothstep(4.86,7.2,z));
+			* (1.-smoothstep(-2.34,.0,z-sightline.z));
 		float visibility = smoothstep(.82,2.38,z)*(1.-actor);
 		float noise = fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
 		coverage *= smoothstep(-.21,.21,visibility-mix(.21,.79,noise));

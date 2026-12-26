@@ -334,6 +334,7 @@ func _physics_process(dt: float):
 					surface.set_instance_shader_parameter("occlusion",fade)
 		elif i==0 and _fade[0]!=camera.hero_occlusion:
 			_fade[0] = camera.hero_occlusion
+			arena.forest.clear_aim(camera.hero_occlusion)
 			lines[0].obscure(camera.hero_occlusion)
 			for surface: MeshInstance3D in rig.skeleton.get_children():
 				surface.set_instance_shader_parameter("occlusion",camera.hero_occlusion)

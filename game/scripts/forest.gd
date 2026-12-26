@@ -19,6 +19,15 @@ func follow_sun(sun: DirectionalLight3D):
 	_update_light()
 
 
+# When the shoulder camera reaches the climber's eyes the opening should
+# follow the reticle instead of parting leaves for a body out of view.
+func clear_aim(close: float):
+	var cone := Vector4(.162,.171,7.2,1.).lerp(Vector4(.0,.05,9.5,.36),close)
+	for surface in _lit_materials:
+		if surface.shader==LEAVES:
+			surface.set_shader_parameter("sightline",cone)
+
+
 func _process(_delta: float):
 	if _sun:
 		_update_light()
