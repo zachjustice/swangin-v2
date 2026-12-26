@@ -145,7 +145,7 @@ func _play():
 		return
 	var label: String = Interface.DIFFICULTY[mode]
 	print("BOUT ",label," seed=",random_seed," order=",TEAMS,
-			" controls=Alt+W, Alt+F, LMB swing, mouse aim, RMB track, WASD, Shift dash, Q reel")
+			" controls=Alt+W, Alt+F, LMB swing, mouse aim, RMB track, WASD, Space jump, Shift dash, Q reel")
 	home = scene.arena.spawn_points[2]
 	# Choose an input at 20 Hz while the production physics runs at 60 Hz.
 	for tick in seconds*60:
@@ -471,6 +471,17 @@ func _guard():
 	# Being close in plan view is no help after dropping below a branch.
 	var missed := back.length()>5.25 or player.position.y<home.y-1.45
 	if not player.grounded and missed and player.velocity.y< -1.5:
+		# The HUD shows a fresh air jump after a catch. Recover close
+		# misses with that jump and keep the grapple for larger gaps.
+		var landing := _high_landing()
+		var to_lip := landing-player.position
+		if (not player.hooked and player.grip.mode==Duel.Climber.SurfaceGrip.Mode.FREE
+				and player._air_jump and absf(to_lip.y)<2. and (to_lip*PLANAR).length()<player.run_speed*.6):
+			home = landing
+			_move(to_lip-speed*.37)
+			controls.press(KEY_SPACE)
+			if trace: print(" --> AIR JUMP ",to_lip.snapped(Vector3.ONE*.1))
+			return
 		_begin_rescue()
 		return
 	if player.grounded and duel.elapsed-last_contact>1.5 and opponent<1:
@@ -498,6 +509,12 @@ func _guard():
 	var want_lock := (duel.lock_index<1 or duel.lock_index==opponent) and facing>.70
 	want_lock = want_lock and line.length()<16 and (lock or duel.elapsed>last_lock+.33)
 	_buttons(false,want_lock)
+	# Coast into the locked target. Pulling back toward the branch
+	# before contact can turn a winning dash into a knockout against us.
+	if (duel.lock_index==opponent and player.dash_cooldown>.0 and not player.grounded
+			and speed.length()>player.run_speed and speed.dot(line)>.0):
+		_move(Vector3.ZERO)
+		return
 	# Time the rival’s descent. Tap Shift without steering so RMB lock leads the strike.
 	var eta := clampf(line.length()/maxf(10.,24.-other.velocity.dot(flat)),0.,.57)
 	var height := line.y if other.grounded else line.y+eta*(other.velocity.y-10.5*eta)
