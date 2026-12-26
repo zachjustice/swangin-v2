@@ -674,24 +674,25 @@ func interruptions():
 	axis(JOY_AXIS_LEFT_X, .0)
 
 
-func shimmy_right(use_pad: bool, duration := 7):
+func shimmy(use_pad: bool, duration := 7, strength := 1.):
 	await restart()
 	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
 	var hero := run.player as Canopy.Duel.Climber
 	hero.spawn(Vector3(5.5,-.6,22.7))
 	hero.velocity = Vector3(-8,-3,0)
 	await ticks(22)
-	if use_pad: axis(JOY_AXIS_LEFT_X,1.)
+	if use_pad: axis(JOY_AXIS_LEFT_X,strength)
 	else: keyboard.key(KEY_D,true)
 	await ticks(duration)
-	expect(hero.grip.mode==hero.SurfaceGrip.Mode.LEDGE and hero.velocity.length()>3.,"moving on a real rim")
+	var minimum := 3. if strength==1. else 1.
+	expect(hero.grip.mode==hero.SurfaceGrip.Mode.LEDGE and hero.velocity.length()>minimum,"moving on a real rim")
 
 
 func ledge_exits():
 	var hero := run.player as Canopy.Duel.Climber
 	for use_pad in [false,true]:
 		for drop in [false,true]:
-			await shimmy_right(use_pad,10)
+			await shimmy(use_pad,10)
 			var out := hero.grip.normal
 			# Both the tap and the steering release fit inside one tick.
 			if use_pad:
@@ -720,21 +721,23 @@ func ledge_exits():
 			await ticks(1)
 			expect(not hero._air_jump and hero.velocity.y>9.,"jump again after leaving the rim")
 		# A thumb can leave the stick a couple of ticks before jump.
-		for gap in [0,1,2,6]:
-			await shimmy_right(use_pad)
-			if use_pad: axis(JOY_AXIS_LEFT_X,.0)
-			else: keyboard.key(KEY_D,false)
-			if gap: await ticks(gap)
-			var out := hero.grip.normal
-			if use_pad: tap(JOY_BUTTON_A)
-			else: keyboard.press(KEY_SPACE)
-			await ticks(1)
-			if gap==6:
-				expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"let the shimmy settle to pull up")
-			else:
-				expect(hero.velocity.y>9. and hero.velocity.dot(out)>6. and hero._air_jump,
-						"jump off %d ticks after releasing the shimmy"%gap)
-		await shimmy_right(use_pad)
+		for strength: float in ([1.,.38,.45,.52,-.45] if use_pad else [1.]):
+			for gap in [0,1,2,3,6]:
+				await shimmy(use_pad,7 if strength==1. else 12,strength)
+				if use_pad: axis(JOY_AXIS_LEFT_X,.0)
+				else: keyboard.key(KEY_D,false)
+				if gap: await ticks(gap)
+				expect(hero.grip.jumps_away(Vector2.ZERO)==(gap<3),"hint follows the last lateral input")
+				var out := hero.grip.normal
+				if use_pad: tap(JOY_BUTTON_A)
+				else: keyboard.press(KEY_SPACE)
+				await ticks(1)
+				if gap>=3:
+					expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"let the shimmy settle to pull up")
+				else:
+					expect(hero.velocity.y>9. and hero.velocity.dot(out)>6. and hero._air_jump,
+							"jump off %d ticks after releasing the shimmy"%gap)
+		await shimmy(use_pad)
 		if use_pad:
 			axis(JOY_AXIS_LEFT_X,.0)
 			axis(JOY_AXIS_LEFT_Y,-1.)

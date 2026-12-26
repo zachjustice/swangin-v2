@@ -285,11 +285,13 @@ func _climb():
 	await _ticks(10)
 	_capture("climb-deck-shuffle")
 	pad.key(KEY_D,false)
+	pad.key(KEY_W,true)
 	pad.press(KEY_SPACE)
 	for phase in ["reach","lift","over"]:
 		await _ticks(7)
 		_check(hero.grip.mode==Mode.MANTLE,"Missed pull-up at "+phase)
 		_capture("climb-deck-"+phase)
+	pad.key(KEY_W,false)
 	await _ticks(16)
 	_check(hero.grounded,"Didn't reach the deck")
 	_capture("climb-deck-stand")
