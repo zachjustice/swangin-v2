@@ -351,6 +351,50 @@ func brake_and_pause():
 	await settle()
 	expect(not pad.jump_held and not run.started and hero.grounded, "retry discards the previous glide")
 	button(JOY_BUTTON_A, false)
+	for use_pad in [false,true]:
+		hero.spawn(Vector3(22,54,16))
+		if use_pad: button(JOY_BUTTON_B,true)
+		else: physical(KEY_V,true)
+		await ticks(4)
+		expect(hero.air_braking,"brake before retry")
+		tap(JOY_BUTTON_START)
+		select("retry")
+		await settle()
+		tap(JOY_BUTTON_A)
+		await ticks(5)
+		expect(not hero.grounded and not hero.air_braking and hero.air_brake_left==hero.tuning.brake_capacity,
+				"holding brake through retry cannot drain a fresh gauge")
+		if use_pad: button(JOY_BUTTON_B,false)
+		else: physical(KEY_V,false)
+
+
+func paused_rope_jump():
+	var hero := run.player as Canopy.Duel.Climber
+	for use_pad in [false,true]:
+		var short_jump := .0
+		for action in ["release","pause release","pause hold"]:
+			await restart()
+			axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+			await ticks(48)
+			expect(hero.hooked,"swing before pausing")
+			if use_pad: button(JOY_BUTTON_A,true)
+			else: physical(KEY_SPACE,true)
+			await ticks(1)
+			if action!="release": tap(JOY_BUTTON_START)
+			if action!="pause hold":
+				if use_pad: button(JOY_BUTTON_A,false)
+				else: physical(KEY_SPACE,false)
+			if action!="release": tap(JOY_BUTTON_START)
+			axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+			await ticks(1)
+			match action:
+				"release": short_jump = hero.velocity.y
+				"pause release":
+					expect(is_equal_approx(hero.velocity.y,short_jump),"releasing in pause trims rope lift")
+				"pause hold":
+					expect(hero.velocity.y>short_jump+2.,"hold through pause keeps the full launch")
+					if use_pad: button(JOY_BUTTON_A,false)
+					else: physical(KEY_SPACE,false)
 
 
 func steer_swing():
@@ -630,21 +674,24 @@ func interruptions():
 	axis(JOY_AXIS_LEFT_X, .0)
 
 
+func shimmy_right(use_pad: bool, duration := 7):
+	await restart()
+	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
+	var hero := run.player as Canopy.Duel.Climber
+	hero.spawn(Vector3(5.5,-.6,22.7))
+	hero.velocity = Vector3(-8,-3,0)
+	await ticks(22)
+	if use_pad: axis(JOY_AXIS_LEFT_X,1.)
+	else: keyboard.key(KEY_D,true)
+	await ticks(duration)
+	expect(hero.grip.mode==hero.SurfaceGrip.Mode.LEDGE and hero.velocity.length()>3.,"moving on a real rim")
+
+
 func ledge_exits():
 	var hero := run.player as Canopy.Duel.Climber
 	for use_pad in [false,true]:
 		for drop in [false,true]:
-			await restart()
-			run.actors[2].spawn(Canopy.Grove.STATIONS[5])
-			hero.spawn(Vector3(5.5,-.6,22.7))
-			hero.velocity = Vector3(-8,-3,0)
-			await ticks(22)
-			if use_pad:
-				axis(JOY_AXIS_LEFT_X,1.)
-			else:
-				keyboard.key(KEY_D,true)
-			await ticks(10)
-			expect(hero.grip.mode==hero.SurfaceGrip.Mode.LEDGE and hero.velocity.length()>3.,"moving on a real rim")
+			await shimmy_right(use_pad,10)
 			var out := hero.grip.normal
 			# Both the tap and the steering release fit inside one tick.
 			if use_pad:
@@ -672,6 +719,34 @@ func ledge_exits():
 			else: keyboard.press(KEY_SPACE)
 			await ticks(1)
 			expect(not hero._air_jump and hero.velocity.y>9.,"jump again after leaving the rim")
+		# A thumb can leave the stick a couple of ticks before jump.
+		for gap in [0,1,2,6]:
+			await shimmy_right(use_pad)
+			if use_pad: axis(JOY_AXIS_LEFT_X,.0)
+			else: keyboard.key(KEY_D,false)
+			if gap: await ticks(gap)
+			var out := hero.grip.normal
+			if use_pad: tap(JOY_BUTTON_A)
+			else: keyboard.press(KEY_SPACE)
+			await ticks(1)
+			if gap==6:
+				expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"let the shimmy settle to pull up")
+			else:
+				expect(hero.velocity.y>9. and hero.velocity.dot(out)>6. and hero._air_jump,
+						"jump off %d ticks after releasing the shimmy"%gap)
+		await shimmy_right(use_pad)
+		if use_pad:
+			axis(JOY_AXIS_LEFT_X,.0)
+			axis(JOY_AXIS_LEFT_Y,-1.)
+			tap(JOY_BUTTON_A)
+		else:
+			keyboard.key(KEY_D,false)
+			keyboard.key(KEY_W,true)
+			keyboard.press(KEY_SPACE)
+		await ticks(1)
+		expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"up wins over shimmy momentum")
+		if use_pad: axis(JOY_AXIS_LEFT_Y,.0)
+		else: keyboard.key(KEY_W,false)
 
 
 func dash_buffer():
@@ -708,6 +783,33 @@ func dash_buffer():
 	world.pause(false)
 	await ticks(4)
 	expect(pulses.size()==1,"pause discards a pending dash")
+	for use_pad in [false,true]:
+		for lead in [1,3]:
+			await restart()
+			hero.spawn(Vector3(32,45,0))
+			hero.dash_cooldown = float(lead)/60.
+			if use_pad:
+				axis(JOY_AXIS_LEFT_X,1.)
+				tap(JOY_BUTTON_X)
+				axis(JOY_AXIS_LEFT_X,.0)
+			else:
+				keyboard.key(KEY_D,true)
+				keyboard.press(KEY_SHIFT)
+				keyboard.key(KEY_D,false)
+			await ticks(lead+1)
+			expect(hero.velocity.x>20.,"release after a directional dash before the next tick")
+		await restart()
+		hero.spawn(Vector3(32,45,0))
+		if use_pad:
+			tap(JOY_BUTTON_X)
+			axis(JOY_AXIS_LEFT_X,-1.)
+		else:
+			keyboard.press(KEY_SHIFT)
+			keyboard.key(KEY_A,true)
+		await ticks(1)
+		expect(hero.velocity.x< -20.,"direction arriving with a neutral dash still steers")
+		if use_pad: axis(JOY_AXIS_LEFT_X,.0)
+		else: keyboard.key(KEY_A,false)
 
 
 func finish_menu():
@@ -744,6 +846,7 @@ func play():
 	await menus_and_intro()
 	await sticks_and_actions()
 	await brake_and_pause()
+	await paused_rope_jump()
 	await steer_swing()
 	await grapple_and_pause()
 	await simultaneous_bindings()

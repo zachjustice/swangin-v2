@@ -290,6 +290,15 @@ func _mantle(p: Actor, dt: float):
 		_stand(p)
 
 
+# Share this decision with the HUD. A fast shimmy still carries the
+# climber for two ticks after the thumb leaves the stick. Up pulls over
+# the lip, and a second press under a blocked rail always springs free.
+func jumps_away(input: Vector2) -> bool:
+	var moving := absf(input.x)>.18 or absf(motion.x)>.42
+	return mode==Mode.WALL or input.y<-.35 or (mode==Mode.LEDGE
+			and (blocked or (moving and input.y<=.4)))
+
+
 # Return false for a jump or drop so normal flight takes over this tick.
 func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> bool:
 	_age += dt
@@ -297,11 +306,7 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 		return false
 	var drop := mode==Mode.LEDGE and (_drop_requested or (input.y<-.4 and _age>DROP_GRACE))
 	_drop_requested = false
-	# Space pulls up from rest. A lateral jump carries the shimmy around
-	# the rim, and a second press under a blocked rail springs free.
-	var away := mode==Mode.WALL or input.y<-.35 or (mode==Mode.LEDGE
-			and (blocked or (absf(input.x)>.18 and input.y<=.4)))
-	if drop or (jump and away):
+	if drop or (jump and jumps_away(input)):
 		_push_off(p,normal,jump)
 		return false
 	var before := p.position
