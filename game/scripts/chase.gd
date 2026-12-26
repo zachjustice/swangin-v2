@@ -1154,15 +1154,12 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 		# The long swing forecast can miss a narrow branch in between.
 		if _on_line and future!=origin and forecast>MIN_AUTO_ARM:
 			forecast = minf(forecast,maxf(MIN_AUTO_ARM,_travel(origin.lerp(future,.34),arm)))
-		# A quick descent can put the forecast below a deck before the
-		# camera has cleared its lip. Check the intervening path too.
+		# The forecast can pass below the boards while the eye is still
+		# above them. Keep the shortest clear arm until the lip passes.
 		if _manual_drop() and future.y<origin.y-1. and remaining>1.45 and forecast>1.45:
-			for t: float in [.67,.34]:
-				var room := _travel(origin.lerp(future,t),arm)
-				if room<3.:
-					if _sweep(origin-Vector3.UP*.73,future-origin)>=1.:
-						forecast = minf(forecast,room)
-					break
+			var room := minf(_travel(origin.lerp(future,.34),arm),_travel(origin.lerp(future,.67),arm))
+			if room<forecast and _sweep(origin-Vector3.UP*.73,future-origin)>=1.:
+				forecast = room
 		# Ease in before a continued turn would drive the eye into the wood.
 		# A flick should only anticipate the immediate surroundings.
 		if turn!=Vector2.ZERO:
