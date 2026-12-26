@@ -42,7 +42,8 @@ func trial(side: int, index: int):
 	_recover(site,start,velocity,lead,"side %d trial %d"%[side,index])
 
 
-func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: String, pocket := false):
+func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: String,
+		pocket := false, override := KEY_NONE):
 	var center: Vector3 = Canopy.Grove.STATIONS[site]
 	var toward := Vector3.FORWARD if site==0 else Vector3.BACK
 	run.release_inputs()
@@ -63,9 +64,20 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	var touched := false
 	var mark := hero.position
 	var entered := false
+	var interrupt := -1
 	for tick in 148:
+		if override!=KEY_NONE:
+			if interrupt<0 and hero._reel_exit.is_finite():
+				interrupt = tick
+				pad.key(override,true)
+			if interrupt>=0 and tick==interrupt+3:
+				pad.key(override,false)
 		var before := hero.position
 		run._control(DT)
+		if interrupt>=0 and tick<interrupt+3 and hero._reel_exit.is_finite():
+			failures += 1
+			push_error("Recovery ignored "+label)
+			break
 		var pos := hero.position-center
 		var depth := pos.dot(toward)
 		var under := (pos.y< -Landing.RIM_DEPTH and absf(pos.x)<Landing.WIDTH+.53
@@ -87,7 +99,15 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 			break
 		if not hero.hooked or pos.y>.5 or pos.y< -10. or pos.length()>13.:
 			break
-	if pocket:
+	if override!=KEY_NONE:
+		pad.key(override,false)
+		# Hold the same line past the apex and land on the high bough.
+		for tick in 120:
+			run._control(DT)
+		if interrupt<0 or not hero.hooked or not hero.grounded or hero.position.y<=.0:
+			failures += 1
+			push_error("Recovery failed after "+label)
+	elif pocket:
 		pockets += int(entered and hero.hooked and hero.position.y>.5)
 	else:
 		entries += int(entered)
@@ -117,7 +137,10 @@ func play():
 	_recover(1,Vector3(-.41641,-4.910529,-30.73202),Vector3(11.60334,-.066742,18.12456),5,"blue trunk",true)
 	_recover(1,Vector3(3.576882,-2.578618,-25.79234),Vector3(-20.60052,4.291822,-7.425464),26,"blue rear",true)
 	_recover(0,Vector3(2.995693,-3.096877,30.7545),Vector3(-11.91599,5.891468,-16.11415),23,"yellow trunk",true)
-	_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,"low cast",true)
+	# A brief steering or brake input pauses an exit without losing the held F cast.
+	for key: Key in [KEY_NONE, KEY_S, KEY_V]:
+		_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
+				"low cast "+OS.get_keycode_string(key),true,key)
 	_recover(1,Vector3(.7727,-4.449587,-30.11932),Vector3(-3.238332,-.11273,9.421901),4,"flat orbit",true)
 	if pockets!=5:
 		failures += 1
