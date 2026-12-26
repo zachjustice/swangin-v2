@@ -49,6 +49,20 @@ static func flexion(relative: Basis, side: float) -> Basis:
 	return Basis(Vector3.RIGHT,side*clampf(angle,.045,2.37))
 
 
+# During a change of grip the bend pole can pass through the limb. Transport
+# roll along the new arm axis first so the wrist stays on its mark. In open
+# flight the entire arm can ease into the new action.
+static func follow_arm(previous: Basis, target: Basis, pinned: bool, dt: float) -> Basis:
+	var limit := dt*26.
+	var dot := previous.x.dot(target.x)+previous.y.dot(target.y)+previous.z.dot(target.z)
+	if dot>=1.+2.*cos(limit):
+		return target
+	if pinned:
+		previous = Basis(Quaternion(previous.y,target.y))*previous
+	var angle := previous.get_rotation_quaternion().angle_to(target.get_rotation_quaternion())
+	return previous.slerp(target,limit/angle) if angle>limit else target
+
+
 # The compact reach of the collision rig determines the carried momentum of a fall.
 static func capsule_reach(d: Vector3, through: float, assist: float) -> Vector3:
 	var rear := .71*smoothstep(.63,.98,d.z)*smoothstep(.5,.9,through)*(1.-assist)

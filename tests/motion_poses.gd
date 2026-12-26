@@ -4,6 +4,11 @@ extends "./motion_lab.gd"
 var _last := {}
 var _reach := {}
 var _steady := 0
+var _lead := .0
+var _fist := .0
+var _touch := -1
+var _hip := Vector3.ZERO
+var _low := INF
 
 
 func _joint(name: StringName) -> Transform3D:
@@ -39,11 +44,74 @@ func _climbing():
 		print("Trunk  ",_steady,"/31 ticks with a palm or toe under 2.5 cm travel")
 
 
+func _jump():
+	var head := _joint(&"Head").origin
+	var hip := _joint(&"Hip").origin
+	if tick>=13 and tick<=85:
+		for label: StringName in [&"HandL",&"HandR",&"BootL",&"BootR"]:
+			var at := _joint(label).origin
+			if _last.has(label):
+				_expect(at.distance_to(_last[label])<.31,"jump skipped a pose in "+label)
+			_last[label] = at
+		var split := _joint(&"BootL").origin.z-_joint(&"BootR").origin.z
+		if tick<40 and absf(split)>absf(_lead):
+			_lead = split
+		if tick>=45 and signf(split)!=signf(_lead) and absf(split)>.5:
+			var fist := _joint(&"HandR" if split<.0 else &"HandL").origin
+			_fist = maxf(_fist,fist.y-head.y)
+		if tick==85:
+			_expect(absf(_lead)>.58 and _fist>.15,"air jump needs the opposite knee and a high fist")
+	if tick<=85:
+		return
+	if _touch<0:
+		if hero.grounded:
+			_touch = tick
+		else:
+			_hip = hip
+	if _last.has(&"Head"):
+		_expect(head.distance_to(_last[&"Head"])<.14,"head snapped across the landing")
+	_last[&"Head"] = head
+	if _touch>=0:
+		_low = minf(_low,hip.y)
+		if tick==_touch+16:
+			_expect(_hip.y-_low>.13 and hip.y>_low+.09,"missing landing compression or rebound")
+
+
+func _collision():
+	var rig := world.rigs[0]
+	if _touch<0:
+		for i in hero.get_slide_collision_count():
+			var hit := hero.get_slide_collision(i)
+			var normal := hit.get_normal()
+			if -before.dot(normal)<12. or absf(normal.y)>.6:
+				continue
+			var hand := rig.to_global(_joint(&"HandR")*Vector3(-.028,-.082,.004))
+			_expect(normal.dot(hand-hit.get_position())>-.015,"fist sank into bark on contact")
+			_touch = tick
+			_last[&"normal"] = normal
+			break
+		if _touch<0:
+			_hip = _joint(&"Hip").origin
+	elif tick==_touch+4:
+		var recoil := rig.global_basis*(_joint(&"Hip").origin-_hip)
+		_expect(recoil.dot(_last[&"normal"])>.06,"no recoil away from bark")
+	if tick==31:
+		_expect(_touch>=0,"missing dash collision")
+
+
 func _sample():
 	super()
 	if tick==0:
 		_last.clear()
 		_reach.clear()
 		_steady = 0
+		_touch = -1
+		_low = INF
+		_lead = .0
+		_fist = .0
+	if drill=="jump":
+		_jump()
+	if drill=="crash" and tick<=31:
+		_collision()
 	if (drill=="trunk" and tick>=32 and tick<=63) or (drill=="mantle" and tick>=22 and tick<=85):
 		_climbing()

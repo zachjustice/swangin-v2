@@ -52,8 +52,10 @@ var tracking := false
 var nearby: Array[Actor] = []
 var hand := Vector3.ZERO
 var tips: Array[Vector3] = []
+var _primary := false
 
 var _arc := preload("res://scripts/explorer_swing.gd").new()
+var _leap := preload("res://scripts/explorer_leap.gd").new()
 var _pivot := preload("res://scripts/explorer_stance.gd").new()
 var _wall := preload("res://scripts/explorer_hang.gd").new()
 var _climb := preload("res://scripts/explorer_climb.gd").new()
@@ -132,6 +134,7 @@ var _descent := 0.0
 var _through := 0.0
 var _flair := 0.0
 var _impact_time := 1.0
+var _impact_load := .0
 var _support := Vector3.ZERO
 var _warning := 0.0
 var _stagger := 0.0
@@ -148,6 +151,10 @@ var _spin := Vector3.ZERO
 
 func setup(subject: Actor, scene: PackedScene = MODELS.raccoon) -> void:
 	actor = subject
+	_primary = actor is Climber and actor.player_controlled
+	if _primary:
+		actor.launched.connect(_leap.launch)
+		actor.struck.connect(_leap.contact)
 	var palette: Dictionary = COSTUMES.get(actor.name,{})
 	if not palette.is_empty():
 		scene = MODELS[palette.species]
@@ -305,7 +312,8 @@ func _physics_process(dt: float) -> void:
 		_fall += dt
 	elif actor.grounded:
 		if _air_time>.08 and _old_velocity.y < -2.5:
-			_land_rate = -minf(6.4,1.94-.35*_old_velocity.y)
+			_impact_load = smoothstep(2.5,17.,-_old_velocity.y)
+			_land_rate = -lerpf(2.46,7.7,_impact_load)
 			_stride = .5*_lead
 			_impact_time = 0
 			_support = to_global(Vector3(.19*(_lead*2-1),0,-.245))
@@ -336,6 +344,9 @@ func _physics_process(dt: float) -> void:
 	var thrust := 1.-smoothstep(.15,.33,elapsed)
 	var drive := (1.-smoothstep(.405,.624,elapsed))*smoothstep(11.,22.,speed)
 	var dash := maxf(thrust,drive*(1.-_preplant))*(1.-_stagger)
+	if _primary:
+		_leap.follow(actor,global_basis,_lead,_preplant,dt)
+		dash *= _leap.attack
 	_burst = move_toward(_burst,dash,dt*(10.5 if dash>_burst else 7.9))
 	_pace = lerpf(_pace,smoothstep(.12,3.8,speed),1.0-exp(-16*dt))
 	_cadence = clampf(1.0+speed*.164,1.0,3.55)
@@ -479,6 +490,7 @@ func _gestures(dt: float):
 
 func _reset_motion():
 	_strike.reset()
+	_leap.reset()
 	_dive.reset()
 	_pivot.reset()
 	for foot in _plant:
@@ -499,6 +511,7 @@ func _reset_motion():
 	_land = 0
 	_land_rate = 0
 	_impact_time = 1
+	_impact_load = .0
 	_brace = 0.
 	_held = false
 	_preplant = 0
@@ -551,13 +564,17 @@ func _locomotion(speed: float, dt: float):
 	var kick := lead*hang*(.138+.15*_swing_arc+.064*_flair-.34*_through-.18*reach)
 	var glide := smoothstep(.09,.38,_release_time)*(1-_preplant)*_flight
 	var drive := cos(cycle+1.21)*run
+	# The pelvis catches the fall. The shoulder over the loaded leg
+	# follows through a few frames later, even as the knees rebound.
+	var sink := _impact_load*smoothstep(.0,.085,_impact_time)*(1.-smoothstep(.103,.275,_impact_time))
 	var shift := Vector3(
-		.035*step+(.018+.023*over)*settle,
+		.035*step+(.018+.023*over)*settle+.046*lead*sink,
 		-.023+.004*breath+_land + run*(-.047-.037*cos(2*cycle-.91)),
-		.013*settle-.018*run)
+		.013*settle-.018*run-.25*_land)
 	shift.x -= .028*_cheer+.040*_warning
 	shift.x += .029*_menu-.037*_style*settle
 	shift += _strike.pelvis+_pivot.shift+_dive.shift
+	shift += _leap.shift()
 	if actor.grounded and _impact_time>.29 and not tracking and run>.0:
 		var brace := run*smoothstep(2.7,5.6,absf(_turned))*(1.-smoothstep(8.,12.,speed))
 		brace *= smoothstep(.937,.992,actor.get_floor_normal().y)*(1.-_pivot.ready)
@@ -578,6 +595,8 @@ func _locomotion(speed: float, dt: float):
 		.19*drive+.065*settle+kick-.147*_warning+.12*lead*glide+.086*_menu,
 		-.072*step+.049*settle+tilt*.27+.12*lead*hang*(1-1.69*_swing_arc)+.047*_menu)
 	hip.y += .29*_strike.weight*_strike.knee*_strike.side-.174*_style*settle
+	hip.y += .12*lead*sink
+	hip += _leap.pelvis()
 	hip.z -= .056*_style*settle
 	if _wall.weight>0:
 		shift = shift.lerp(Vector3(-.053*_wall.side,-.095+.013*breath,.083),_wall.weight)
@@ -590,13 +609,14 @@ func _locomotion(speed: float, dt: float):
 		shift = shift.lerp(_climb.shift,_climb.weight)
 		hip = hip.lerp(_climb.hip,_climb.weight)
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
-	var lean := clampf(_inertia.z*.0037,-.19,.19)-.275*run-.45*_burst+2.77*_land
-	# Allow the chest to continue forward over a newly planted foot.
-	lean -= .13*(1.-smoothstep(.07,.21,_impact_time))
+	var lean := clampf(_inertia.z*.0037,-.19,.19)-.275*run-.45*_burst+1.64*_land
+	lean -= .327*sink+.065*_preplant
 	lean += hang*clampf(.14+tug.z*.29-.19*reach+.08*_tension,-.39,.37)-_flight*.13*lift
 	lean -= incline.z*.139+.065*_ground.effort
 	tilt += incline.x*.218
 	var counter := -.39*drive+twist-(.095+tug.x*.39)*hang-.095*settle-.15*_cheer
+	counter -= .224*lead*sink
+	tilt += .083*lead*sink
 	counter += _pivot.twist-.31*_pivot.lag-.15*_pivot.guard
 	lean -= .086*_pivot.ready+.11*_pivot.guard
 	counter += .31*_style*settle-.92*kick+glide*(.18*_flair-.2*lead)+.18*_style*hang
@@ -611,6 +631,10 @@ func _locomotion(speed: float, dt: float):
 		counter += .127*_portrait.exhale-.078*_portrait.breath
 	lean += _strike.pitch+_dive.lean
 	tilt += _strike.roll+_dive.tilt
+	var launch := _leap.shoulders()
+	lean += launch.x
+	counter += launch.y
+	tilt += launch.z
 	if _wall.weight>0:
 		lean = lerpf(lean,.215+.04*breath,_wall.weight)
 		counter = lerpf(counter,-.48*tug.x+.055*_wall.side,_wall.weight)
@@ -677,6 +701,8 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.x = lerpf(look.x,-.048,.86*_warning*(1.-_dive.weight)+.41*_burst)
 	look.x = lerpf(look.x,-.38,_alarm)
 	look.x += .22*_drop*cos(_air_time*5.4)
+	look.x += .15*_leap.drive-.17*_leap.tuck-.23*_leap.shock
+	look.z -= .108*_leap.drive*_leap.side
 	look = look.lerp(_strike.gaze,.95*_strike.weight)
 	look.y = _pivot.watch(look.y)
 	look = look.lerp(_climb.look,_climb.weight)
@@ -712,12 +738,15 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var t := fposmod(_clock+.76,3.73)
 	var blink := 1.0-smoothstep(.015,.097,absf(t-1.81))
 	blink = maxf(blink,smoothstep(.05,.162,-_land)*.92)
+	blink = maxf(blink,.87*_leap.shock)
 	var dazed := maxf(_stagger,maxf(_recover*.83,smoothstep(.12,.60,_fall)))
 	dazed *= 1-_alarm
 	var effort := maxf(maxf(_burst,.76*_warning),.38*hang)
 	effort = maxf(effort,_strike.weight)
 	effort = maxf(effort,_climb.weight*(.36+.49*sin(PI*_climb.mantle)))
 	var joy := .024*hang+.36*_arc.rise
+	joy += .54*_leap.second*(_leap.weight-_leap.drive)
+	effort = maxf(effort,.81*_leap.tuck+.41*_leap.drive)
 	effort = maxf(effort,.64*_arc.load+.29*_arc.kick+.51*_arc.brace)
 	# Finish an in-progress blink as the camera leaves the portrait.
 	if _menu>0:
@@ -765,6 +794,7 @@ func _secondary(wind: float, hang: float, dt: float):
 	# farther behind, keeping the bend shallow at the belt opening.
 	var sway := sin(_clock*2.6+.6*_style)
 	var pitch := .13*wind+.37*load+.044*bob+.025*wave-.14*_drop
+	pitch += .23*_leap.drive-.24*_leap.tuck
 	var turn := -.036*_turned-.002*_inertia.x+.11*sway-.012*_spin.y
 	var flare := .0
 	if actor.name==&"Player":
@@ -776,6 +806,7 @@ func _secondary(wind: float, hang: float, dt: float):
 	# The brush curls to the right. Sweep it clear of the kicking boot
 	# in the chase view, with the same lag as the rest of the tail.
 	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
+	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
 	if _climb.weight>.0:
 		turn -= 2.65*_climb.shift.x*_climb.weight
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
@@ -797,6 +828,7 @@ func _secondary(wind: float, hang: float, dt: float):
 		.095*wave + .075*load + .041 - .12*hang)
 	flutter += Vector3(.102*_style,.17*_style,.12*_style+.09*_flair)
 	flutter.x += -.22*_pace*(1-_flight)-.79*_drop
+	flutter += Vector3(.27*_leap.drive,.28*_leap.tuck*_leap.side,.16*_leap.shock)
 	flutter.z -= .32*_drop+.044*_spin.z
 	if greeting:
 		flutter += Vector3(.043,.264,.048)
@@ -838,6 +870,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	if hang>0:
 		var swing := IK.suspended_foot(s,leading,_hold_time,_style,_flair,_descent,_tension,_through)
 		air = air.lerp(swing,hang)
+	if _leap.weight>.0:
+		air = _leap.foot(air,s)
 	var strike_time := smoothstep(.17,.445,Actor.DASH_PERIOD-actor.dash_cooldown)
 	var drive := Vector3(.223,.609-.365*strike_time,-.168-.271*strike_time)
 	var trail := Vector3(-.225,.383+.178*strike_time,.661-.051*strike_time)
@@ -857,6 +891,7 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	flex -= .31*hang*(1-_tension)*(1-_descent)
 	if _release_time>0:
 		flex += (.34 if leading else .28)*smoothstep(.08,.3,_release_time)
+	flex = _leap.pitch(flex,s)
 	flex = lerpf(flex,-.52 if i==1 else -1.11,_dive.weight)
 	flex = lerpf(flex,-.64+.71*strike_time if i==1 else -.85,_burst)
 	flex = lerpf(flex,-.27 if s==_strike.side else -.96,low_strike)
@@ -873,17 +908,18 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			var fixed := to_local(_support)
 			var time := maxf(_impact_time,.145*smoothstep(-.1,.56,fixed.z))
 			var weight := 1.-smoothstep(.073,.146,time)
-			var heel := smoothstep(.035,.102,time)
+			var heel := smoothstep(.035,.102,time)*smoothstep(.3,2.4,speed)
 			fixed.z = clampf(fixed.z,-.26,.31)-.049*heel
 			fixed.x = clampf(fixed.x*s,.10,.292)*s
 			fixed.y = .109+.04*heel
 			ankle = ankle.lerp(fixed,weight)
 			angles = angles.lerp(Vector3(-.242*heel,-s*.10,0),weight)
 		else:
-			var t := clampf(_impact_time/.16,0,1)
+			var t := clampf(_impact_time/.119,0,1)
 			var weight := 1.-smoothstep(.074,.20,_impact_time)
-			var recover := Vector3(.21*s,.218+.081*sin(PI*t),.19-.24*t)
+			var recover := Vector3(.21*s,.218+.024*sin(PI*t),.19-.24*t)
 			recover.y -= .109*t
+			recover.z = lerpf(recover.z,.11,smoothstep(.0,.15,_impact_time)*(1.-smoothstep(.4,2.4,speed)))
 			ankle = ankle.lerp(recover,weight)
 			angles = angles.lerp(Vector3(-.43*(1-t),-s*.13,0),weight)
 	if actor.grounded and not actor.hooked and _warning<.01 and _preplant<.01 and _wall.weight<.01:
@@ -935,6 +971,10 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			if shape!=ankle or pitch!=angles.x:
 				angles.x = pitch
 				boot = _solve_leg(label,pelvis,shape-hip,pole,_ground.orient(i,angles),true)
+		elif not actor.grounded and not _first and previous.distance_to(boot.origin)>12.*dt:
+			# A buffered launch can follow a single planted frame. Lift the
+			# boot from that position even if the flight blend is still high.
+			boot = _solve_leg(label,pelvis,previous.move_toward(boot.origin,12.*dt)-hip,pole,boot.basis,true)
 	if _arc.toe_time>.0 and not _first:
 		var leaving := _arc.toe_off(last_boot,boot,dt)
 		if leaving!=boot:
@@ -1017,6 +1057,12 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		var beat := _air_time*8.8+s*1.58
 		upper = upper.lerp(Vector3(.58*sin(beat),-.16*s,s*(1.91+.43*cos(beat))),_drop)
 		elbow = elbow.lerp(Vector3(.56+.3*cos(beat),0,-.074*s),_drop)
+	if _leap.weight>.0:
+		upper = _leap.upper(upper,s)
+		elbow = _leap.forearm(elbow,s)
+	if _leap.shock>.0:
+		upper = upper.lerp(Vector3(-.52,-.12*s,.54*s),_leap.shock)
+		elbow = elbow.lerp(Vector3(1.94,.09*s,-.13*s),_leap.shock)
 	var absorb := _brace
 	upper = upper.lerp(Vector3(-.67+s*.23,-s*.11,.61*s),absorb)
 	elbow = elbow.lerp(Vector3(.84-.16*s,.10*s,-.091*s),absorb)
@@ -1035,6 +1081,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	var upper_basis := Basis.from_euler(upper)
 	var fore_basis := Basis.from_euler(elbow)
 	var fingers := clampf(.26+.74*run-.21*flight+_warning+1.15*_burst,0,1.45)
+	fingers = lerpf(fingers,1.28,_leap.reach if _leap.side!=s else _leap.tuck)
 	var guard := _pivot.guard*(1.-_flight)*(1.-_burst)*(1.-_warning)*(1.-_stagger)
 	if guard>0:
 		var block := IK.guard(_frames[_bones[&"Chest"]],clavicle.basis,shoulder,s)
@@ -1155,6 +1202,18 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		_capsule("Arm"+label,upper_basis)
 		_capsule("Elbow"+label,fore_basis)
 		return
+	if not _first and _primary and _climb.weight==.0 and _strike.weight==.0:
+		var pinned := actor.hooked and reaching>.0
+		var target := clavicle.basis*upper_basis
+		var arm := IK.follow_arm(_frames[_bones["Arm"+label]].basis,target,pinned,dt)
+		var fore := IK.follow_arm(_frames[_bones["Elbow"+label]].basis,target*fore_basis,pinned,dt)
+		if i==1 and _burst>.0 and _leap.shock>.0 and not pinned:
+			var stop := _leap.stop_fist(global_transform,shoulder,arm,fore,
+					-_rest[_bones[&"ElbowR"]].y,-_rest[_bones[&"HandR"]].y)
+			arm = stop[0]
+			fore = stop[1]
+		upper_basis = clavicle.basis.inverse()*arm
+		fore_basis = arm.inverse()*fore
 	_set_pose("Arm"+label,upper_basis)
 	_set_pose("Elbow"+label,fore_basis)
 	var wrist := _set_pose("Hand"+label,palm_basis)
