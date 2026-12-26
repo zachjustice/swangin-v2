@@ -57,6 +57,7 @@ var strike_eta := INF
 var _descended := false
 var _brake_left := 0.
 var _landing_left := .0
+var _landing_run := Vector3.ZERO
 var _landing_downhill := Vector3.ZERO
 var _bark_normal := Vector3.ZERO
 var _plant_left := 0.
@@ -95,6 +96,7 @@ func spawn(at: Vector3) -> void:
 	strike_eta = INF
 	_brake_left = 0.
 	_landing_left = .0
+	_landing_run = Vector3.ZERO
 	_landing_downhill = Vector3.ZERO
 	_bark_normal = Vector3.ZERO
 	_plant_left = 0.
@@ -410,6 +412,7 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	_pull_cooldown = CAST_INTERVAL
 	_brake_left = 0.
 	_landing_left = .0
+	_landing_run = Vector3.ZERO
 	_landing_downhill = Vector3.ZERO
 	_plant_left = 0.
 	released = false
@@ -484,12 +487,28 @@ func let_go(pull_up := false) -> void:
 
 
 func _over_floor(at: Vector3) -> bool:
-	if grounded:
-		return true
+	return grounded or _floor_below(at)
+
+
+func _floor_below(at: Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(
 			at+Vector3.UP*.08,at-Vector3.UP*REACH_TO_FLOOR,collision_mask)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return not hit.is_empty() and hit.normal.y>=cos(floor_max_angle)
+
+
+# Keep an ordinary running jump moving if there is room for a full
+# stride and a stop ahead. Fast catches and narrow rims still plant.
+func _running_landing(flat: Vector3, wish: Vector3) -> Vector3:
+	var forward := flat.normalized()
+	var pace := 1.-smoothstep(run_speed,run_speed*1.4,flat.length())
+	if pace<=.0 or forward.dot(wish)<.65 or get_floor_normal().y<STEEP_LANDING:
+		return Vector3.ZERO
+	var start := global_position+Vector3.UP*.4
+	var stride := forward*run_speed*LANDING_TIME*2.
+	if not _floor_below(start+stride*.5) or not _floor_below(start+stride):
+		return Vector3.ZERO
+	return wish.normalized()*pace
 
 
 ## After a hit over walkable ground, briefly allow braking by steering back.
@@ -695,12 +714,17 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 				if hooked:
 					velocity = velocity.move_toward(Vector3.ZERO,GRAVITY*dt)
 		else:
-			# Leave a short stride to react, then let normal ground acceleration
-			# return to a run. A change of direction is still immediate.
-			var flat := velocity.slide(Vector3.UP).limit_length(LANDING_SPEED)
-			velocity.x = flat.x
-			velocity.z = flat.z
-			wish = wish.limit_length(LANDING_SPEED/run_speed)
+			# Compress briefly under a continuing stride. Allow one more
+			# stride to plant if the player releases the controls.
+			var extra := LANDING_TIME if _landing_run!=Vector3.ZERO else .0
+			if _landing_left>extra or wish==Vector3.ZERO:
+				var carry := smoothstep(.55,.95,wish.dot(_landing_run))
+				var dip := .12*smoothstep(.0,LANDING_TIME,_landing_left-extra)
+				var cap := lerpf(LANDING_SPEED,run_speed*(1.-dip),carry)
+				var flat := velocity.slide(Vector3.UP).limit_length(cap)
+				velocity.x = flat.x
+				velocity.z = flat.z
+				wish = wish.limit_length(cap/run_speed)
 			_landing_left = maxf(.0,_landing_left-dt)
 		_landing_downhill = Vector3.ZERO
 	if _brake_left>0.:
@@ -732,10 +756,12 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 			if player_controlled:
 				# Preserve the speed of a strike on this sweep. Ignore small steps
 				# and let a live dash finish before applying any landing brake.
-				var speed := velocity.slide(Vector3.UP).length()
+				var flat := velocity.slide(Vector3.UP)
+				var speed := flat.length()
 				if air_time>=.16 and dash_cooldown<=DASH_PERIOD-.45:
 					if speed>=run_speed*.75 and not hooked:
-						_landing_left = LANDING_TIME
+						_landing_run = _running_landing(flat,wish)
+						_landing_left = LANDING_TIME*(2. if _landing_run!=Vector3.ZERO else 1.)
 					elif speed<=LANDING_SPEED and wish==Vector3.ZERO and get_floor_normal().y<STEEP_LANDING:
 						# Only brake a slack line after losing support in the slide.
 						var stopped := (_jump_buffer<=dt and stagger<=.0 and dash==Vector3.ZERO and velocity.y<=.0
