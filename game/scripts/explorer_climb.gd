@@ -263,7 +263,12 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 	var axis := pole.cross(target)
 	var arm := IK.along(mid,axis)
 	var lower := IK.along(target-mid,axis)
-	return [start.slerp(clavicle.inverse()*arm,load),elbow.slerp(arm.inverse()*lower,load),
+	var upper_pose := start.slerp(clavicle.inverse()*arm,load)
+	if _wood and i==1 and release>.0:
+		# Sweep the glove around the rising shin as the loaded palm lifts off.
+		var outward := (clavicle.inverse()*Vector3(1,3,3)).normalized()
+		upper_pose = upper_pose.rotated(outward,.81*sin(PI*release))
+	return [upper_pose,elbow.slerp(arm.inverse()*lower,load),
 			palm.slerp(lower.inverse()*wrist.basis,load)]
 
 
