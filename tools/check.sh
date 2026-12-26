@@ -7,12 +7,17 @@ export HOME="$PWD/build/home"
 mkdir -p "$HOME" build/checks
 
 check() {
-    id=$1
-    script=$2
-    complete=$3
-    shift 3
+    check_at 60 "$@"
+}
+
+check_at() {
+    fps=$1
+    id=$2
+    script=$3
+    complete=$4
+    shift 4
     log="build/checks/$id.log"
-    if ! "$engine" --headless --path game --fixed-fps "${check_fps:-60}" --quit-after 16000 \
+    if ! "$engine" --headless --path game --fixed-fps "$fps" --quit-after 16000 \
             --log-file "$PWD/build/checks/$id-engine.log" --script "../$script.gd" "$@" > "$log" 2>&1 ||
             grep -Eq 'ERROR:|SCRIPT ERROR|Warning treated as error' "$log" ||
             ! grep -Fq "$complete" "$log"; then
@@ -35,7 +40,7 @@ check decks tests/forest_collision 'Forest  '
 check cast tests/explorer_review 'Explorer passed'
 check poses tests/swing_poses 'Swing poses  0 failures' -- --no-save
 check motion tests/motion_poses 'Motion lab  ' -- --no-save
-check_fps=90 check motion-90 tests/motion_poses 'Motion lab  ' -- --no-save
+check_at 90 motion-90 tests/motion_poses 'Motion lab  ' -- --no-save
 check feedback tests/impact_feedback 'Impact feedback passed' -- --no-save
 check controls tests/controller 'Controller  '
 check steering tests/steering 'Camera steering  '
@@ -58,7 +63,7 @@ check shared tests/classic_gameplay 'Gameplay passed'
 check recovery tests/replay 'Recorder collected'
 check match tests/replay 'Recorder collected' -- --demo
 check rally tests/rally 'Rally  0 differences' -- --no-save
-check_fps=90 check rally-90 tests/rally 'Rally  0 differences' -- --no-save --pause-climb
+check_at 90 rally-90 tests/rally 'Rally  0 differences' -- --no-save --pause-climb
 check traverse tests/traversal 'Traversal crossing' -- --no-save crossing --hidden
 check homebound tests/traversal 'Traversal crossing live true' -- --no-save crossing --live --early-return
 check skim tests/traversal 'Traversal skim live true' -- --no-save skim --live
