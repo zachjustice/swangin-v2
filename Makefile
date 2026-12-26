@@ -53,7 +53,13 @@ STAGE_MOTION = set -eu; mkdir -p build/motion; \
 		if grep -Eq 'ERROR:|SCRIPT ERROR|Warning treated as error' "$$log" || ! grep -Eq "$$marker" "$$log"; then \
 			echo "Incomplete playtest. Keeping the previous files." >&2; exit 1; \
 		fi; \
-		for file do test -s "$$file"; done; \
+		for file do \
+			test -s "$$file"; \
+			dest="build/motion/$$(basename "$$file")"; \
+			if [ -e "$$dest" ] && [ ! -f "$$dest" ]; then \
+				echo "Cannot replace $$dest. Keeping the previous files." >&2; exit 1; \
+			fi; \
+		done; \
 		mv "$$@" build/motion/; \
 		echo "Saved to $(CURDIR)/build/motion/"; \
 	}
