@@ -21,6 +21,13 @@ var casts := 0
 var failures := 0
 
 
+class RecoveryHint extends Canopy.Interface:
+	var cue := ""
+
+	func _hint(_x: float,_y: float,key: String,verb: String,_amount: float,_color := IVORY):
+		cue = key+" "+verb
+
+
 func _initialize():
 	play.call_deferred()
 
@@ -167,6 +174,10 @@ func _dash_reel(yellow := false):
 	var stalled := 0
 	var returned := false
 	var escaped := false
+	var hud := RecoveryHint.new()
+	hud.session = run
+	hud.book = world.book
+	run.low_grip = .0
 	for tick in 750:
 		run._control(DT)
 		if not hero.hooked or hero.anchor!=anchor or is_finite(run._climb_to) or hero._take_up>.0:
@@ -175,6 +186,11 @@ func _dash_reel(yellow := false):
 			run._control(DT)
 			escaped = not hero.recovering
 			break
+		if not yellow and hud.cue.is_empty():
+			run._climb(DT)
+			if run.low_grip>.0 and hero.velocity.y<.0:
+				hud._recovery(DT)
+				hud._recovery_hint(.0,.0,false)
 		# The long yellow line swings free after clearing the side crook.
 		returned = returned or hero.position.y< -Landing.RIM_DEPTH
 		if yellow and returned and hero.position.y>.0:
@@ -189,6 +205,10 @@ func _dash_reel(yellow := false):
 			stalled += 1
 		if stalled>=30 and hero.get_slide_collision_count()>0:
 			break
+	if not yellow and hud.cue!=run.ArenaKeys.label(run.bindings.quick_cast).to_upper()+" HOLD LINE":
+		failures += 1
+		push_error("Unexpected low return cue: "+hud.cue)
+	hud.free()
 	if not escaped:
 		failures += 1
 		push_error("Held recovery stalled at yaw %.2f near %s"%[world.camera.yaw,hero.position])

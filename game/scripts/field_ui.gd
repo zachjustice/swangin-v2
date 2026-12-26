@@ -1088,7 +1088,7 @@ func _quick_cast_hint(x: float,y: float,amount: float,recover: bool):
 
 
 func _recovery_hint(x: float,bottom: float,pad: bool):
-	var p := session.player
+	var p := session.player as Duel.Climber
 	var ink := smoothstep(.0,.08,_recover_time)*(1.-smoothstep(3.45,3.8,_recover_time))
 	var station := _return_pad if _return_pad>=0 else session.nearest_pad
 	var deck: Vector3 = Duel.Grove.STATIONS[station]
@@ -1099,6 +1099,10 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 	var focus := "RS" if pad else "C"
 	var low := session.low_grip>.0 or p.position.y<level-.7
 	if low and not pad and not session.grip_blocked and not session.finding_grip():
+		# A short return swing can flag a low grip while the recovery is still working.
+		if session.low_grip>.0 and session.quick_hook and p.hooked and p.recovering:
+			_hint(x,bottom,grip,"HOLD LINE",ink,MINT)
+			return
 		if not p.hooked or session.low_grip>.0 or p.anchor.y<level:
 			_quick_cast_hint(x,bottom,ink,true)
 			return
