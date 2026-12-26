@@ -569,7 +569,11 @@ func _tree_contact(dt: float, incoming: Vector3):
 # touch several triangles on a single step, then keep sliding along them.
 func _sweep() -> void:
 	var incoming := velocity
+	var start := global_position
 	super()
+	if (player_controlled and get_slide_collision_count()>0
+			and (is_on_ceiling() or (hooked and incoming.y>.0 and is_on_floor()))):
+		_finish_slide(start,incoming*get_physics_process_delta_time())
 	if not player_controlled or incoming.length_squared()<16.:
 		return
 	var speed := 4.
@@ -589,6 +593,26 @@ func _sweep() -> void:
 			struck.emit(point,face,speed)
 		_impact_normal = face
 		_impact_wait = .12
+
+
+# On a deck lip or a bark seam the slide can spend every attempt
+# correcting a fraction of a millimetre. Sweep only the unused travel
+# along or away from the wood with half the contact margin.
+func _finish_slide(start: Vector3, motion: Vector3):
+	var hit := get_slide_collision(0)
+	var n := hit.get_normal()
+	var travel := global_position-start
+	var remaining := motion.length()-travel.length()
+	if remaining<=safe_margin or not hit.get_collider().has_meta(&"bark"):
+		return
+	if n.y<-.65 and hit.get_collider_shape_index()==1:
+		var flat := motion.slide(Vector3.UP)
+		var moved := travel.slide(Vector3.UP)
+		if moved.length_squared()<flat.length_squared()*.16:
+			var step := flat-moved+Vector3.DOWN*.005
+			move_and_collide(step.limit_length(remaining),false,safe_margin*.5)
+	elif hooked and n.y>=cos(floor_max_angle) and n.dot(motion)>.0 and travel.length()<safe_margin:
+		move_and_collide((motion-travel).limit_length(remaining),false,safe_margin*.5)
 
 
 # Even a full tick at top speed must leave the line slack.

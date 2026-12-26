@@ -357,6 +357,35 @@ func branch_seam():
 	expect(hero.grounded and hero.grip.mode==Mode.FREE,"step onto the branch instead of vibrating in the seam")
 
 
+# Enter from outside the yellow porch, catch the rear support and reel
+# clear. The old diagonal brace pinned the player below the boards while
+# the velocity display still showed full winch speed.
+func porch_escape():
+	setup_fall(Vector3(-3.718475,-2.605141,29.4077))
+	hero.velocity = Vector3(4.334986,2.50915,-14.93324)
+	hero._coyote_time = .0
+	var prior := hero.global_transform
+	var step := hero.velocity.normalized()*7.5
+	prior.origin -= step
+	expect(not hero.test_move(prior,step),"clear entry from behind the porch")
+	await ticks(28)
+	expect(hero.grip.mode==Mode.WALL and hero.position.y< -2.3,"catch bark under the rear boards")
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_F)
+	var anchored := true
+	var previous := hero.position
+	var longest := .0
+	var reached := false
+	for i in 96:
+		await ticks(1)
+		anchored = anchored and hero.hooked and not hero.dead
+		longest = maxf(longest,previous.distance_to(hero.position))
+		previous = hero.position
+		reached = reached or hero.position.y>.5
+	pad.key(KEY_ALT,false)
+	expect(anchored and reached and longest<=hero.SPEED_LIMIT/60.+.01,"reel out without a warp or a respawn")
+
+
 func overhang():
 	setup_fall(Vector3(-11,-5,-.5))
 	hero.velocity = Vector3(-9,-4,0)
@@ -463,6 +492,7 @@ func play():
 	await jump_to_bough(true)
 	await spring_with_forward()
 	await branch_seam()
+	await porch_escape()
 	await overhang()
 	await exits()
 	await brake_through_grip()

@@ -196,10 +196,12 @@ func _frame():
 			if j % 2 == 0:
 				_stud(stud + Vector3.UP * .19, Vector3.UP, .037)
 		for t: float in [-1., 1.]:
-			var foot := Vector3.LEFT * 4.86 - along * .32 + Vector3.DOWN * 2.71
 			var brace := origin + edge * (WIDTH - .44) + along * t * (REACH-.46) + Vector3.DOWN*.53
 			if t < .0:
-				_beam(foot, brace, .31, .42, Vector3.UP, TIMBER, true)
+				# Seat both braces in the rising crook. Reaching all the way
+				# to the corners pinched a capsule between oak and boards.
+				var foot := Vector3.LEFT * 2.1 - along * 2.4 + Vector3.DOWN * 2.85
+				_beam(foot, brace - edge * 1.1, .31, .42, Vector3.UP, TIMBER, true)
 			_beam(brace - edge * (WIDTH - .43), brace + edge * .24, .32, .4, Vector3.UP)
 			var strap := cap + side * t * (WIDTH - .53)
 			_beam(strap + Vector3.UP*.23, strap + Vector3.DOWN*.39, .27,.16, side, IRON)

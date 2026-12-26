@@ -285,11 +285,14 @@ func _cradle(trunk: Sweep, forward: Vector3):
 	# The rear of each porch sits on a rising crook. Keep the entire forward
 	# half clear underneath so a low catch has headroom to swing back out.
 	var back := -forward
+	# The blue trunk is closer. Bring its crook out under the rim so a
+	# climber rides around the edge instead of wedging against the trunk.
+	var reach := .4 if slot == Giant.Site.EAST else .0
 	var branch := Sweep.new([
 		trunk.rows[12].center,
 		trunk.rows[15].center + Vector3.RIGHT * 1.73,
-		back * 2.6 + Vector3(-4.1,-4.68,0.),
-		back * 2.1 + Vector3(-1.1,-2.73,0.),
+		back * (2.6 + reach) + Vector3(-4.1,-4.68,0.),
+		back * (2.1 + reach) + Vector3(-1.1,-2.73,0.),
 		back * 1.96 + Vector3(1.85,-1.61,0.),
 		back * 2.23 + Vector3(3.57,-.62,0.)
 	], [2.13, 2.48, 1.83, 1.36, .67, .13], Sweep.Kind.ROOT, slot + .52, 20, 4)
