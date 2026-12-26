@@ -1,6 +1,10 @@
 extends "res://scripts/actor.gd"
 ## Adds landing brakes and animation cues to the shared capsule controller.
 
+enum Jump { GROUND, AIR, ROPE, WALL }
+signal launched(kind: int)
+signal struck(point: Vector3, normal: Vector3, speed: float)
+
 const BRAKE_WINDOW := .26
 const BRAKE_ACCELERATION := 64.
 const REACH_TO_FLOOR := 1.1
@@ -42,8 +46,9 @@ var air_braking := false
 var _jump_age := -1.
 var _jump_cut := INF
 var _spring_face := Vector3.ZERO
-var _air_tap := false
 var _air_jump := true
+var _impact_normal := Vector3.ZERO
+var _impact_wait := .0
 var _exhausted := false
 var last_floor := Vector3.ZERO
 ## The rig picks a limb using the attacker’s chest plus the predicted gap in metres.
@@ -81,6 +86,9 @@ func spawn(at: Vector3) -> void:
 	_brake_capacity = tuning.brake_capacity
 	air_brake_left = _brake_capacity
 	_air_jump = true
+	_exhausted = false
+	_impact_normal = Vector3.ZERO
+	_impact_wait = .0
 	clear_jump()
 	last_floor = at
 	strike_point = Vector3.INF
@@ -95,12 +103,10 @@ func spawn(at: Vector3) -> void:
 
 
 func clear_jump():
+	air_braking = false
 	_jump_age = -1.
 	_jump_cut = INF
 	_spring_face = Vector3.ZERO
-	_air_tap = false
-	air_braking = false
-	_exhausted = false
 
 
 func sync_brake_capacity():
@@ -114,59 +120,48 @@ func _recharge(dt: float):
 	air_brake_left = minf(_brake_capacity,air_brake_left+dt*tuning.brake_recharge)
 
 
-# A jump from a support fires on press. In flight wait for release so a
-# sustained brake never spends the second jump or kicks the climber upwards.
-func jump_input(dt: float, pressed: bool, held: bool, rope_brake := false) -> bool:
+# Spend one air jump on the press. A spent press still reaches Actor’s
+# landing buffer, so a jump just before touchdown fires on the next step.
+func jump_input(dt: float, pressed: bool, held: bool, brake := false) -> bool:
 	if hooked:
-		# Pulling back brakes immediately, without turning a held jump into
-		# a second action when the rope catches.
-		if not rope_brake:
-			clear_jump()
-		_brake(dt,rope_brake)
+		clear_jump()
+		_brake(dt,brake)
 		return false
-	if grip.mode!=SurfaceGrip.Mode.FREE:
-		# While supported, only a fresh press can jump or mantle. Keep a
-		# continuous hold armed for the next drop or launch from the grip.
-		if pressed:
-			clear_jump()
-		if held:
-			_jump_age = maxf(.0,_jump_age)+dt
-		else:
-			clear_jump()
-		_recharge(dt)
-		return pressed
-	var jump := false
+	var gripping := grip.mode!=SurfaceGrip.Mode.FREE
+	var jump := pressed
 	if pressed:
-		# A release and a fresh press can arrive between two physics ticks.
-		if _air_tap and _air_jump and not grounded and _plant_left<=.0:
-			velocity.y = maxf(velocity.y,JUMP_SPEED)
-			_air_jump = false
 		clear_jump()
 		_jump_age = .0
-		jump = grounded or _coyote_time>dt or _plant_left>.0
-		_air_tap = not jump
+		if not gripping and not grounded and _coyote_time<=dt and _plant_left<=dt and _air_jump:
+			# A quick second press still lifts. Never trim a faster launch.
+			var rise := clampf(velocity.y+3.,JUMP_SPEED,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
+			velocity.y = maxf(velocity.y,rise)
+			_air_jump = false
+			jump = false
+			launched.emit(Jump.AIR)
 	if not held:
 		# Releasing early trims only the extra rise of a rope jump.
 		if _jump_cut!=INF:
 			velocity.y = minf(velocity.y,_jump_cut)
-		if _air_tap:
-			if grounded or _plant_left>.0 or not _air_jump:
-				jump = true
-			else:
-				velocity.y = maxf(velocity.y,JUMP_SPEED)
-				_air_jump = false
 		clear_jump()
 	elif _jump_age>=.0:
 		_jump_age += dt
 		if _jump_age>=BRAKE_HOLD:
-			_air_tap = false
 			_jump_cut = INF
-	_brake(dt,_jump_age>=BRAKE_HOLD)
+	_brake(dt,brake or _jump_age>=BRAKE_HOLD)
 	return jump
 
 
+func _jump_from_ground() -> void:
+	super()
+	if player_controlled:
+		launched.emit(Jump.GROUND)
+
+
 func _brake(dt: float, requested: bool):
-	air_braking = requested and not grounded and not _exhausted and air_brake_left>.0
+	if not requested:
+		_exhausted = false
+	air_braking = requested and not grounded and grip.mode==SurfaceGrip.Mode.FREE and not _exhausted and air_brake_left>.0
 	if air_braking:
 		air_brake_left = maxf(.0,air_brake_left-dt)
 		# Don't pulse on and off as single ticks of charge come back.
@@ -198,6 +193,7 @@ func jump_from_rope(wish := Vector3.ZERO):
 	# A jump still on the wall uses the ordinary collision response.
 	if out!=Vector3.ZERO and get_slide_collision_count()==0 and test_move(global_transform,CHEST_OFFSET):
 		_spring_face = out
+	launched.emit(Jump.ROPE)
 
 
 static func turn_step(remaining: float, dt: float) -> float:
@@ -401,6 +397,10 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 		grip.release()
 	clear_jump()
 	_attach(point,cast)
+	# A real catch, including a handoff, restores one air jump. A missed
+	# cast or an old button held through a release cannot refill it.
+	_air_jump = true
+	_jump_buffer = .0
 	cast_axis = Vector3.ZERO
 	swing_turn = .0
 	_pending_pull = cast.pending_pull
@@ -430,13 +430,14 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 				last_floor = position
 				_coyote_time = .11
 			return
+		elif jump:
+			launched.emit(Jump.WALL)
 		jump = false
 	var incoming := velocity
 	step(dt,wish,jump,dash,wind,wheeled)
 	grip.catch_contact(self,incoming,wish,dt)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		air_braking = false
-		_air_tap = false
 		_air_jump = true
 		_brake_left = .0
 		_bark_normal = Vector3.ZERO
@@ -559,6 +560,34 @@ func _tree_contact(dt: float, incoming: Vector3):
 		velocity = velocity.limit_length(SPEED_LIMIT)
 		_plant_left = .0
 		_jump_buffer = .0
+		if player_controlled:
+			launched.emit(Jump.WALL)
+
+
+# Score the approach along the strongest contact normal. A capsule can
+# touch several triangles on a single step, then keep sliding along them.
+func _sweep() -> void:
+	var incoming := velocity
+	super()
+	if not player_controlled or incoming.length_squared()<16.:
+		return
+	var speed := 4.
+	var face := Vector3.ZERO
+	var point := Vector3.ZERO
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		for j in hit.get_collision_count():
+			var n := hit.get_normal(j)
+			var approach := -incoming.dot(n)
+			if approach>speed and (not grounded or n.y<cos(floor_max_angle)):
+				speed = approach
+				face = n
+				point = hit.get_position(j)
+	if face!=Vector3.ZERO:
+		if _impact_wait<=.0 or face.dot(_impact_normal)<.5:
+			struck.emit(point,face,speed)
+		_impact_normal = face
+		_impact_wait = .12
 
 
 # Even a full tick at top speed must leave the line slack.
@@ -605,6 +634,7 @@ func _stop_at_rim(before: Vector3, dt: float) -> bool:
 
 
 func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, wheeled := false) -> void:
+	_impact_wait = maxf(.0,_impact_wait-dt)
 	if _spring_face!=Vector3.ZERO and (_jump_age>=SurfaceGrip.SPRING_WINDOW or grounded
 			or jump or dash!=Vector3.ZERO or stagger>.0 or dead):
 		_spring_face = Vector3.ZERO

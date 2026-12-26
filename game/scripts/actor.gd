@@ -127,9 +127,7 @@ func step(delta: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -
 	_coyote_time = maxf(0.0, _coyote_time - delta)
 	_jump_buffer = 0.13 if jump else maxf(0.0, _jump_buffer - delta)
 	if _jump_buffer > 0.0 and _coyote_time > 0.0:
-		velocity.y = JUMP_SPEED
-		_coyote_time = 0.0
-		_jump_buffer = 0.0
+		_jump_from_ground()
 	if dash != Vector3.ZERO and dash_cooldown == 0.0:
 		velocity += dash * clampf(2.0 * run_speed - velocity.dot(dash), 6.0, 32.0)
 		if dash.y >= -0.03:
@@ -152,13 +150,24 @@ func step(delta: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -
 		reel(wind * REEL_SPEED * delta)
 		_constrain_rope(delta)
 	else:
-		move_and_slide()
+		_sweep()
 	grounded = is_on_floor()
 	if grounded:
 		_coyote_time = 0.11
 	var facing := Vector3(velocity.x, 0.0, velocity.z)
 	if facing.length_squared() > 0.55:
 		rotation.y = lerp_angle(rotation.y, atan2(-facing.x, -facing.z), 1.0 - exp(-14.0 * delta))
+
+
+func _jump_from_ground() -> void:
+	velocity.y = JUMP_SPEED
+	_coyote_time = 0.0
+	_jump_buffer = 0.0
+
+
+# A taut rope changes the sweep velocity just before contact.
+func _sweep() -> void:
+	move_and_slide()
 
 
 func _air_velocity(v: Vector3, wish: Vector3, delta: float) -> Vector3:
@@ -181,14 +190,14 @@ func _constrain_rope(delta: float) -> void:
 			_take_up = 0.0
 	var radius := maxf(rope_length, offset.length() - 22.0 * delta)
 	if predicted.length() <= radius:
-		move_and_slide()
+		_sweep()
 		return
 
 	var radial := predicted.normalized()
 	var entry_speed := velocity.length()
 	var tangent := velocity.slide(offset.normalized())
 	velocity = ((radial * radius - offset) / delta).limit_length(SPEED_LIMIT)
-	move_and_slide()
+	_sweep()
 	if get_slide_collision_count() == 0:
 		# Rotate tangential speed along the arc to avoid losing energy each tick.
 		var angular := velocity.slide(radial).normalized() * tangent.length()

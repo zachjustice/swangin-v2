@@ -27,8 +27,48 @@ func fall(v: Vector3):
 
 func fly(frames: int, wish := Vector3.ZERO, held := false):
 	for tick in frames:
-		var jump := hero.jump_input(DT,held and hero._jump_age<.0,held)
+		var jump := hero.jump_input(DT,false,false,held)
 		hero.player_step(DT,wish,Vector2.ZERO,jump,Vector3.ZERO,.0)
+
+
+func jump_step(pressed := true, held := false):
+	var request := hero.jump_input(DT,pressed,held)
+	hero.player_step(DT,Vector3.ZERO,Vector2.ZERO,request,Vector3.ZERO,.0)
+
+
+func jump_chain():
+	var events: Array[int] = []
+	var record := func(kind: int): events.append(kind)
+	hero.launched.connect(record)
+	fall(Vector3(22.,-7.,0.))
+	fly(1,Vector3.ZERO,true)
+	expect(hero.air_braking and hero._air_jump and hero.velocity.y<.0,
+			"independent brake takes effect on the first step without jumping")
+	jump_step(true,true)
+	expect(hero.velocity.y>10. and hero.velocity.x>21. and not hero._air_jump and not hero.air_braking,
+			"air jump lifts on press while keeping forward momentum")
+	for i in 13:
+		jump_step(false,true)
+	expect(hero.air_braking and hero.velocity.y>5. and events==[Climber.Jump.AIR],
+			"keeping jump held transitions into a glide without another impulse")
+	fly(1)
+	jump_step()
+	expect(hero.velocity.y<6. and hero._jump_buffer>.0,"a spent press only buffers a landing")
+	hero.launch_hook(hero.chest()+Vector3(0,12,-10))
+	expect(hero._air_jump and hero._jump_buffer==.0,"catch cancels an old buffer and refills once")
+	hero.jump_from_rope()
+	fly(8)
+	jump_step()
+	expect(hero.velocity.y>10. and not hero._air_jump and events==[Climber.Jump.AIR,Climber.Jump.ROPE,Climber.Jump.AIR],
+			"jumping off the rope keeps the renewed jump for the next press")
+	fly(1)
+	hero.launch_hook(hero.chest()+Vector3(0,12,-10))
+	hero.let_go()
+	fly(18)
+	jump_step()
+	expect(hero.velocity.y>10. and not hero._air_jump and events.size()==4,
+			"letting go without jumping still grants one new press")
+	hero.launched.disconnect(record)
 
 
 func steering():
@@ -106,7 +146,7 @@ func trim_response():
 
 func braking():
 	fall(Vector3.DOWN*hero.SPEED_LIMIT)
-	fly(70,Vector3.RIGHT,true)
+	fly(60,Vector3.RIGHT,true)
 	var y := hero.position.y
 	fly(60,Vector3.LEFT,true)
 	expect(absf(y-hero.position.y-5.)<.02 and absf(hero.velocity.x+hero.run_speed)<.01,
@@ -121,10 +161,18 @@ func braking():
 	fly(5)
 	expect(is_equal_approx(hero.air_brake_left,5.),"limit recharge to tuned capacity")
 	hero.tuning.brake_recharge = .25
-	fly(310,Vector3.ZERO,true)
+	fly(300,Vector3.ZERO,true)
 	fly(60,Vector3.ZERO,true)
 	expect(not hero.air_braking and absf(hero.air_brake_left-.25)<.001,
 			"exhausted brake recharges at the tuned rate without pulsing")
+	hero.launch_hook(hero.chest()+Vector3.UP*14.)
+	fly(3,Vector3.ZERO,true)
+	hero.jump_from_rope()
+	fly(3,Vector3.ZERO,true)
+	expect(not hero.air_braking and hero.air_brake_left>.25,"held brake stays spent across a grapple")
+	fly(1)
+	fly(1,Vector3.ZERO,true)
+	expect(hero.air_braking,"release and press to spend the new charge")
 
 
 func tuning():
@@ -156,6 +204,7 @@ func play():
 	hero.player_controlled = true
 	root.add_child(hero)
 	await physics_frame
+	jump_chain()
 	steering()
 	corrections()
 	trim_response()

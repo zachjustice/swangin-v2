@@ -59,6 +59,37 @@ func approach(at: Vector3):
 	expect(hero.grip.mode==mode and hero.position.distance_to(start)<.12,"stay put with no input")
 
 
+func takeoff_and_contact():
+	var jumps: Array[int] = []
+	var impacts: Array[Vector3] = []
+	var launch := func(kind: int): jumps.append(kind)
+	var strike := func(_at: Vector3, n: Vector3, speed: float): impacts.append(n*speed)
+	hero.launched.connect(launch)
+	hero.struck.connect(strike)
+	setup_fall(Canopy.Grove.STATIONS[0])
+	hero.velocity = Vector3.ZERO
+	await ticks(18)
+	expect(impacts.is_empty(),"placing the player on the deck is silent")
+	pad.press(KEY_SPACE)
+	await ticks(30)
+	pad.key(KEY_SPACE,true)
+	await ticks(1)
+	expect(hero.velocity.y>10. and jumps==[Canopy.Duel.Climber.Jump.GROUND,Canopy.Duel.Climber.Jump.AIR],
+			"air jump starts this tick, before button release")
+	pad.key(KEY_SPACE,false)
+	await ticks(100)
+	expect(hero.grounded and impacts.size()==1 and impacts[0].y>13.,
+			"land once with the speed before contact")
+	impacts.clear()
+	await approach(OAK)
+	expect(impacts.size()==1 and impacts[0].x>5.,"resolve one impact into a wall grip")
+	pad.press(KEY_SPACE)
+	await ticks(1)
+	expect(jumps.size()==3 and jumps[-1]==Canopy.Duel.Climber.Jump.WALL,"spring from the wall")
+	hero.launched.disconnect(launch)
+	hero.struck.disconnect(strike)
+
+
 func ledges():
 	await approach(PORCH)
 	var hang := hero.position
@@ -295,9 +326,12 @@ func exits():
 	expect(not hero.dead and hero.grip.mode==Mode.FREE and hero.grounded,"respawn detached")
 
 
+# Keep holding jump after spending the second takeoff. A catch pauses
+# that glide and a fresh press can spring from the surface.
 func brake_through_grip():
 	setup_fall(Vector3(6.5,-.08,22.7))
 	hero._coyote_time = .0
+	hero._air_jump = false
 	pad.key(KEY_SPACE,true)
 	await ticks(41)
 	expect(hero.grip.mode==Mode.LEDGE and not hero.air_braking,"catch pauses a held brake")
@@ -307,6 +341,7 @@ func brake_through_grip():
 	pad.key(KEY_SPACE,false)
 	setup_fall(OAK)
 	hero._coyote_time = .0
+	hero._air_jump = false
 	pad.key(KEY_SPACE,true)
 	await ticks(41)
 	pad.key(KEY_SPACE,false)
@@ -350,6 +385,7 @@ func setup_world():
 
 func play():
 	await setup_world()
+	await takeoff_and_contact()
 	await ledges()
 	await wall()
 	await swing_contact()
