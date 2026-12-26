@@ -105,8 +105,6 @@ func _run():
 				turn = angle
 				turn_at = tick
 		eye = game.camera.transform
-		if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
-			RenderingServer.force_draw(false)
 	_expect(run.state==run.WON and run.scores[0]==5 and run.falls[0]==0,"win without a respawn")
 	_expect(step<1. and turn<6.,"continuous camera")
 	print("Rally  ",failures," differences  scores ",run.scores,

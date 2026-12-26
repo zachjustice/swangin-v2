@@ -371,10 +371,6 @@ func _run():
 			await physics_frame
 			_score()
 			_sample()
-			# macOS skips presentation under another window. The movie writer
-			# still saves the old frame, so explicitly draw the missing tick.
-			if not Engine.get_write_movie_path().is_empty() and not DisplayServer.window_can_draw():
-				RenderingServer.force_draw(false)
 		print(drill,"  apex ",snappedf(highest,.01),"  end ",hero.position.snapped(Vector3.ONE*.01),
 				"  max eye step ",snappedf(longest_step,.001)," m  turn ",snappedf(fastest_turn,.01),"°")
 	if log_file: log_file.close()
