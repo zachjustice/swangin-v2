@@ -883,13 +883,16 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 	var lifting := (player_controlled and hooked and (wind<.0 or recovering) and not air_braking
 			and wish==Vector3.ZERO and dash==Vector3.ZERO and not wheeled)
 	if not lifting:
-		# Steering and braking discard this route. A held recovery cast
-		# can look for a fresh opening once control returns to neutral.
-		if not hooked or dash!=Vector3.ZERO:
-			recovering = false
+		# Return to neutral before looking for a fresh opening.
 		_reel_exit = Vector3.INF
 		_reel_block = .0
+	# Let the line yield on a porch shelf during the dash sweep.
+	var resume_recovery := recovering and dash!=Vector3.ZERO
+	if not hooked or resume_recovery:
+		recovering = false
 	super(dt,wish,jump,dash,wind)
+	if resume_recovery and hooked:
+		recovering = true
 	if get_slide_collision_count()>0:
 		cast_axis = Vector3.ZERO
 		_spring_face = Vector3.ZERO
