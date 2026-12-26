@@ -604,6 +604,7 @@ func _tree_contact(dt: float, incoming: Vector3):
 # touch several triangles on a single step, then keep sliding along them.
 func _sweep() -> void:
 	var incoming := velocity
+	var previous := get_real_velocity()
 	var start := global_position
 	super()
 	if (player_controlled and get_slide_collision_count()>0
@@ -614,19 +615,24 @@ func _sweep() -> void:
 	var speed := 4.
 	var face := Vector3.ZERO
 	var point := Vector3.ZERO
+	var floor_y := cos(floor_max_angle)
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)
 		for j in hit.get_collision_count():
 			var n := hit.get_normal(j)
 			var approach := -incoming.dot(n)
-			if approach>speed and (not grounded or n.y<cos(floor_max_angle)):
+			if approach>speed and (not grounded or n.y<floor_y):
 				speed = approach
 				face = n
 				point = hit.get_position(j)
 	if face!=Vector3.ZERO:
-		if _impact_wait<=.0 or face.dot(_impact_normal)<.5:
+		# A taut reel can drive into alternating faces while the capsule
+		# slides along both. Only actual travel can hit another face hard.
+		var new_hit := face.dot(_impact_normal)<.5 and -previous.dot(face)>8.
+		var landing := face.y>=floor_y and _impact_normal.y<floor_y
+		if _impact_wait<=.0 or new_hit or landing or dash_cooldown==DASH_PERIOD:
 			struck.emit(point,face,speed)
-		_impact_normal = face
+			_impact_normal = face
 		_impact_wait = .12
 
 

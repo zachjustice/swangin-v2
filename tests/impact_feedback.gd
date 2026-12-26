@@ -143,6 +143,24 @@ func _wall():
 			"retry kept a dash effect")
 
 
+func _brace():
+	# Enter from the rear of the blue porch. Its brace and ceiling both
+	# push against the reel during the same slide.
+	await _start()
+	hero.spawn(Vector3(3.576882,-2.578618,-25.79234))
+	hero._coyote_time = .0
+	hero.velocity = Vector3(-20.60052,4.291822,-7.425464)
+	var cues := await _ticks(26)
+	_check(cues.count(Sound.BARK)==1,"missing first impact on the blue brace")
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_F)
+	cues = await _ticks(26)
+	_check(hero.hooked and cues.count(Sound.BARK)>=2,"lost distinct impacts during recovery")
+	cues = await _ticks(32)
+	_check(cues.count(Sound.BARK)==1,"one continuous scrape played %d thuds"%cues.count(Sound.BARK))
+	pad.key(KEY_ALT,false)
+
+
 func _run():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -161,6 +179,7 @@ func _run():
 	await _dash_contact()
 	await _air()
 	await _wall()
+	await _brace()
 	mix.stop_all()
 	var until := Time.get_ticks_msec()+150
 	while Time.get_ticks_msec()<until:
