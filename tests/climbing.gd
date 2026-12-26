@@ -479,21 +479,23 @@ func fork_turn():
 	# Speed, turn direction and ticks for turning, releasing W and ending the turn.
 	for route in [[1.5,KEY_D,63,66,86],[1.75,KEY_D,63,66,86],[2.25,KEY_D,50,53,73],
 			[2.25,KEY_D,58,61,81],[2.25,KEY_D,63,66,86],[3.75,KEY_D,63,66,86],
-			[3.75,KEY_A,54,66,81],[4.,KEY_A,54,66,81]]:
+			[3.5,KEY_A,52,52,78],[3.75,KEY_A,54,66,81],[4.,KEY_A,54,66,81]]:
 		var speed: float = route[0]
 		var side: Key = route[1]
 		var start: int = route[2]
 		var release: int = route[3]
 		var stop: int = route[4]
+		var brake := stop+30
 		hero.tuning.climb_speed = speed
 		setup_fall(OAK)
 		var last := {}
-		for tick in 105:
+		for tick in brake+3:
 			if tick==27: pad.key(KEY_W,true)
 			if tick==start: pad.key(side,true)
 			if tick==release: pad.key(KEY_W,false)
 			if tick==stop: pad.key(side,false)
 			if tick==stop+5: pad.key(KEY_S,true)
+			if tick==brake: pad.key(KEY_S,false)
 			await physics_frame
 			if tick==60:
 				expect(hero.grip.mode==Mode.WALL,"reach the fork at %.2fx"%speed)
@@ -512,7 +514,6 @@ func fork_turn():
 					expect(prior.origin.distance_to(pose.origin)<.35 and rot<PI/3.,
 							"%s through fork at %.2fx +%d"%[key,speed,tick])
 				last[key] = pose
-		pad.key(KEY_S,false)
 
 
 func speed_range():
