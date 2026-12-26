@@ -1120,7 +1120,8 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	var future := origin
 	var forecast := arm.length()
 	var beyond := Vector3.ZERO
-	if velocity.length_squared()>28. or _manual_drop():
+	var dropping := _manual_drop()
+	if velocity.length_squared()>28. or dropping:
 		# A braked descent can carry the eye through a deck even at low speed.
 		var motion := velocity*(.202 if velocity.y>5. else .167)
 		var ahead := motion.limit_length(3.32)
@@ -1161,7 +1162,7 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 			forecast = minf(forecast,maxf(MIN_AUTO_ARM,_travel(origin.lerp(future,.34),arm)))
 		# The forecast can pass below the boards while the eye is still
 		# above them. Keep the shortest clear arm until the lip passes.
-		if _manual_drop() and future.y<origin.y-1. and remaining>1.45 and forecast>1.45:
+		if dropping and future.y<origin.y-1. and remaining>1.45 and forecast>1.45:
 			var room := minf(_travel(origin.lerp(future,.34),arm),_travel(origin.lerp(future,.67),arm))
 			if room<forecast and _sweep(origin-Vector3.UP*.73,future-origin)>=1.:
 				forecast = room
@@ -1173,7 +1174,7 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 			for t: float in [.25,.5,.75,1.]:
 				var next := arm.rotated(right,lead.y*t).rotated(Vector3.UP,lead.x*t)
 				forecast = minf(forecast,_travel(origin,next)+t*.5)
-		return _place_arm(origin,arm,remaining,forecast,dt)
+		return _place_arm(origin,arm,remaining,forecast,dt,dropping)
 	# Combine deck and branch tilts before sweeping again on a quick turn.
 	var high := arm
 	var room := minf(remaining,forecast)
@@ -1273,12 +1274,12 @@ func _manual_slide(origin: Vector3, arm: Vector3, reach: float, remaining: float
 	return Vector3.ZERO
 
 
-func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float) -> Vector3:
+func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float,
+		dropping := _manual_drop()) -> Vector3:
 	var length := maxf(.01,arm.length())
 	var target := maxf(1.5 if _manual else MIN_AUTO_ARM,forecast)
 	# Judge the lip against the full arm so pulling in cannot slow the retreat.
 	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
-	var dropping := _manual_drop()
 	if dropping and forecast<1.45:
 		speed = 42.
 	var eased := (move_toward(distance,target,dt*speed) if target<distance
