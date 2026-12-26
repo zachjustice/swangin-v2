@@ -674,6 +674,34 @@ func rope_jump():
 	pad.key(KEY_ALT,false)
 
 
+func jump_chords():
+	for modifier in [KEY_ALT,KEY_G]:
+		if modifier==KEY_G:
+			run.bindings.assign("quick_cast",Vector2i(KEY_G,KEY_LOCATION_UNSPECIFIED))
+		await start()
+		pad.key(modifier,true)
+		pad.press(KEY_W)
+		await ticks(12)
+		expect(hero.hooked,"catch a rope before jumping")
+		pad.press(KEY_SPACE)
+		await ticks(8)
+		for key in [KEY_F,KEY_Q,KEY_E,KEY_R]:
+			pad.key(key,true)
+			await ticks(1)
+			expect(not hero.hooked and not hero.dead and not run.recalled and run.reel_input==.0,
+					"jump consumes the cast until modifier release on "+OS.get_keycode_string(key))
+			pad.key(key,false)
+		if modifier==KEY_G:
+			world.pause(true)
+		pad.key(modifier,false)
+		if modifier==KEY_G:
+			world.pause(false)
+		pad.press(KEY_R)
+		await ticks(1)
+		expect(run.recalled,"R recalls again after releasing the modifier")
+	run.bindings.reset()
+
+
 func brake():
 	await start()
 	pad.press(KEY_SPACE)
@@ -797,6 +825,7 @@ func play():
 	await trajectory_input()
 	await trajectory()
 	await rope_jump()
+	await jump_chords()
 	await brake()
 	await manual_reel()
 	await manual()
