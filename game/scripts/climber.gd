@@ -751,8 +751,14 @@ func _free_reel(dt: float) -> void:
 			continue
 		var center: Vector3 = hit.get_collider().global_position
 		var offset := global_position-center
-		if offset.y< -6.0 or absf(offset.x)>Landing.WIDTH+.8 or absf(offset.z)>Landing.REAR+.8:
+		if offset.y< -6.0 or absf(offset.x)>Landing.WIDTH+.8:
 			return
+		# The rear crook can pin a held cast with the capsule center
+		# outside the porch. Check the actual contact before ruling it out.
+		var reach := Landing.REAR+.8
+		if absf(offset.z)>reach:
+			if not recovering or offset.z*center.z<=.0 or absf(hit.get_position().z-center.z)>reach:
+				continue
 		var best := INF
 		for dir: Vector3 in [Vector3.FORWARD,Vector3.BACK,Vector3.RIGHT,Vector3.LEFT]:
 			var extent := Landing.WIDTH if dir.x!=.0 else (Landing.REAR if dir.z*center.z>.0 else Landing.FRONT)

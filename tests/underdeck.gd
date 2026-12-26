@@ -6,6 +6,8 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Landing := preload("res://scripts/forest_landing.gd")
 const DT := 1./60.
+const BLUE_START := Vector3(-.721652,-4.637436,-30.5866)
+const BLUE_VELOCITY := Vector3(11.64664,.243755,16.28222)
 const YELLOW_START := Vector3(2.995693,-3.096877,30.7545)
 const YELLOW_VELOCITY := Vector3(-11.91599,5.891468,-16.11415)
 var world: Canopy
@@ -134,6 +136,34 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	pad.key(KEY_ALT,false)
 
 
+# Taking in line cancels auto-climb. The same cast should still swing
+# above deck height after the dash, leaving the player free to dismount.
+func _dash_reel():
+	if not _cast(BLUE_START,BLUE_VELOCITY,3):
+		failures += 1
+		push_error("Blue approach obstructed")
+		return
+	var anchor := Vector3.INF
+	for tick in 148:
+		if tick==18:
+			anchor = hero.anchor
+			pad.press(KEY_SHIFT)
+			pad.mouse(MOUSE_BUTTON_WHEEL_UP,true)
+			pad.mouse(MOUSE_BUTTON_WHEEL_UP,false)
+		run._control(DT)
+		run._wheel = .0
+		run._dash_requested = false
+		if tick==18 and (hero.dash_cooldown<=.0 or is_finite(run._climb_to)):
+			failures += 1
+			push_error("Dash and wheel must both take effect")
+		if not hero.hooked or hero.position.y>.0:
+			break
+	if not hero.hooked or hero.anchor!=anchor or hero.position.y<=.0:
+		failures += 1
+		push_error("Failed to clear the blue porch on the same line at yaw %.2f"%world.camera.yaw)
+	pad.key(KEY_ALT,false)
+
+
 # Boots on the crook, boards overhead. Test both letting go before the
 # assisted turn and keeping the same line after a manual reel.
 func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
@@ -198,12 +228,16 @@ func play():
 	_recover(1,Vector3(3.576882,-2.578618,-25.79234),Vector3(-20.60052,4.291822,-7.425464),26,"blue rear",true)
 	for tick in [-1,20,25]:
 		_recover(0,YELLOW_START,YELLOW_VELOCITY,23,"yellow trunk %d"%tick,true,KEY_NONE,tick)
-	_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
-			"low wheel",true,KEY_NONE,10)
+	_recover(1,BLUE_START,BLUE_VELOCITY,3,"low wheel",true,KEY_NONE,10)
 	# A brief steer, brake or dash pauses an exit without losing the held F cast.
 	for key: Key in [KEY_NONE, KEY_S, KEY_V, KEY_SHIFT]:
-		_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
-				"low cast "+OS.get_keycode_string(key),true,key)
+		_recover(1,BLUE_START,BLUE_VELOCITY,3,"low cast "+OS.get_keycode_string(key),true,key)
+	# Dash and take in line together, then hold on around the rear crook.
+	var yaw := world.camera.yaw
+	for direction in [PI,PI/2.]:
+		world.camera.yaw = direction
+		_dash_reel()
+	world.camera.yaw = yaw
 	_recover(1,Vector3(.7727,-4.449587,-30.11932),Vector3(-3.238332,-.11273,9.421901),4,"flat orbit",true)
 	for key: Key in [KEY_SPACE,KEY_SHIFT,KEY_W,KEY_D]:
 		_shelf(key)
