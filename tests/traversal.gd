@@ -369,7 +369,7 @@ func _check_recast(f: int):
 func _observe(f: int):
 	if not failed:
 		# Quick Cast consumes its own Q and E. The scripted reverse inputs
-		# come after release. On a rope S brakes without changing held_movement.
+		# come after release. No drill here requests the independent air brake.
 		_check(world.session.reel_input==.0,"unexpected reel at tick %d"%f)
 		_check(not (hero.hooked and hero.air_braking),"unexpected rope brake at tick %d"%f)
 		var expected := int(route in ["fast","forkdash","cut","stop"] and f>=12)

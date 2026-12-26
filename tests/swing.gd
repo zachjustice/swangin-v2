@@ -595,17 +595,17 @@ func trajectory():
 			"flight follows the live arc into the dip")
 	var anchor := hero.anchor
 	var entering := hero.velocity.slide(Vector3.UP).length()
-	pad.key(KEY_S,true)
+	pad.key(KEY_V,true)
 	await ticks(12)
 	expect(hero.hooked and hero.anchor==anchor and hero.air_braking and
 			hero.velocity.slide(Vector3.UP).length()<entering*.85,
-			"S brakes without switching the quick cast")
-	expect(run.held_movement().is_zero_approx(),"braking cannot steer backward")
+			"V brakes without switching the quick cast")
+	expect(run.held_movement().is_zero_approx(),"braking alone supplies no steering")
 	arc = Canopy.SwingTrace.SwingPath.predict(hero).points
 	await ticks(24)
 	expect(hero.air_braking and hero.hooked and arc.size()>8 and arc[8].distance_to(hero.chest())<.04,
 			"braking keeps the line and updates the prediction")
-	pad.key(KEY_S,false)
+	pad.key(KEY_V,false)
 	pad.key(KEY_ALT,false)
 	await ticks(1)
 	expect(not hero.hooked and not hero.air_braking and world.trace.segment_count>0,
@@ -645,10 +645,10 @@ func rope_jump():
 	pad.mouse(MOUSE_BUTTON_LEFT,true)
 	pad.key(KEY_F,true)
 	await ticks(27)
-	pad.key(KEY_S,true)
+	pad.key(KEY_V,true)
 	await ticks(4)
 	expect(hero.air_braking and hero.hooked,"brake a manual swing")
-	pad.key(KEY_S,false)
+	pad.key(KEY_V,false)
 	pad.press(KEY_SPACE)
 	await ticks(6)
 	expect(not hero.hooked and not hero.air_braking and not run._hook_held,
@@ -692,11 +692,14 @@ func brake():
 	expect(hero.velocity.y>1. and not hero.air_braking,"tap to jump from the deck")
 	pad.key(KEY_SPACE,false)
 	pad.key(KEY_SPACE,true)
-	await ticks(4)
-	expect(hero.velocity.y<8.,"wait for release before spending the air jump")
+	var before := hero.velocity.y
+	await ticks(1)
+	expect(hero.velocity.y>before+2. and not hero._air_jump,"even a quick re-press adds height immediately")
+	var takeoff := hero.velocity.y
+	await ticks(3)
 	pad.key(KEY_SPACE,false)
 	await ticks(1)
-	expect(hero.velocity.y>9.,"tap in midair for a second jump")
+	expect(hero.velocity.y<takeoff-1.,"release cannot add another impulse")
 	await ticks(14)
 	pad.press(KEY_SPACE)
 	await ticks(1)
@@ -704,14 +707,14 @@ func brake():
 	hero.spawn(Vector3(35,15,0))
 	await ticks(8)
 	hero.velocity = Vector3(16,-11,-19)
-	pad.key(KEY_SPACE,true)
-	await ticks(10)
-	expect(hero.velocity.y< -11. and not hero.air_braking,"hold never double jumps")
-	await ticks(60)
+	pad.key(KEY_V,true)
+	await ticks(1)
+	expect(hero.velocity.y<.0 and hero.air_braking and hero._air_jump,"immediate glide preserves the jump")
+	await ticks(59)
 	var drift := hero.velocity.slide(Vector3.UP).length()
 	expect(hero.air_braking and absf(hero.velocity.y+5.)<.01 and drift>3. and drift<4.
 			and absf(hero.air_brake_left-29.)<.001,"brake glides downward and slows sideways drift")
-	pad.key(KEY_SPACE,false)
+	pad.key(KEY_V,false)
 	await ticks(30)
 	expect(not hero.air_braking and hero.velocity.y< -9. and absf(hero.air_brake_left-29.5)<.001,
 			"release restores gravity and recharges one second per second")
@@ -722,12 +725,12 @@ func brake():
 	expect(hero.air_brake_left==hero.tuning.brake_capacity,"recharge caps at full")
 	# Reserve a full thirty seconds of clear vertical travel for the glide.
 	hero.position.y = 35.
-	pad.key(KEY_SPACE,true)
-	await ticks(10+30*60)
+	pad.key(KEY_V,true)
+	await ticks(30*60)
 	expect(is_zero_approx(hero.air_brake_left) and not hero.dead,"30 seconds of usable brake")
 	await ticks(30)
 	expect(not hero.air_braking and hero.velocity.y< -9.,"empty brake cannot pulse on while held")
-	pad.key(KEY_SPACE,false)
+	pad.key(KEY_V,false)
 
 
 func manual_reel():

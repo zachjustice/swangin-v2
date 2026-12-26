@@ -1,13 +1,16 @@
 extends RefCounted
 ## Store physical keys with a side for modifiers. Keep menu keys and fixed
-## gameplay actions available while rebinding the two held controls.
+## gameplay actions available while rebinding held controls.
 
 const DEFAULT_LOOK := Vector2i(KEY_CTRL,KEY_LOCATION_LEFT)
 const DEFAULT_CAST := Vector2i(KEY_ALT,KEY_LOCATION_LEFT)
+const DEFAULT_BRAKE := Vector2i(KEY_V,KEY_LOCATION_UNSPECIFIED)
+const ACTIONS := ["free_look","quick_cast","brake"]
 const FIXED := [KEY_W,KEY_A,KEY_S,KEY_D,KEY_Q,KEY_E,KEY_R,KEY_F,KEY_C,KEY_M]
 
 var free_look := DEFAULT_LOOK
 var quick_cast := DEFAULT_CAST
+var brake := DEFAULT_BRAKE
 
 
 static func physical(event: InputEventKey) -> Vector2i:
@@ -34,12 +37,12 @@ static func label(key: Vector2i) -> String:
 
 
 func assign(action: String, key: Vector2i) -> bool:
-	if not available(key):
+	if action not in ACTIONS or not available(key):
 		return false
-	# Allow a direct swap so returning quick cast to Ctrl takes one edit.
-	var other := "free_look" if action=="quick_cast" else "quick_cast"
-	if key==get(other):
-		set(other,get(action))
+	for other in ACTIONS:
+		if other!=action and key==get(other):
+			set(other,get(action))
+			break
 	set(action,key)
 	return true
 
@@ -47,15 +50,21 @@ func assign(action: String, key: Vector2i) -> bool:
 func reset():
 	free_look = DEFAULT_LOOK
 	quick_cast = DEFAULT_CAST
+	brake = DEFAULT_BRAKE
 
 
 func restore(config: ConfigFile):
 	var look: Variant = config.get_value("bindings","free_look",free_look)
 	var cast: Variant = config.get_value("bindings","quick_cast",quick_cast)
+	var stop: Variant = config.get_value("bindings","brake",brake)
 	if not look is Vector2i or not available(look):
 		look = free_look
 	if not cast is Vector2i or not available(cast):
 		cast = quick_cast
+	# Old saves may already use V. Move the brake to the vacated key
+	# before restoring an explicit third binding.
 	if look!=cast:
-		free_look = look
-		quick_cast = cast
+		assign("free_look",look)
+		assign("quick_cast",cast)
+	if stop is Vector2i and stop!=free_look and stop!=quick_cast:
+		assign("brake",stop)

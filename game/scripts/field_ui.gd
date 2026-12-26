@@ -63,6 +63,9 @@ var _show_scores := false
 var _sound := 0.
 var _flash := .0
 var _award := .0
+var _jump_flash := .0
+var _jump_visible := .0
+var _jump_ready := true
 var _score_ink := 1.
 var _grapple_hint := 1.
 var _dash_hint := 1.
@@ -121,6 +124,9 @@ func change(to: Page):
 				_notice_time = 0.
 				_award = .0
 				_flash = .0
+				_jump_visible = .0
+				_jump_flash = .0
+				_jump_ready = true
 				_score_ink = 1.
 				_has_grappled = false
 				_has_dashed = false
@@ -147,7 +153,7 @@ func change(to: Page):
 		Page.MOVEMENT:
 			_items.assign(Tuning.KNOBS.keys()+["back","reset"])
 		Page.BINDINGS:
-			_items.assign(["free_look","quick_cast","back","reset"])
+			_items.assign(ArenaKeys.ACTIONS+["back","reset"])
 		Page.FINISH: _items.assign(["retry","home"])
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	queue_redraw()
@@ -224,6 +230,13 @@ func _process(dt: float):
 		if not session.quick_hook:
 			_quick_casts = 0
 		_recovery(dt)
+		var hero := session.player as Duel.Climber
+		var airborne := not hero.grounded and hero.grip.mode==Grip.FREE and not hero.dead
+		_jump_visible = move_toward(_jump_visible,float(airborne and session.started),dt*9.)
+		_jump_flash = maxf(.0,_jump_flash-dt)
+		if not _jump_ready and hero._air_jump and hero.hooked:
+			_jump_flash = .36
+		_jump_ready = hero._air_jump
 		_score_ink = minf(_score_clearance(),_score_ink+dt*3.8)
 		_notice_time = maxf(0.,_notice_time-dt)
 		_award = maxf(.0,_award-dt)
@@ -612,10 +625,11 @@ func _guide():
 	_text("Reach %d m/s and hit a slower rival for a knockout."%Duel.LETHAL_SPEED,c+Vector2(0,-222),22,IVORY,true,false,TYPE)
 	_text("You both bounce if speeds differ by %.1f m/s or less, or if either player has a shield."%Duel.TIE_SPEED,c+Vector2(0,-191),19,PALE,true,false,TYPE)
 	var controls := [
-		["HOLD LEFT MOUSE  /  F","Grab the mark. Swing down, then let go as you rise."],
-		["ON A ROPE","S brakes. Space jumps off. Hold for extra lift."],
-		["W A S D","Steer in the air or climb. W clears a ledge."],
-		["SPACE","Tap to jump or double jump. Hold to slow your fall."],
+		["HOLD LEFT MOUSE  /  F","Swing. Release to coast or press Space to jump."],
+		["W A S D","Move or climb. S steers back, even on a rope."],
+		["SPACE","Jump again in midair. Grapple to refill the leaf."],
+		["HOLD "+ArenaKeys.label(book.bindings.brake).to_upper(),"Brake a swing or glide without spending a jump."],
+		["ON A LEDGE","W pulls up. S drops. Jump while shimmying."],
 		["Q   /   E   /   WHEEL","Shorten or lengthen the rope. Reel in to climb."],
 		["MOUSE    /    TAP C","Aim and steer a swing. C finds a grip or recenters."],
 		["C  +  1   /   2   /   3","Switch between Steady, Banked and Look ahead."],
@@ -626,11 +640,12 @@ func _guide():
 	]
 	if _using_pad():
 		controls = [
-			["HOLD RT","Grab a branch. Swing down, then let go as you rise."],
-			["ON A ROPE","Pull back to brake. A jumps off. Hold for lift."],
+			["HOLD RT","Swing. Release to coast or press A to jump."],
+			["LEFT STICK","Move or climb. Pull back to steer backward."],
+			["A","Jump again in midair. Grapple to refill the leaf."],
+			["HOLD B","Brake a swing or glide without spending a jump."],
+			["ON A LEDGE","Up pulls you over. Down drops. A jumps sideways."],
 			["X","Dash where you steer or straight ahead."],
-			["LEFT STICK","Steer in the air or climb. Push up to clear a ledge."],
-			["A","Tap to jump or double jump. Hold to slow your fall."],
 			["LB    /    RB","Shorten or lengthen the rope. Reel in to climb."],
 			["RIGHT STICK","Aim and steer a swing. Click to recenter."],
 			["HOLD LT","Track a rival. Aim a dash at close range."],
@@ -641,13 +656,13 @@ func _guide():
 		# Keep the modified keys together and separate from ordinary movement.
 		var cast := ArenaKeys.label(book.bindings.quick_cast)
 		_text("Hold "+cast+" and tap W to swing. Tap again to switch. Release to coast.",
-				c+Vector2(-362,-135),21,MINT,false,false,TYPE)
-		_guide_row(c,-96,[cast.to_upper()+"  +  W A D","Cast ahead, left or right. S starts a backward cast."])
-		_guide_row(c,-61,[cast.to_upper()+"  +  Q   /   E","Swing diagonally to the left or right."])
-		_guide_row(c,-26,[cast.to_upper()+"  +  R   /   F","Reach higher with R or recover from a fall with F."])
-		draw_line(c+Vector2(-362,-1),c+Vector2(362,-1),Color(PALE,.29),1.,true)
+				c+Vector2(-362,-151),21,MINT,false,false,TYPE)
+		_guide_row(c,-118,[cast.to_upper()+"  +  W A D","Cast ahead, left or right. S starts a backward cast."])
+		_guide_row(c,-89,[cast.to_upper()+"  +  Q   /   E","Swing diagonally to the left or right."])
+		_guide_row(c,-60,[cast.to_upper()+"  +  R   /   F","Reach higher with R or recover from a fall with F."])
+		draw_line(c+Vector2(-362,-42),c+Vector2(362,-42),Color(PALE,.29),1.,true)
 	for i in controls.size():
-		_guide_row(c,-127+i*38 if _using_pad() else 21+i*23,controls[i])
+		_guide_row(c,-130+i*36 if _using_pad() else -15+i*24,controls[i])
 	_row("BACK",c+Vector2(-342,292),225)
 	var key := c+Vector2(-65,281)
 	draw_line(key+Vector2.LEFT*14.,key+Vector2.RIGHT*14.,MINT,3.,true)
@@ -700,7 +715,7 @@ func _settings():
 	elif _items[_selected]=="camera":
 		tip = "Follow your path when you stop moving the camera."
 	elif _items[_selected]=="bindings":
-		tip = "Change the keys for free look and quick casts."
+		tip = "Rebind free look, quick cast and the air brake."
 	elif _caller==Page.PAUSE:
 		tip = "Round target and rivals apply to the next round."
 	_text(tip,c+Vector2(0,218),17,PALE,true,false,TYPE)
@@ -710,24 +725,27 @@ func _settings():
 func _bindings():
 	_shade()
 	var c := size*.5
-	_text("Keybindings",c+Vector2(0,-185),48,IVORY,true,false,HEADLINE)
+	_text("Keybindings",c+Vector2(0,-228),48,IVORY,true,false,HEADLINE)
 	_text("Select an action and press a key. Changes apply immediately.",
-			c+Vector2(0,-142),19,PALE,true,false,TYPE)
-	for i in 2:
+			c+Vector2(0,-186),19,PALE,true,false,TYPE)
+	var rows := [
+		["FREE LOOK","Look around without turning or steering."],
+		["QUICK CAST","Hold and tap a direction to grab or switch branches."],
+		["AIR BRAKE","Hold to slow a swing or glide through the air."],
+	]
+	for i in rows.size():
 		var key := _items[i]
-		var label := "FREE LOOK" if i==0 else "QUICK CAST"
 		var value := "Press a key…" if _binding==key else ArenaKeys.label(book.bindings.get(key))
-		_row(label,c+Vector2(-222,-81+i*77),462,value,24,45.)
-		var detail := "Hold to look around without turning or steering." if i==0 else "Hold and tap a direction to grab or switch branches."
-		_text(detail,c+Vector2(-222,-40+i*77),18,PALE,false,false,TYPE)
-	var tip := "Choosing the other action’s key swaps the two."
+		_row(rows[i][0],c+Vector2(-222,-126+i*85),462,value,24,45.)
+		_text(rows[i][1],c+Vector2(-222,-85+i*85),18,PALE,false,false,TYPE)
+	var tip := "Choose another action’s key to swap the two."
 	if _binding!="":
 		tip = "Use an unused letter, number, Ctrl or "+OS.get_keycode_string(KEY_ALT)+". Esc cancels."
 		if _key_error:
 			tip = "Key unavailable. "+tip
-	_text(tip,c+Vector2(0,101),18,EMBER if _binding!="" else MINT,true,false,TYPE)
-	_row("BACK",c+Vector2(-222,166),153,"",23)
-	_row("RESET DEFAULTS",c+Vector2(42,166),201,"",23)
+	_text(tip,c+Vector2(0,141),18,EMBER if _binding!="" else MINT,true,false,TYPE)
+	_row("BACK",c+Vector2(-222,201),153,"",23)
+	_row("RESET DEFAULTS",c+Vector2(42,201),201,"",23)
 
 
 func _movement():
@@ -952,6 +970,27 @@ func _reticle(c: Vector2):
 			draw_polyline(corner,tint,3.7,true)
 
 
+# A filled leaf means the midair jump is available. Only pulse when a
+# new grapple actually returns a spent jump, even during rapid recasts.
+func _air_jump(at: Vector2):
+	if _jump_visible==.0:
+		return
+	var pulse := sin(PI*sqrt(_jump_flash/.36))
+	var alpha := smoothstep(.0,1.,_jump_visible)
+	var tint := Color(MINT.lerp(IVORY,pulse),alpha) if _jump_ready else Color(PALE,alpha*.55)
+	_text("AIR JUMP",at+Vector2(15,6),18,tint,false,true)
+	var leaf := PackedVector2Array()
+	for p: Vector2 in [Vector2(-7,6),Vector2(-6,-2),Vector2(-1,-6),Vector2(8,-9),
+			Vector2(6,0),Vector2(2,5),Vector2(-7,6)]:
+		leaf.append(at+Vector2.UP*pulse*3.+p*(1.+.22*pulse))
+	draw_polyline(leaf,Color(INK,alpha*.95),4.,true)
+	if _jump_ready:
+		draw_colored_polygon(leaf,tint)
+		draw_line(leaf[0],leaf[0].lerp(leaf[3],.7),Color(INK,alpha*.8),1.6,true)
+	else:
+		draw_polyline(leaf,tint,1.8,true)
+
+
 func _air_brake(hero: Duel.Climber,face: Vector2,margin: float):
 	var left := hero.air_brake_left
 	var capacity := hero.tuning.brake_capacity
@@ -1102,13 +1141,16 @@ func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 	if grip.mode==Grip.WALL:
 		_hint(x-100,y,"LS" if pad else "WASD","CLIMB",1.,MINT)
 		_hint(x+90,y,"A" if pad else "SPACE","JUMP OFF",1.)
-	elif grip.blocked:
-		_hint(x-102,y,"LS" if pad else "A / D","SHIMMY CLEAR",1.,EMBER)
-		_hint(x+98,y,"LS DOWN" if pad else "S","DROP",1.)
 	elif grip.mode==Grip.LEDGE:
-		_hint(x-158,y,"LS" if pad else "A / D","SHIMMY",1.)
-		_hint(x,y,"A" if pad else "SPACE","PULL UP",1.,MINT)
-		_hint(x+154,y,"LS DOWN" if pad else "S","DROP",1.)
+		if grip.blocked:
+			_hint(x-183,y,"LS" if pad else "A / D","SHIMMY CLEAR",1.,EMBER)
+		else:
+			_hint(x-163,y,"LS" if pad else "A / D","SHIMMY",1.)
+		if grip.blocked or absf(session._local_move.x)>.18:
+			_hint(x,y,"A" if pad else "SPACE","JUMP OFF",1.,MINT)
+		else:
+			_hint(x,y,"LS UP" if pad else "W","PULL UP",1.,MINT)
+		_hint(x+160,y,"LS DOWN" if pad else "S","DROP",1.)
 
 
 func _swing_hint(c: Vector2,bottom: float,pad: bool):
@@ -1239,6 +1281,7 @@ func _hud():
 		else:
 			_text("RESPAWNING",spot-Vector2(0,12),26,Color(IVORY,opacity),true,true)
 		return
+	_air_jump(Vector2(right-75,bottom-43))
 	var boost := clampf(1.-p.dash_cooldown/p.DASH_PERIOD,.0,1.)
 	var fast := velocity>=Duel.LETHAL_SPEED
 	var score_color := EMBER if fast else IVORY

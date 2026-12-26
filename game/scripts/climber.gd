@@ -32,7 +32,6 @@ var tuning := FlightSettings.new()
 var grip := SurfaceGrip.new()
 var _steer := Vector3.ZERO
 var steer_after_tap := Vector3.ZERO
-var brake_after_tap := false
 var swing_turn := .0
 var cast_axis := Vector3.ZERO
 var stagger := 0.
@@ -74,7 +73,6 @@ func spawn(at: Vector3) -> void:
 	warn = 0.
 	_steer = Vector3.ZERO
 	steer_after_tap = Vector3.ZERO
-	brake_after_tap = false
 	swing_turn = .0
 	cast_axis = Vector3.ZERO
 	stagger = 0.

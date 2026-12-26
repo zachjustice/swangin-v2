@@ -129,7 +129,7 @@ func update_path(run: Duel):
 # Both marks describe the chest at first contact, never stable footing.
 func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	var hero := run.player as Duel.Climber
-	var steer := run.release_movement()
+	var steer := run.held_movement()
 	# With a direction held, a tracked rival can change the bearing.
 	if steer!=Vector3.ZERO and run._chase and run._chase.tracking_rival():
 		return false

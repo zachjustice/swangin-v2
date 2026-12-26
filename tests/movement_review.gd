@@ -157,7 +157,7 @@ func _flight():
 	await _ticks(25)
 	_check(current.segment_count>4 and hero.velocity.y< -20.,"Flight path in a dive")
 	_capture("flight-fall")
-	pad.key(KEY_SPACE,true)
+	pad.key(KEY_V,true)
 	pad.key(KEY_D,true)
 	await _ticks(48)
 	_check(hero.air_braking and absf(hero.velocity.y+hero.tuning.brake_fall)<.25,
@@ -166,7 +166,7 @@ func _flight():
 			"Steer at running speed during a braked descent")
 	_capture("flight-glide")
 	pad.key(KEY_D,false)
-	pad.key(KEY_SPACE,false)
+	pad.key(KEY_V,false)
 	await _ticks(1)
 	hero.spawn(Vector3(20,-20,0))
 	hero.protection = .0
@@ -175,11 +175,11 @@ func _flight():
 	hero.tuning.brake_fall = 2.
 	hero.tuning.path_time = .5
 	world.camera.start(false)
-	pad.key(KEY_SPACE,true)
+	pad.key(KEY_V,true)
 	await _ticks(85)
 	_check(current.segment_count>=2,"Shortest glide remains visible")
 	_capture("flight-minimum")
-	pad.key(KEY_SPACE,false)
+	pad.key(KEY_V,false)
 
 
 func _brake():
@@ -189,14 +189,14 @@ func _brake():
 	pad.key(KEY_W,true)
 	await _ticks(24)
 	pad.key(KEY_W,false)
-	pad.key(KEY_S,true)
+	pad.key(KEY_V,true)
 	await _ticks(15)
 	_check(hero.air_braking and hero.hooked,"Brake while swinging")
 	_capture("brake-swing")
-	pad.key(KEY_S,false)
+	pad.key(KEY_V,false)
 	pad.key(KEY_ALT,false)
 	await _ticks(1)
-	pad.key(KEY_SPACE,true)
+	pad.key(KEY_V,true)
 	await _ticks(65)
 	_check(hero.air_braking and not hero.grounded and not hero.hooked,"Brake in free flight")
 	_capture("brake-held")
@@ -205,7 +205,7 @@ func _brake():
 	_check(hero.air_braking and hero.air_brake_left<4.,"Low reserve drains")
 	_capture("brake-low")
 	var reserve := hero.air_brake_left
-	pad.key(KEY_SPACE,false)
+	pad.key(KEY_V,false)
 	await _ticks(26)
 	_check(not hero.grounded and not hero.air_braking and hero.air_brake_left>reserve,"Recharge in flight")
 	_capture("brake-recharge")

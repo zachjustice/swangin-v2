@@ -80,8 +80,8 @@ func snapshot() -> ConfigFile:
 	for key in SWITCHES+CHOICES+["sensitivity","species"]:
 		config.set_value("options",key,get(key))
 	config.set_value("options","round_target",Duel.ROUND_TARGETS[goal])
-	config.set_value("bindings","free_look",bindings.free_look)
-	config.set_value("bindings","quick_cast",bindings.quick_cast)
+	for action in Duel.ArenaKeys.ACTIONS:
+		config.set_value("bindings",action,bindings.get(action))
 	for key in FlightSettings.KNOBS:
 		config.set_value("movement",key,tuning.get(key))
 	for key in TOTALS:

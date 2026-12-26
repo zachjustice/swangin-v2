@@ -19,6 +19,7 @@ const ACTIVE := 1
 const SETTLE := 2
 const VICTORY_HOLD := 1.18
 const WON := 3
+const DASH_BUFFER := 4./60.
 const PORTRAIT := PI-.704
 const TINTS := [Color("ace1bc"), Color("7ec3f0"), Color("f0bd79"), Color("ef8391")]
 const ROUND_TARGETS := [5,10,0,100]
@@ -71,7 +72,11 @@ var quick_key := KEY_NONE
 var quick_miss := .0
 var reel_input := .0
 var _local_move := Vector3.ZERO
-var _unbraked_move := Vector3.ZERO
+var _brake_held := false
+var _drop_requested := false
+var _jump_side := .0
+var _queued_dash := Vector3.ZERO
+var _dash_neutral := false
 var _quick_pending := KEY_NONE
 var _tap_direction := KEY_NONE
 var _climb_to := -INF
@@ -195,7 +200,10 @@ func _jump_held() -> bool:
 func resume_inputs() -> void:
 	super()
 	_released_hook = false
-	if not _jump_held():
+	_clear_taps()
+	if not Input.is_physical_key_pressed(bindings.brake.x):
+		_brake_held = false
+	if not _jump_held() and not _braking():
 		(player as Climber).clear_jump()
 	_quick_pending = KEY_NONE
 	if not Input.is_physical_key_pressed(bindings.free_look.x):
@@ -213,7 +221,7 @@ func resume_inputs() -> void:
 func release_inputs() -> void:
 	super()
 	_local_move = Vector3.ZERO
-	_unbraked_move = Vector3.ZERO
+	_clear_taps()
 	if player:
 		(player as Climber).clear_jump()
 		(player as Climber).grip.reset()
@@ -227,7 +235,14 @@ func release_inputs() -> void:
 	_break_lock = .0
 
 
+func _clear_taps():
+	_drop_requested = false
+	_jump_side = .0
+	_queued_dash = Vector3.ZERO
+
+
 func release_bindings() -> void:
+	_brake_held = false
 	free_look = false
 	_free_turn = .0
 	_release_quick()
@@ -247,11 +262,20 @@ func note_hook_release():
 		_released_hook = player.hooked
 
 
+# If the player lets go of a shimmy after pressing jump, keep the
+# direction that distinguished the jump from a neutral pull-up.
+func note_jump():
+	if (player as Climber).grip.mode==Climber.SurfaceGrip.Mode.LEDGE:
+		_jump_side = _movement().x
+
+
 func release_binding(key: Vector2i):
 	if key==bindings.free_look and free_look:
 		# The last motion and key-up can arrive together between physics ticks.
 		_free_turn = _chase.look_turn() if _chase else .0
 		free_look = false
+	elif key==bindings.brake:
+		_brake_held = false
 	elif key==bindings.quick_cast:
 		_release_quick()
 		note_hook_release()
@@ -271,6 +295,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and not event.echo:
 		var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		var key := ArenaKeys.physical(event)
+		if key==bindings.brake:
+			_brake_held = event.pressed
+			return
 		if key==bindings.free_look or key==bindings.quick_cast:
 			if not event.pressed:
 				release_binding(key)
@@ -293,14 +320,18 @@ func _unhandled_input(event: InputEvent) -> void:
 						if KEYS.has(held_key) or (held_key in [KEY_Q,KEY_E] and _quick_pending==KEY_NONE):
 							_quick_pending = held_key
 			return
-		if code==KEY_SPACE and event.pressed and controller and controller.jump_held:
-			# Take over a held gamepad brake without starting a second jump.
-			_pressed[code] = true
-			return
+		if code==KEY_S and event.pressed and not _pressed.has(KEY_S):
+			_drop_requested = true
+		if code==KEY_SPACE and event.pressed and not _pressed.has(code):
+			if controller and controller.jump_held:
+				# Take over a gamepad jump without starting a second jump.
+				_pressed[code] = true
+				return
+			note_jump()
 		if not event.pressed and code==_tap_direction:
 			_tap_direction = KEY_NONE
 		if event.pressed and _quick_held:
-			# Back can launch the first cast. On a rope it always brakes.
+			# Back can launch the first cast. Once attached it always steers.
 			if KEYS.has(code) and not (code==KEY_S and player.hooked):
 				_quick_pending = code
 				_tap_direction = code
@@ -762,9 +793,8 @@ func held_movement() -> Vector3:
 	return Basis(Vector3.UP,_heading())*_local_move
 
 
-func release_movement() -> Vector3:
-	# The same back input steers in reverse as soon as the rope lets go.
-	return Basis(Vector3.UP,_heading())*_unbraked_move
+func _braking() -> bool:
+	return _brake_held or (controller and controller.brake_held)
 
 
 func _jump_from_rope(hero: Climber, movement: Vector3):
@@ -778,28 +808,37 @@ func _jump_from_rope(hero: Climber, movement: Vector3):
 		controller.release_swing()
 
 
+func _movement() -> Vector3:
+	var wish := Vector3.ZERO
+	for key in KEYS:
+		if _pressed.has(key):
+			wish += KEYS[key]
+	if controller and wish==Vector3.ZERO:
+		return controller.move
+	return wish.normalized()
+
+
 func _control(delta: float) -> void:
 	var hero := player as Climber
 	if _reset:
 		recalled = true
 		_eliminate(player,null)
 		return
-	var wish := Vector3.ZERO
-	for key in KEYS:
-		if _pressed.has(key):
-			wish += KEYS[key]
 	var heading := _heading()
 	var view := Basis(Vector3.UP,heading)
-	_local_move = wish.normalized()
-	if controller and wish==Vector3.ZERO:
-		_local_move = controller.move
-	_unbraked_move = _local_move
+	_local_move = _movement()
 	var movement := view*_local_move
 	var dash := Vector3.ZERO
-	if _dash_requested and hero.dash_cooldown<=delta:
-		dash = movement.normalized() if movement!=Vector3.ZERO else view*Vector3.FORWARD
+	# A tap just before the meter fills waits for the actual cooldown.
+	# Keep the requested direction. Assist still checks sight at launch.
+	if _dash_requested and hero.dash_cooldown<=delta+DASH_BUFFER:
+		_dash_neutral = movement==Vector3.ZERO
+		_queued_dash = view*Vector3.FORWARD if _dash_neutral else movement.normalized()
+	if _queued_dash!=Vector3.ZERO and hero.dash_cooldown<=delta:
+		dash = _queued_dash
+		_queued_dash = Vector3.ZERO
 		if aim_help:
-			dash = _dash_towards(dash,movement==Vector3.ZERO)
+			dash = _dash_towards(dash,_dash_neutral)
 		dashed.emit(0)
 	quick_miss = maxf(.0,quick_miss-delta)
 	# A direction pressed with jump is air steering, even when the quick
@@ -825,13 +864,7 @@ func _control(delta: float) -> void:
 	# steering that was already held when casting.
 	hero.steer_after_tap = Vector3.ZERO
 	var tapping := quick_hook and _tap_direction==quick_key and hero.hang_time<Climber.CAST_TAP
-	var brake := hero.hooked and (_pressed.has(KEY_S) or _local_move.z>.25)
-	hero.brake_after_tap = brake and tapping and _tap_direction==KEY_S
-	if brake:
-		brake = not hero.brake_after_tap
-		_local_move.z = .0
-		movement = view*_local_move
-	elif tapping and wish==KEYS[_tap_direction]:
+	if tapping and _local_move==KEYS[_tap_direction]:
 		hero.steer_after_tap = movement
 		movement = Vector3.ZERO
 	if _wheel!=.0:
@@ -850,7 +883,11 @@ func _control(delta: float) -> void:
 		# moving in, keep up with the runner so slack cannot snap taut later.
 		var inward := hero.velocity.dot(hero.chest().direction_to(hero.anchor))
 		wind = -maxf(smoothstep(.0,.16,hero.hang_time),minf(1.,inward/Actor.REEL_SPEED))
-	var jump := hero.jump_input(delta,_jump and not jumping_off,_jump_held(),brake)
+	# Keep an entire tap between physics ticks, including S + jump.
+	if _drop_requested:
+		hero.grip.request_drop()
+		_drop_requested = false
+	var jump := hero.jump_input(delta,_jump and not jumping_off,_jump_held(),_braking())
 	# Only deliberate horizontal look steers a swing. Camera tracking, pitch
 	# and obstruction avoidance must never supply a turn or a forward push.
 	if hero.hooked and hero.hang_time>.0 and not free_look and _chase and dash==Vector3.ZERO:
@@ -858,7 +895,11 @@ func _control(delta: float) -> void:
 	else:
 		hero.swing_turn = .0
 	_free_turn = .0
-	hero.player_step(delta,movement,Vector2(_local_move.x,-_local_move.z),jump,dash,wind,_wheel!=.0)
+	var climb := Vector2(_local_move.x,-_local_move.z)
+	if jump and absf(climb.x)<=.18:
+		climb.x = _jump_side
+	_jump_side = .0
+	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
 	if intro<=.0 and hero.grip.mode==Climber.SurfaceGrip.Mode.FREE:
 		hero.rotation.y = heading
 	_active = _active or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE

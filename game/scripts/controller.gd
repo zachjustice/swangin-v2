@@ -29,6 +29,7 @@ const BUTTONS := [
 
 var move := Vector3.ZERO
 var jump_held := false
+var brake_held := false
 var swing := false
 var track := false
 var wind := .0
@@ -90,7 +91,7 @@ func _connection(id: int, connected: bool):
 	_removed[id] = true
 	if id != _device:
 		return
-	var engaged := using_pad or jump_held or swing or track or move != Vector3.ZERO or wind != .0
+	var engaged := using_pad or jump_held or brake_held or swing or track or move != Vector3.ZERO or wind != .0
 	var pause_game: bool = engaged and _hud.page == _hud.Page.PLAY and not get_tree().paused
 	_device = -1
 	using_pad = false
@@ -129,6 +130,7 @@ func _notification(what: int):
 		_resume_grip = false
 		# A release outside the game never reaches the paused input handler.
 		_run._pressed.erase(KEY_SPACE)
+		_run._brake_held = false
 		_clear()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_focused = true
@@ -138,6 +140,7 @@ func _notification(what: int):
 func _clear():
 	move = Vector3.ZERO
 	jump_held = false
+	brake_held = false
 	swing = false
 	track = false
 	scores = false
@@ -177,11 +180,13 @@ func _sync():
 	# A menu confirmation or a fresh round must never start a jump. Preserve
 	# only an uninterrupted hold that the climber has already started timing.
 	var keep_jump: bool = jump_held and (playing or get_tree().paused) and _run.player._jump_age >= .0
+	var keep_brake := brake_held and (playing or get_tree().paused)
 	if _playing and get_tree().paused:
 		_resume_grip = swing and _run.player.hooked
 	var keep_scores: bool = scores and _page == _hud.page
 	_clear()
 	jump_held = keep_jump
+	brake_held = keep_brake
 	scores = keep_scores
 	_playing = playing
 	_page = _hud.page
@@ -248,6 +253,8 @@ func _axis(axis: JoyAxis, value: float):
 				return
 			var stick := _stick(_left, MOVE_DEADZONE)
 			if _playing:
+				if move.z <= .5 and stick.y > .5:
+					_run._drop_requested = true
 				move = Vector3(stick.x, .0, stick.y)
 				using_pad = using_pad or move != Vector3.ZERO
 			elif _page != _hud.Page.PLAY:
@@ -307,6 +314,8 @@ func _button(button: JoyButton, down: bool):
 		_menu_key(KEY_ENTER if _page == _hud.Page.TITLE else KEY_ESCAPE)
 		return
 	if _page != _hud.Page.PLAY:
+		if button == JOY_BUTTON_B and not down:
+			brake_held = false
 		if button == JOY_BUTTON_A and not down:
 			jump_held = false
 		if down:
@@ -324,8 +333,12 @@ func _button(button: JoyButton, down: bool):
 		return
 	match button:
 		JOY_BUTTON_A:
-			_jump = _jump or (down and not _run._pressed.has(KEY_SPACE))
+			if down and not _run._pressed.has(KEY_SPACE):
+				_run.note_jump()
+				_jump = true
 			jump_held = down
+		JOY_BUTTON_B:
+			brake_held = down
 		JOY_BUTTON_X:
 			_dash = _dash or down
 		JOY_BUTTON_RIGHT_STICK:

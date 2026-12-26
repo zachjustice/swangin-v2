@@ -56,11 +56,11 @@ func tap(number: JoyButton):
 	button(number, false)
 
 
-func space(down: bool):
+func physical(code: Key, down: bool):
 	# Resume checks the physical key state, which viewport events alone omit.
 	var event := InputEventKey.new()
-	event.keycode = KEY_SPACE
-	event.physical_keycode = KEY_SPACE
+	event.keycode = code
+	event.physical_keycode = code
 	event.pressed = down
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
@@ -251,16 +251,16 @@ func sticks_and_actions():
 	expect(run.player.velocity.x < -15. and run.player.dash_cooldown > .7, "full directional dash")
 	axis(JOY_AXIS_LEFT_X, .0)
 	var hero := run.player as Canopy.Duel.Climber
-	button(JOY_BUTTON_A, true)
+	button(JOY_BUTTON_B, true)
 	await ticks(32)
 	expect(hero.air_braking and hero.position.y > 2.3 and hero.velocity.y < .0,
 			"the brake preserves the height of the jump")
 	await ticks(10)
 	expect(hero.air_braking and absf(hero.velocity.y + 5.) < .01
-			and absf(hero.velocity.x) < 13., "hold A to glide after a dash")
-	button(JOY_BUTTON_A, false)
+			and absf(hero.velocity.x) < 13., "hold B to glide after a dash")
+	button(JOY_BUTTON_B, false)
 	await ticks(2)
-	expect(not hero.air_braking and hero.velocity.y < .0, "release A to coast")
+	expect(not hero.air_braking and hero.velocity.y < .0, "release B to coast")
 	tap(JOY_BUTTON_A)
 	await ticks(1)
 	expect(hero.velocity.y > 9., "tap A to double jump after braking")
@@ -272,7 +272,7 @@ func brake_and_pause():
 	hero.spawn(Vector3(30., 50., 1.))
 	hero.velocity = Vector3.DOWN * 10.
 	await ticks(8)
-	button(JOY_BUTTON_A, true)
+	button(JOY_BUTTON_B, true)
 	await ticks(16)
 	var charge := hero.air_brake_left
 	tap(JOY_BUTTON_START)
@@ -280,64 +280,64 @@ func brake_and_pause():
 	expect(paused and hero.air_brake_left == charge, "pause freezes the brake gauge")
 	tap(JOY_BUTTON_START)
 	await ticks(20)
-	expect(pad.jump_held and hero.air_braking and hero._air_jump
+	expect(pad.brake_held and hero.air_braking and hero._air_jump
 			and absf(hero.velocity.y + hero.tuning.brake_fall) < .5
 			and is_equal_approx(hero.air_brake_left, charge - 20. / 60.),
-			"holding A through pause continues the glide without jumping")
+			"holding B through pause continues the glide without jumping")
 
 	# Overlap the two bindings, then release one while the menu is open.
-	space(true)
+	physical(KEY_V, true)
 	tap(JOY_BUTTON_START)
-	button(JOY_BUTTON_A, false)
+	button(JOY_BUTTON_B, false)
 	tap(JOY_BUTTON_A)
 	await ticks(2)
-	expect(not pad.jump_held and hero.air_braking and hero._air_jump, "Space takes over the glide")
-	button(JOY_BUTTON_A, true)
+	expect(not pad.brake_held and hero.air_braking and hero._air_jump, "V takes over the glide")
+	button(JOY_BUTTON_B, true)
 	tap(JOY_BUTTON_START)
-	space(false)
+	physical(KEY_V, false)
 	tap(JOY_BUTTON_START)
 	await ticks(2)
-	expect(pad.jump_held and hero.air_braking and hero._air_jump, "A takes over the glide")
-	button(JOY_BUTTON_A, false)
+	expect(pad.brake_held and hero.air_braking and hero._air_jump, "B takes over the glide")
+	button(JOY_BUTTON_B, false)
 	await ticks(2)
 
-	# The press that chooses Resume must never finish a pre-pause air tap.
+	# Choosing Resume must never trigger a jump, even after a short brake.
 	for use_pad in [false, true]:
 		hero.spawn(Vector3(30., 50., 1.))
 		await ticks(8)
 		if use_pad:
-			button(JOY_BUTTON_A, true)
+			button(JOY_BUTTON_B, true)
 		else:
-			space(true)
+			physical(KEY_V, true)
 		await ticks(6)
 		tap(JOY_BUTTON_START)
 		if use_pad:
-			button(JOY_BUTTON_A, false)
+			button(JOY_BUTTON_B, false)
 			tap(JOY_BUTTON_A)
 		else:
-			space(false)
-			space(true)
-			space(false)
+			physical(KEY_V, false)
+			physical(KEY_SPACE, true)
+			physical(KEY_SPACE, false)
 		await ticks(20)
 		expect(not paused and not hero.air_braking and hero._air_jump and hero.velocity.y < -10.,
 				"menu confirmation preserves the air jump with " + ("A" if use_pad else "Space"))
 
-	space(true)
+	physical(KEY_V, true)
 	await ticks(5)
 	world.pause(true)
 	pad.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	space(false)
+	physical(KEY_V, false)
 	pad.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
-	space(true)
-	space(false)
+	physical(KEY_SPACE, true)
+	physical(KEY_SPACE, false)
 	await ticks(2)
-	expect(not paused and hero._air_jump and hero.velocity.y < .0, "focus loss cancels a pending air tap")
+	expect(not paused and hero._air_jump and hero.velocity.y < .0, "focus loss cancels the brake")
 
-	button(JOY_BUTTON_A, true)
+	button(JOY_BUTTON_B, true)
 	await ticks(5)
 	keyboard.move(Vector2(4., .0))
 	Input.joy_connection_changed.emit(device, false)
-	expect(paused and not pad.jump_held, "losing a held A pauses even when aiming with the mouse")
+	expect(paused and not pad.brake_held, "losing a held B pauses even when aiming with the mouse")
 	keyboard.press(KEY_ESCAPE)
 	await ticks(2)
 	expect(not paused and hero._air_jump and hero.velocity.y < .0, "disconnect preserves the air jump")
@@ -366,8 +366,14 @@ func steer_swing():
 	axis(JOY_AXIS_LEFT_Y, 1.)
 	await ticks(8)
 	var hero := run.player as Canopy.Duel.Climber
-	expect(hero.hooked and hero.air_braking and hero.anchor==anchor, "pull back to brake on RT")
+	expect(hero.hooked and not hero.air_braking and hero.anchor==anchor and hero._steer.length()>.95,
+			"pull back to steer on RT")
 	axis(JOY_AXIS_LEFT_Y, .0)
+	button(JOY_BUTTON_B, true)
+	await ticks(3)
+	expect(hero.hooked and hero.air_braking and hero.anchor==anchor and hero._steer==Vector3.ZERO,
+			"B slows a swing without steering")
+	button(JOY_BUTTON_B, false)
 	button(JOY_BUTTON_A, true)
 	await ticks(3)
 	axis(JOY_AXIS_TRIGGER_RIGHT, .94)
@@ -624,6 +630,86 @@ func interruptions():
 	axis(JOY_AXIS_LEFT_X, .0)
 
 
+func ledge_exits():
+	var hero := run.player as Canopy.Duel.Climber
+	for use_pad in [false,true]:
+		for drop in [false,true]:
+			await restart()
+			run.actors[2].spawn(Canopy.Grove.STATIONS[5])
+			hero.spawn(Vector3(5.5,-.6,22.7))
+			hero.velocity = Vector3(-8,-3,0)
+			await ticks(22)
+			if use_pad:
+				axis(JOY_AXIS_LEFT_X,1.)
+			else:
+				keyboard.key(KEY_D,true)
+			await ticks(10)
+			expect(hero.grip.mode==hero.SurfaceGrip.Mode.LEDGE and hero.velocity.length()>3.,"moving on a real rim")
+			var out := hero.grip.normal
+			# Both the tap and the steering release fit inside one tick.
+			if use_pad:
+				if drop:
+					axis(JOY_AXIS_LEFT_Y,1.)
+					axis(JOY_AXIS_LEFT_Y,.0)
+				else:
+					tap(JOY_BUTTON_A)
+				axis(JOY_AXIS_LEFT_X,.0)
+			else:
+				keyboard.press(KEY_S if drop else KEY_SPACE)
+				keyboard.key(KEY_D,false)
+			await ticks(1)
+			expect(hero.grip.mode==hero.SurfaceGrip.Mode.FREE and (hero.velocity.y<.0)==drop,
+					"exit follows the press before steering release")
+			if drop:
+				await ticks(4)
+				if use_pad: tap(JOY_BUTTON_A)
+				else: keyboard.press(KEY_SPACE)
+				await ticks(1)
+			expect(hero.velocity.dot(out)>6. and hero.velocity.y>9. and hero._air_jump,
+					"push clear without spending the air jump")
+			await ticks(8)
+			if use_pad: tap(JOY_BUTTON_A)
+			else: keyboard.press(KEY_SPACE)
+			await ticks(1)
+			expect(not hero._air_jump and hero.velocity.y>9.,"jump again after leaving the rim")
+
+
+func dash_buffer():
+	var hero := run.player
+	var pulses := []
+	run.dashed.connect(func(who):
+		if who==0: pulses.append(Engine.get_physics_frames()))
+	for lead in [2,4,6]:
+		await restart()
+		hero.spawn(Vector3(32,45,0))
+		pulses.clear()
+		tap(JOY_BUTTON_X)
+		await ticks(51-lead)
+		axis(JOY_AXIS_LEFT_X,1.)
+		tap(JOY_BUTTON_X)
+		await ticks(1)
+		axis(JOY_AXIS_LEFT_X,.0)
+		await ticks(lead-1)
+		expect(pulses.size()==1,"buffer never cuts cooldown")
+		await ticks(3)
+		if lead==6:
+			expect(pulses.size()==1,"ignore attempts before the buffer")
+		else:
+			expect(pulses.size()==2 and pulses[1]-pulses[0]==51 and hero.velocity.x>17.,
+					"keep the buffered dash bearing at -%d ticks"%lead)
+	await restart()
+	hero.spawn(Vector3(32,45,0))
+	pulses.clear()
+	keyboard.press(KEY_SHIFT)
+	await ticks(49)
+	keyboard.press(KEY_SHIFT)
+	await ticks(1)
+	world.pause(true)
+	world.pause(false)
+	await ticks(4)
+	expect(pulses.size()==1,"pause discards a pending dash")
+
+
 func finish_menu():
 	await restart()
 	run.scores[0] = run.target - 1
@@ -664,6 +750,8 @@ func play():
 	await recover()
 	await deliberate_reset()
 	await interruptions()
+	await ledge_exits()
+	await dash_buffer()
 	await hotplug()
 	await finish_menu()
 	print("Controller  ", checks, " checks  ", failures, " failures")

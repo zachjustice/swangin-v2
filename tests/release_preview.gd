@@ -46,7 +46,7 @@ func _marked() -> bool:
 
 
 func _release() -> Path.Forecast:
-	return Path.release(hero,world.session.release_movement(),world.camera)
+	return Path.release(hero,world.session.held_movement(),world.camera)
 
 
 func _held(follow := true) -> Path.Forecast:
@@ -125,17 +125,19 @@ func _choice(row: Array, holding: bool, hidden := false) -> PackedVector3Array:
 	return await _compare(path,holding)
 
 
-func _brake(stick: bool):
+func _brake(stick: bool, braking: bool):
 	await _arrive("release",66,false,stick)
 	world.camera.auto_pan = false
 	if stick:
 		_axis(JOY_AXIS_LEFT_Y,.67)
 	else:
 		pad.key(KEY_S,true)
+	if braking:
+		pad.key(KEY_V,true)
 	await physics_frame
 	var run := world.session
-	var steer := run.release_movement()
-	_check(hero.air_braking and run.held_movement()==Vector3.ZERO,"brake on the rope")
+	var steer := run.held_movement()
+	_check(hero.air_braking==braking and hero._steer.is_equal_approx(steer),"steer back with independent brake")
 	_check(steer.length()>.25 and (steer.length()<.99)==stick,"keep the full key or partial stick")
 	var path := _release()
 	_check_mark(path)
@@ -143,8 +145,12 @@ func _brake(stick: bool):
 		_axis(JOY_AXIS_TRIGGER_RIGHT,.0)
 	else:
 		pad.mouse(MOUSE_BUTTON_LEFT,false)
-	await _compare(path,false)
-	_check(not hero.air_braking and hero._steer.is_equal_approx(steer),"reverse on release")
+	await _compare(path,false,1 if braking else 0)
+	_check(hero._steer.is_equal_approx(steer),"keep steering backward on release")
+	var flying := not hero.grounded and hero.grip.mode==hero.SurfaceGrip.Mode.FREE
+	_check(hero.air_braking==(braking and flying),"brake only while in flight")
+	if braking:
+		pad.key(KEY_V,false)
 	if stick:
 		_axis(JOY_AXIS_LEFT_Y,.0)
 	else:
@@ -188,12 +194,14 @@ func _back_tap(side: Key, cut: int, release := false):
 	pad.key(KEY_S,true)
 	for tick in cut:
 		await physics_frame
-	_check(hero.hooked and not hero.air_braking,"a back cast delays braking")
-	_check((world.session.held_movement()!=Vector3.ZERO)==(side!=KEY_NONE),"retain lateral input during the tap")
+	_check(hero.hooked and not hero.air_braking,"a backward cast never brakes")
+	_check(world.session.held_movement().length()>.99,"retain intent during a tap")
+	_check((hero._steer!=Vector3.ZERO)==(side!=KEY_NONE),"delay only the single cast direction")
 	var path := _release() if release else _held()
 	if release:
 		pad.key(KEY_ALT,false)
-	await _compare(path,not release,0 if release else 14-cut)
+	await _compare(path,not release)
+	_check(not hero.air_braking,"a held S continues as steering")
 
 
 # On the fork, try an immediate release during the W tap, then seven
@@ -379,8 +387,9 @@ func _play():
 	live = false
 	await _camera_steering()
 	await _transitions()
-	await _brake(false)
-	await _brake(true)
+	for braking in [false,true]:
+		await _brake(false,braking)
+		await _brake(true,braking)
 	# Turning and moving together used to show a false top and a false wall.
 	await _stick_turn(77,Vector2(.61,0),.45,false,false,29)
 	await _stick_turn(67,Vector2.RIGHT,.45,false,false,0)

@@ -60,14 +60,14 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var pull := hero._pending_pull
 	var charge := hero.air_brake_left
 	var plant := hero._brake_left
-	var back_tap := attached and hero.brake_after_tap
-	var held := (back_tap or hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
+	var held := (hero.air_braking or hero._jump_age>=.0) and not hero._exhausted
 	if releasing:
 		v = hero.release_velocity()
 		attached = false
 		swing_turn = .0
 		delaying = false
-		held = false
+		# The independent brake stays down when releasing a line.
+		held = hero.air_braking and not hero._exhausted
 	elif launch:
 		# A new W press selects the grip first. Continuing to hold
 		# beyond the tap window starts steering on that bearing.
@@ -113,10 +113,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			pull -= gain
 		var braking := false
 		if held and charge>.0:
-			if back_tap:
-				braking = hang>=Climber.CAST_TAP
-			else:
-				braking = hero.air_braking or hero._jump_age+(tick+1)*DT>=Climber.BRAKE_HOLD
+			braking = hero.air_braking or hero._jump_age+(tick+1)*DT>=Climber.BRAKE_HOLD
 		if braking:
 			charge -= DT
 			held = charge>=.00001

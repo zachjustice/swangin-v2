@@ -35,7 +35,7 @@ func _state() -> Array:
 
 
 func _step(wind := .0):
-	var jump := hero.jump_input(Path.DT,false,hero._jump_age>=.0,hero.hooked and hero.air_braking)
+	var jump := hero.jump_input(Path.DT,false,hero._jump_age>=.0,hero.air_braking or hero._exhausted)
 	hero.player_step(Path.DT,hero._steer,Vector2.ZERO,jump,Vector3.ZERO,wind)
 
 
@@ -87,8 +87,8 @@ func _fall():
 	hero.tuning.brake_drag = 4.
 	hero.tuning.brake_recharge = .5
 	hero.air_brake_left = .21
-	hero.jump_input(Path.DT,true,true)
-	_compare("brake threshold, depletion and lockout")
+	hero.jump_input(Path.DT,false,false,true)
+	_compare("independent brake, depletion and lockout")
 	_expect(hero._exhausted and hero.velocity.y< -30.,"held brake stays exhausted")
 	hero.tuning.reset()
 	hero.spawn(Duel.Grove.STATIONS[0]+Vector3.UP*3.)

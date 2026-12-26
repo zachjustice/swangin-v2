@@ -252,7 +252,7 @@ func handoffs():
 			slip = maxf(slip,bottom.distance_to(arm.interpolated_hand()))
 		var name := OS.get_keycode_string(key)
 		if key==KEY_S:
-			expect(hero.hooked and hero.anchor==start,"braking keeps the same branch")
+			expect(hero.hooked and hero.anchor==start,"a back tap keeps the same branch")
 		else:
 			expect(hero.hooked and hero.anchor!=start,name+" catches a different branch")
 		expect(step<.32,name+" continuous hand motion, largest step %.3f m"%step)
