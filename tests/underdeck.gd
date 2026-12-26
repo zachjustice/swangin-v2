@@ -6,6 +6,8 @@ const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Landing := preload("res://scripts/forest_landing.gd")
 const DT := 1./60.
+const BLUE_START := Vector3(-.721652,-4.637436,-30.5866)
+const BLUE_VELOCITY := Vector3(11.64664,.243755,16.28222)
 const YELLOW_START := Vector3(2.995693,-3.096877,30.7545)
 const YELLOW_VELOCITY := Vector3(-11.91599,5.891468,-16.11415)
 var world: Canopy
@@ -134,6 +136,65 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	pad.key(KEY_ALT,false)
 
 
+# Taking in line cancels auto-climb. Hold through the low crest over
+# empty air and the return to the brace on the same line.
+func _dash_reel(yellow := false):
+	var ready := _cast(YELLOW_START,YELLOW_VELOCITY,23) if yellow else _cast(BLUE_START,BLUE_VELOCITY,3)
+	if not ready:
+		failures += 1
+		push_error("Dash approach obstructed")
+		return
+	var anchor := Vector3.INF
+	var dash := 34 if yellow else 18
+	for tick in 148:
+		if tick==dash:
+			anchor = hero.anchor
+			pad.press(KEY_SHIFT)
+			pad.mouse(MOUSE_BUTTON_WHEEL_UP,true)
+			pad.mouse(MOUSE_BUTTON_WHEEL_UP,false)
+		run._control(DT)
+		run._wheel = .0
+		run._dash_requested = false
+		if tick==dash and (hero.dash_cooldown<=.0 or is_finite(run._climb_to)):
+			failures += 1
+			push_error("Dash and wheel must both take effect")
+		if not hero.hooked or hero.position.y>.0:
+			break
+	if not hero.hooked or hero.anchor!=anchor or hero.position.y<=.0:
+		failures += 1
+		push_error("Failed to clear the porch on the same line at yaw %.2f"%world.camera.yaw)
+	var mark := hero.position
+	var stalled := 0
+	var returned := false
+	var escaped := false
+	for tick in 750:
+		run._control(DT)
+		if not hero.hooked or hero.anchor!=anchor or is_finite(run._climb_to) or hero._take_up>.0:
+			break
+		if hero.grounded and hero.position.y>=.0:
+			run._control(DT)
+			escaped = not hero.recovering
+			break
+		# The long yellow line swings free after clearing the side crook.
+		returned = returned or hero.position.y< -Landing.RIM_DEPTH
+		if yellow and returned and hero.position.y>.0:
+			pad.press(KEY_R)
+			run._control(DT)
+			escaped = hero.hooked and hero.anchor!=anchor and not hero.recovering
+			break
+		if hero.position.y>=-Landing.RIM_DEPTH or mark.distance_to(hero.position)>.28:
+			mark = hero.position
+			stalled = 0
+		else:
+			stalled += 1
+		if stalled>=30 and hero.get_slide_collision_count()>0:
+			break
+	if not escaped:
+		failures += 1
+		push_error("Held recovery stalled at yaw %.2f near %s"%[world.camera.yaw,hero.position])
+	pad.key(KEY_ALT,false)
+
+
 # Boots on the crook, boards overhead. Test both letting go before the
 # assisted turn and keeping the same line after a manual reel.
 func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
@@ -157,6 +218,9 @@ func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
 		pad.key(KEY_ALT,false)
 		for tick in 16:
 			run._control(DT)
+		if hero.recovering:
+			failures += 1
+			push_error("Releasing the line should end recovery")
 	var start := hero.position
 	var anchor := hero.anchor
 	pad.key(key,true)
@@ -198,12 +262,18 @@ func play():
 	_recover(1,Vector3(3.576882,-2.578618,-25.79234),Vector3(-20.60052,4.291822,-7.425464),26,"blue rear",true)
 	for tick in [-1,20,25]:
 		_recover(0,YELLOW_START,YELLOW_VELOCITY,23,"yellow trunk %d"%tick,true,KEY_NONE,tick)
-	_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
-			"low wheel",true,KEY_NONE,10)
+	_recover(1,BLUE_START,BLUE_VELOCITY,3,"low wheel",true,KEY_NONE,10)
 	# A brief steer, brake or dash pauses an exit without losing the held F cast.
 	for key: Key in [KEY_NONE, KEY_S, KEY_V, KEY_SHIFT]:
-		_recover(1,Vector3(-.721652,-4.637436,-30.5866),Vector3(11.64664,.243755,16.28222),3,
-				"low cast "+OS.get_keycode_string(key),true,key)
+		_recover(1,BLUE_START,BLUE_VELOCITY,3,"low cast "+OS.get_keycode_string(key),true,key)
+	# Dash and take in line together, then hold on around the rear crook.
+	var yaw := world.camera.yaw
+	for direction in [PI,PI/2.,-PI/2.]:
+		world.camera.yaw = direction
+		_dash_reel()
+	world.camera.yaw = PI/2.
+	_dash_reel(true)
+	world.camera.yaw = yaw
 	_recover(1,Vector3(.7727,-4.449587,-30.11932),Vector3(-3.238332,-.11273,9.421901),4,"flat orbit",true)
 	for key: Key in [KEY_SPACE,KEY_SHIFT,KEY_W,KEY_D]:
 		_shelf(key)
