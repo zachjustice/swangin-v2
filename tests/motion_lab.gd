@@ -11,7 +11,7 @@ const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
 const LENGTH := {
 	"footwork":150, "jump":152, "relay":144, "swing":206, "dash":116,
 	"trunk":158, "mantle":104, "leap":108, "drop":104, "rail":94, "crash":120,
-	"yellow":180, "blue":180, "underpass":197,
+	"yellow":180, "blue":180, "underpass":197, "stride":120,
 }
 var args := OS.get_cmdline_user_args()
 var world: Canopy
@@ -87,7 +87,7 @@ func _start():
 		"trunk":
 			hero.spawn(Vector3(-11.5,7,-1.6))
 			hero.velocity = Vector3(-9,-4,0)
-			offset = Vector3(1.81,.2,3.48)
+			offset = Vector3(2.58,.25,-2.27)
 			yaw = PI*.5
 		"mantle","leap","drop","rail":
 			hero.spawn(Vector3(5.5,-.6,24.71 if drill=="rail" else 22.7))
@@ -97,12 +97,18 @@ func _start():
 		"yellow","blue":
 			var yellow := drill=="yellow"
 			hero.spawn(Vector3(-3.53,-2.5077,25.67) if yellow else Vector3(-5.69,-2.3949,-25.37))
-			offset = Vector3(5.,-.8,1.2 if yellow else -1.2)
+			offset = Vector3(-3.52,-1.1,2.66 if yellow else -2.66)
 		"underpass":
 			# A shallow dive from open air reaches the yellow truss.
 			hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
 			hero.velocity = Vector3(4.334986,2.50915,-14.93324)
-			offset = Vector3(5.,-.8,1.2)
+			offset = Vector3(-3.52,-1.1,2.66)
+		"stride":
+			yaw = -PI*.5-.32
+			hero.spawn(Vector3(-11.,5.6,-4.)-Vector3.FORWARD.rotated(Vector3.UP,yaw)*1.57)
+			for i in 20:
+				await physics_frame
+			offset = Vector3(-1.4,.34,4.1)
 		"crash":
 			hero.spawn(Vector3(-7.,8.,-1.6))
 			hero.velocity = Vector3(-14,-2,0)
@@ -111,9 +117,9 @@ func _start():
 		"swing","dash","relay":
 			offset = Vector3(4.65,.83,1.6)
 			yaw = Canopy.Chase.YAW
-	if not hero.grounded and drill not in ["yellow","blue","underpass"]:
+	if drill=="stride" or (not hero.grounded and drill not in ["yellow","blue","underpass"]):
 		hero.protection = .0
-		hero._coyote_time = .0
+		if not hero.grounded: hero._coyote_time = .0
 		hero.rotation.y = yaw
 		world.camera.start(false)
 		world.camera.yaw = yaw
@@ -184,6 +190,9 @@ func _drive():
 			if tick==6: pad.press(KEY_SHIFT)
 			_key(KEY_S,31,52)
 			if tick==54: pad.press(KEY_SPACE)
+		"stride":
+			_key(KEY_W,0,85)
+			if tick==14: pad.press(KEY_SPACE)
 
 
 func _score():
@@ -257,6 +266,12 @@ func _score():
 		"crash":
 			if tick==19: _expect(hero.is_on_wall() or v.x> -5.,"hit trunk")
 			if tick==58: _expect(not hero.grounded and v.y>6.,"jump clear")
+		"stride":
+			match tick:
+				14: _expect(v.y>9. and v.x>11.,"take off at a run")
+				75: _expect(hero.grounded,"touch down on the fork")
+				76: _expect(hero.grounded and v.x>9.,"carry the stride through landing")
+				107: _expect(hero.grounded and v.length()<.1,"plant after releasing forward")
 
 
 func _sample():

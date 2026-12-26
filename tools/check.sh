@@ -34,6 +34,7 @@ check boughs tests/forest_review 'landings and overhead boughs passed'
 check decks tests/forest_collision 'Forest  '
 check cast tests/explorer_review 'Explorer passed'
 check poses tests/swing_poses 'Swing poses  0 failures' -- --no-save
+check motion tests/motion_poses 'Motion lab  ' -- --no-save
 check feedback tests/impact_feedback 'Impact feedback passed' -- --no-save
 check controls tests/controller 'Controller  '
 check steering tests/steering 'Camera steering  '

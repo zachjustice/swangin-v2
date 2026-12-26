@@ -68,7 +68,7 @@ If you hit a branch mid-swing, jump off just after impact to spring clear, then 
 
 Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. A fast swing or dash can carry you faster. After releasing the rope, steer across your flight to turn with speed, pull back to stop, or let go of the direction to coast.
 
-Fast landings on foot briefly slow you down, even with forward held. Let go to stop or keep moving to return to a run. Active dashes and taut swings keep their momentum. On a slow landing at a steep edge, release the direction to plant your feet. This also works with a slack rope.
+Keep running through a landing when there's room for the next stride. On narrow edges and very fast landings, your ranger slows down to find their footing. Let go to stop. Active dashes and taut swings keep their momentum. On a slow landing at a steep edge, release the direction to plant your feet. This also works with a slack rope.
 
 Let go of the rope and steer into wood as you fall to catch it. Use the left stick on a gamepad for the same movements.
 
