@@ -90,6 +90,28 @@ func takeoff_and_contact():
 	hero.struck.disconnect(strike)
 
 
+# The gloves must beat the hips to the porch and hold it as the body drops.
+func lip_catch():
+	setup_fall(PORCH)
+	world.camera.yaw = PI*.5
+	world.camera._look_time = 1.
+	var rig := world.rigs[0]
+	var contacts := 0
+	for tick in 14:
+		await physics_frame
+		if tick==5:
+			expect((hero.position-rig.hand).dot(rig.global_basis.z)>.4,"reach forward before contact")
+		if hero.grip.mode!=Mode.LEDGE:
+			continue
+		contacts += 1
+		for i in 2:
+			var glove := rig._frames[rig._bones[&"HandL" if i==0 else &"HandR"]]
+			var palm := rig.to_global(glove*Vector3(.024 if i==0 else -.024,-.08,0))
+			var target := hero.grip.lip+Vector3.UP.cross(hero.grip.normal)*(-.28 if i==0 else .28)
+			expect(palm.distance_to(target)<.05,"open palm on the lip at tick %d"%tick)
+	expect(contacts==8,"catch on the impact tick and hold through the drop")
+
+
 func ledges():
 	await approach(PORCH)
 	var hang := hero.position
@@ -524,6 +546,7 @@ func setup_world():
 func play():
 	await setup_world()
 	await takeoff_and_contact()
+	await lip_catch()
 	await ledges()
 	await shimmy_exits()
 	await wall()

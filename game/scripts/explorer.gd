@@ -1301,13 +1301,13 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		else:
 			upper_basis = upper_basis.slerp(Basis.from_euler(Vector3(-.54,.05,-.52)),_cheer)
 			fore_basis = fore_basis.slerp(Basis.from_euler(Vector3(.66,.24,.72)),_cheer)
-	if _climb.weight>0:
+	if _climb.grip_load>0:
 		var pose := _climb.arm(i,shoulder,clavicle.basis,upper_basis,fore_basis,palm_basis,
 				-_rest[_bones["Elbow"+label]].y,-_rest[_bones["Hand"+label]].y)
 		upper_basis = pose[0]
 		fore_basis = pose[1]
 		palm_basis = pose[2]
-		fingers = lerpf(fingers,.19,_climb.weight)
+		fingers = lerpf(fingers,.19,_climb.grip_load)
 	if physical:
 		_capsule("Arm"+label,upper_basis)
 		_capsule("Elbow"+label,fore_basis)
@@ -1332,7 +1332,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		if wall:
 			# Keep the glove facing the bark while the elbow catches up.
 			palm_basis = fore.inverse()*(target*fore_basis)*palm_basis
-		elif (hang>.0 or _strike.weight>.0 or _climb.weight>.0) and assist*hang<.99:
+		elif (hang>.0 or _strike.weight>.0 or _climb.grip_load>.0) and assist*hang<.99:
 			var cuff := IK.follow_arm(_frames[_bones["Hand"+label]].basis,fore*palm_basis,false,dt*1.23)
 			palm_basis = fore.inverse()*cuff
 		upper_basis = clavicle.basis.inverse()*arm

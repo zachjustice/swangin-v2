@@ -11,6 +11,7 @@ const MAX_CADENCE := 2.55
 const TOE := Vector3(0,-.079,-.212)
 
 var weight := .0
+var grip_load := .0
 var shift := Vector3.ZERO
 var balance := .0
 var hip := Vector3.ZERO
@@ -35,11 +36,13 @@ var _bark_lip := Vector3.ZERO
 var _frame := Transform3D.IDENTITY
 var _wall_normal := Vector3.ZERO
 var _probe := PhysicsRayQueryParameters3D.new()
+var _contact := KinematicCollision3D.new()
 
 
 func reset():
 	_wood = null
 	weight = .0
+	grip_load = .0
 	_ledge = .0
 	mantle = .0
 	_travel = Vector2.ZERO
@@ -52,9 +55,42 @@ func reset():
 	_brace.fill(.0)
 
 
+# Reach for a low lip before the capsule hits it. The hips and feet
+# keep falling until the catch, then swing in under the planted palms.
+func _anticipate(actor: Actor, rig: Node3D) -> bool:
+	if actor.velocity.dot(rig.global_basis.z)>-2.:
+		return false
+	if not actor.test_move(actor.global_transform,actor.velocity*.11,_contact):
+		return false
+	var face := _contact.get_normal()
+	if face.dot(rig.global_basis.z)<.76 or absf(face.y)>.5:
+		return false
+	_probe.from = _contact.get_position()-face*.12
+	_probe.from.y = actor.global_position.y+1.98
+	_probe.to = _probe.from-Vector3.UP*1.83
+	_probe.collision_mask = 1
+	var rim := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
+	if not rim or rim.normal.y<.54 or not rim.collider.has_meta(&"bark"):
+		return false
+	if grip_load==.0:
+		reset()
+	_ledge = 1.
+	var lip := rig.to_local(rim.position+face*.12)
+	# Sweep over the edge, then press down as it comes within reach.
+	var over := Vector3(0,maxf(lip.y+.07,1.13),maxf(lip.z,-.63))
+	for i in 2:
+		_hand(rig,i,2.*i-1.,over,Vector3.ZERO)
+	return true
+
+
 func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float, dt: float):
 	if not actor is Climber or actor.grip.mode==Mode.FREE or actor.dead:
 		weight = move_toward(weight,.0,dt*(11. if actor.hooked else 7.))
+		if actor.hooked or actor.grounded or actor.velocity.y>.0 or actor.dash_cooldown>Actor.DASH_PERIOD-.45:
+			grip_load = weight
+		else:
+			var ready := actor is Climber and not actor.dead and weight==.0 and _anticipate(actor,rig)
+			grip_load = move_toward(grip_load,.86 if ready else weight,dt*9.)
 		return
 	var grip := (actor as Climber).grip
 	# Turn the shoulders straight toward the contact even on a glancing approach.
@@ -62,7 +98,8 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	rig.rotation.y = angle_difference(actor.rotation.y,yaw+clampf(gap,-15.*dt,15.*dt))
 	var rim := grip.mode!=Mode.WALL
 	if weight==.0:
-		reset()
+		if grip_load==.0 or not rim:
+			reset()
 		_ledge = float(rim)
 	if grip.mode!=Mode.MANTLE or grip.progress==.0:
 		_wood = null
@@ -73,6 +110,7 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	# Face the surface before placing both hands to avoid reaching behind the head.
 	var facing := smoothstep(-.18,.84,rig.global_basis.z.dot(grip.normal))
 	weight = move_toward(weight,facing,dt*8.)
+	grip_load = move_toward(grip_load,facing,dt*10.) if rim else weight
 	var step := Vector2(delta.dot(Vector3.UP.cross(grip.normal)),delta.y)
 	var direction := grip.motion.normalized() if mantle==.0 else Vector2.ZERO
 	if rim:
@@ -291,7 +329,7 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 		var swing := Vector3(-.19+reach*(lift if i==0 else -.31),.07*s,s*(.31+.37*reach))
 		start = start.slerp(Basis.from_euler(swing),weight)
 		elbow = elbow.slerp(Basis.from_euler(Vector3(.48+.48*reach,0,-.18*s)),weight)
-	var load := weight*(1.-release)
+	var load := grip_load*(1.-release)
 	if load==.0:
 		return [start,elbow,palm]
 	if _wood and i==0:
