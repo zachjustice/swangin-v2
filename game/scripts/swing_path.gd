@@ -56,6 +56,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var swing_turn := hero.swing_turn
 	var attached := hero.hooked
 	var rope := hero.rope_length
+	var rounding := attached and not launch and not releasing and hero._reel_exit.is_finite()
 	var slack := hero._take_up
 	var pull := hero._pending_pull
 	var charge := hero.air_brake_left
@@ -149,7 +150,13 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			else:
 				slack = .0
 		var radius := maxf(rope,distance-22.*DT)
-		if attached and next.length()>radius:
+		rounding = rounding and (wind<.0 or hero.recovering) and steer==Vector3.ZERO and not braking
+		if rounding:
+			v = hero.rim_velocity(feet)
+			motion = v*DT
+			rope = clampf((offset+motion).length(),Climber.MIN_ROPE,Climber.MAX_ROPE)
+			rounding = v.y<=Climber.REEL_SPEED*.99
+		elif attached and next.length()>radius:
 			var radial := next.normalized()
 			var speed := v.slide(offset.normalized()).length()
 			var sweep := ((radial*radius-offset)/DT).limit_length(Climber.SPEED_LIMIT)
