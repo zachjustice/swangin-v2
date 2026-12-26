@@ -123,6 +123,9 @@ func _pause_climb(game: Canopy):
 
 
 func _run():
+	# Godot's square headless placeholder changes camera framing and gaze.
+	if DisplayServer.get_name()=="headless" and root.size==Vector2i(64,64):
+		root.size = root.content_scale_size
 	seed(47)
 	var game: Canopy = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
