@@ -295,8 +295,9 @@ func _sample():
 	var cam := world.camera
 	var rig := world.rigs[0]
 	highest = maxf(highest,hero.position.y)
-	# Skip the setup cut. Measure the gameplay camera even in the side view.
-	if tick>5:
+	# Only the first sample crosses the setup cut. Measure every move
+	# of the gameplay camera after that, even in the side view.
+	if tick>0:
 		longest_step = maxf(longest_step,cam.position.distance_to(last_view.origin))
 		var turn := last_view.basis.get_rotation_quaternion().angle_to(cam.quaternion)
 		fastest_turn = maxf(fastest_turn,rad_to_deg(turn))

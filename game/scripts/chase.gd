@@ -580,10 +580,10 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 		return 0.
 	var length := arm.length()
 	var hit := _sweep(origin,arm)
-	# A low branch beside the torso can graze the arm even in midair.
-	# Keep the shot if we can sweep above it from the climber's face.
+	# Manual aim and reels can skim a bough from head height. In a
+	# falling chase shot the chest must stay clear through landing.
 	var rail := 2.84 if session.player.grounded else 1.2
-	if hit*length<rail and length>3. and arm.y>.54:
+	if (_manual or _on_line or session.player.grounded) and hit*length<rail and length>3. and arm.y>.54:
 		var rise := Vector3.UP*.775
 		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1.:
 			return length
