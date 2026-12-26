@@ -12,6 +12,10 @@ const CATCH_WINDOW := .12
 const RELEASE_TIME := .32
 const DROP_GRACE := .13
 const SHIMMY_GRACE := .04
+# Stick input is already past the radial dead zone. Ignore just the
+# residue too small to start a step after smoothing.
+const SHIMMY_INPUT := .04
+const LEDGE_TILT := .4
 enum Mode { FREE, WALL, LEDGE, MANTLE }
 
 var mode := Mode.FREE
@@ -296,9 +300,9 @@ func _mantle(p: Actor, dt: float):
 # The hint and the jump remember lateral input for two ticks after
 # release, regardless of shimmy speed. Up still pulls over a clear lip.
 func jumps_away(input: Vector2) -> bool:
-	var moving := absf(input.x)>.18 or _shimmy_left>.0
+	var moving := absf(input.x)>SHIMMY_INPUT or _shimmy_left>.0
 	return mode==Mode.WALL or input.y<-.35 or (mode==Mode.LEDGE
-			and (blocked or (moving and input.y<=.4)))
+			and (blocked or (moving and input.y<=LEDGE_TILT)))
 
 
 # Return false for a jump or drop so normal flight takes over this tick.
@@ -306,13 +310,17 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 	_age += dt
 	if mode==Mode.FREE:
 		return false
-	var drop := mode==Mode.LEDGE and (_drop_requested or (input.y<-.4 and _age>DROP_GRACE))
+	var drop := mode==Mode.LEDGE and (_drop_requested or (input.y< -LEDGE_TILT and _age>DROP_GRACE))
 	_drop_requested = false
 	if drop or (jump and jumps_away(input)):
 		_push_off(p,normal,jump)
 		return false
 	if mode==Mode.LEDGE:
-		_shimmy_left = SHIMMY_GRACE if absf(input.x)>.18 else maxf(.0,_shimmy_left-dt)
+		if absf(input.x)>SHIMMY_INPUT:
+			_shimmy_left = SHIMMY_GRACE
+		else:
+			input.x = .0
+			_shimmy_left = maxf(.0,_shimmy_left-dt)
 	var before := p.position
 	motion = motion.lerp(input,1.-exp(-18.*dt))
 	if motion.length_squared()<.0001:
@@ -329,7 +337,7 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 			if mode==Mode.WALL:
 				_climb(p,stride*speed)
 			elif mode==Mode.LEDGE:
-				_hang(p,stride,speed,jump or (input.y>.4 and _age>.18))
+				_hang(p,stride,speed,jump or (input.y>LEDGE_TILT and _age>.18))
 			else:
 				break
 	if mode!=Mode.FREE:

@@ -915,7 +915,7 @@ func _control(delta: float) -> void:
 		hero.swing_turn = .0
 	_free_turn = .0
 	var climb := Vector2(_local_move.x,-_local_move.z)
-	if jump and absf(climb.x)<=.18:
+	if jump and absf(climb.x)<=Climber.SurfaceGrip.SHIMMY_INPUT:
 		climb.x = _jump_side
 	_jump_side = .0
 	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
