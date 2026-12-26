@@ -47,6 +47,8 @@ var last_lock := -1.
 var rescue_cast := false
 var rescues := 0
 var from_branch := false
+var grip_mark := Vector3.INF
+var grip_since := .0
 var last_hit := -1.
 var brake_checks := 0
 var brake_ticks := 0
@@ -344,8 +346,33 @@ func _release_cast():
 	rescue_cast = false
 
 
+# Steering back to the arena becomes a shimmy or climb on contact.
+# Give that move room to work. Jump clear of a blocked or stalled hold.
+func _leave_grip() -> bool:
+	var grip := player.grip
+	if grip.mode!=grip.Mode.LEDGE and grip.mode!=grip.Mode.WALL:
+		grip_mark = Vector3.INF
+		return false
+	if player.position.distance_to(grip_mark)>.4:
+		grip_mark = player.position
+		grip_since = duel.elapsed
+	if not grip.blocked and duel.elapsed-grip_since<.6:
+		return false
+	_release_cast()
+	_buttons(false,false)
+	_move(Vector3.ZERO)
+	home = _high_landing()
+	if trace: print(" --> LEAVE GRIP ",player.position.snapped(Vector3.ONE*.1)," toward ",home)
+	controls.press(KEY_SPACE)
+	_enter(Phase.APPROACH)
+	grip_mark = Vector3.INF
+	return true
+
+
 func _decide():
 	age = duel.elapsed-transition
+	if _leave_grip():
+		return
 	if phase==Phase.RESCUE:
 		_rescue()
 	elif phase==Phase.BACK:
