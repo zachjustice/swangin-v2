@@ -914,7 +914,12 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 
 
 func _manual_drop() -> bool:
-	return _manual and not _on_line and _arc==Vector3.ZERO and _overhead<.01 and session.player.velocity.y< -8.
+	if not _manual or _on_line or _arc!=Vector3.ZERO or _overhead>=.01:
+		return false
+	var runner := session.player as Duel.Climber
+	# Keep the low shoulder on release, unless the feet are about to land.
+	return runner.velocity.y< -8. or (runner.velocity.y<.0 and (runner.air_braking or _fall_room>.9)
+			and not runner._over_floor(runner.position))
 
 
 # As a climber drops past an edge, the long boom can cross the same lip
@@ -1115,8 +1120,8 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 	var future := origin
 	var forecast := arm.length()
 	var beyond := Vector3.ZERO
-	if velocity.length_squared()>28.:
-		# Anticipate fast descents to avoid a sudden cut at impact.
+	if velocity.length_squared()>28. or _manual_drop():
+		# A braked descent can carry the eye through a deck even at low speed.
 		var motion := velocity*(.202 if velocity.y>5. else .167)
 		var ahead := motion.limit_length(3.32)
 		if motion!=ahead:
@@ -1297,8 +1302,12 @@ func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt
 				remaining = eased
 				break
 	# Let the eye drop clear of the far corner before extending again.
-	if dropping and distance<1.45 and eased>distance and _sweep(position,origin+arm*(eased/length)-position)<1.:
-		eased = distance
+	if dropping and eased>distance:
+		if (session.player as Duel.Climber).air_braking:
+			# The braces hang slightly below the deck collider.
+			eased = minf(eased,maxf(distance,_travel(origin+Vector3.UP*.15,arm)))
+		if distance<1.45 and _sweep(position,origin+arm*(eased/length)-position)<1.:
+			eased = distance
 	distance = minf(remaining,eased)
 	var destination := origin+arm*(distance/length)
 	hero_occlusion = 1.-smoothstep(1.14,2.36,distance)
