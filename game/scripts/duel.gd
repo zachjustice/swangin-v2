@@ -790,6 +790,7 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 	if aim_help and key==KEY_W and pull==Climber.Pull.NORMAL:
 		axis = _high.straight_axis(hero,point,pull,view*Vector3.FORWARD,movement)
 	hero.launch_hook(point,pull)
+	hero.recovering = key==KEY_F
 	hero.cast_axis = axis
 	grappled.emit(point)
 
@@ -892,6 +893,8 @@ func _control(delta: float) -> void:
 	reel_input = wind
 	# Recovery casts and low transfers can take in slack. Let go at any time, or take
 	# over the reel manually. Stop well before the player reaches the bark.
+	if hero.position.y>.5 or wind!=.0 or _wheel!=.0:
+		hero.recovering = false
 	if hero.position.y>=_climb_to or hero.rope_length<3.5 or wind!=.0 or _wheel!=.0:
 		_climb_to = -INF
 	else:

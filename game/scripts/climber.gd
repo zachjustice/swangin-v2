@@ -23,6 +23,7 @@ const BRAKE_HOLD := .18
 const SPRING_SPEED := 4.5
 const SPRING_AHEAD := 2.5/60. # About one capsule radius at running speed.
 const FlightSettings := preload("res://scripts/flight_settings.gd")
+const Landing := preload("res://scripts/forest_landing.gd")
 const SurfaceGrip := preload("res://scripts/surface_grip.gd")
 enum Pull { NORMAL, TRANSFER, DIRECT, WINCH }
 
@@ -60,6 +61,11 @@ var _landing_run := Vector3.ZERO
 var _landing_downhill := Vector3.ZERO
 var _bark_normal := Vector3.ZERO
 var _plant_left := 0.
+# A held rescue can settle back onto the truss after the initial lift.
+var recovering := false
+var _reel_mark := Vector3.ZERO
+var _reel_exit := Vector3.INF
+var _reel_block := .0
 var _pull_cooldown := 0.
 var _pending_pull := 0.
 
@@ -80,6 +86,9 @@ func spawn(at: Vector3) -> void:
 	released = false
 	good_release = false
 	hang_time = 0.
+	recovering = false
+	_reel_block = .0
+	_reel_exit = Vector3.INF
 	_descended = false
 	air_time = 0.
 	_brake_capacity = tuning.brake_capacity
@@ -416,6 +425,9 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	released = false
 	good_release = false
 	hang_time = .0
+	recovering = false
+	_reel_block = .0
+	_reel_exit = Vector3.INF
 	_descended = false
 
 
@@ -482,6 +494,7 @@ func let_go(pull_up := false) -> void:
 	if pull_up:
 		velocity = release_velocity()
 	hooked = false
+	_reel_exit = Vector3.INF
 
 
 func _over_floor(at: Vector3) -> bool:
@@ -591,7 +604,7 @@ func _sweep() -> void:
 	var start := global_position
 	super()
 	if (player_controlled and get_slide_collision_count()>0
-			and (is_on_ceiling() or (hooked and incoming.y>.0 and is_on_floor()))):
+			and (_reel_exit.is_finite() or is_on_ceiling() or (hooked and incoming.y>.0 and is_on_floor()))):
 		_finish_slide(start,incoming*get_physics_process_delta_time())
 	if not player_controlled or incoming.length_squared()<16.:
 		return
@@ -630,8 +643,72 @@ func _finish_slide(start: Vector3, motion: Vector3):
 		if moved.length_squared()<flat.length_squared()*.16:
 			var step := flat-moved+Vector3.DOWN*.005
 			move_and_collide(step.limit_length(remaining),false,safe_margin*.5)
-	elif hooked and n.y>=cos(floor_max_angle) and n.dot(motion)>.0 and travel.length()<safe_margin:
+	elif (hooked and (_reel_exit.is_finite() or n.y>=cos(floor_max_angle))
+			and n.dot(motion)>.0 and travel.length()<safe_margin):
 		move_and_collide((motion-travel).limit_length(remaining),false,safe_margin*.5)
+
+
+# Follow the clear lane to the lip and round it at normal reel speed.
+# The forecast uses the same turn while the player keeps reeling.
+func rim_velocity(at: Vector3) -> Vector3:
+	var gap := (_reel_exit-at).slide(Vector3.UP)
+	var turn := smoothstep(.0,.47,gap.length())
+	return Vector3.UP.lerp(gap.normalized(),turn).normalized()*REEL_SPEED
+
+
+func _constrain_rope(dt: float) -> void:
+	if not _reel_exit.is_finite():
+		super(dt)
+		return
+	velocity = rim_velocity(global_position)
+	var start := global_position
+	_sweep()
+	# Pay out only the length the capsule actually managed to travel.
+	rope_length = clampf(chest().distance_to(anchor),MIN_ROPE,MAX_ROPE)
+	if velocity.y>REEL_SPEED*.99 or start.distance_to(global_position)<safe_margin:
+		_reel_exit = Vector3.INF
+
+
+# A taut reel can trap the capsule between a brace and the underside of
+# the boards. Watch displacement so chatter at a seam counts as blocked.
+func _free_reel(dt: float) -> void:
+	if get_slide_collision_count()==0 or global_position.y>= -Landing.RIM_DEPTH:
+		_reel_block = .0
+		return
+	if _reel_block==.0:
+		_reel_mark = global_position
+	_reel_block += dt
+	# Allow ordinary glances through. A longer slide can be a tight
+	# orbit under a flat ceiling even when the capsule still has speed.
+	if _reel_block<.16 or (_reel_block<.42 and _reel_mark.distance_to(global_position)>.28):
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		# Only the two porch trees have a second solid shape.
+		if not hit.get_collider().has_meta(&"bark") or hit.get_collider().get_shape_owners().size()<2:
+			continue
+		var center: Vector3 = hit.get_collider().global_position
+		var offset := global_position-center
+		if offset.y< -4.8 or absf(offset.x)>Landing.WIDTH+.8 or absf(offset.z)>Landing.REAR+.8:
+			return
+		var best := INF
+		for dir: Vector3 in [Vector3.FORWARD,Vector3.BACK,Vector3.RIGHT,Vector3.LEFT]:
+			var extent := Landing.WIDTH if dir.x!=.0 else (Landing.REAR if dir.z*center.z>.0 else Landing.FRONT)
+			# Leave room for the capsule radius and the turn upward.
+			var distance := maxf(.23,extent+.78-dir.dot(offset))
+			for skew: float in [.0,.35,-.35]:
+				var step := dir*distance+dir.cross(Vector3.UP)*skew
+				if step.length()>=best:
+					break
+				var end := global_transform
+				end.origin += step
+				if (not test_move(global_transform,step,null,safe_margin*.5)
+						and not test_move(end,Vector3.UP*3.,null,safe_margin,true)):
+					_reel_block = .0
+					_reel_exit = end.origin
+					best = step.length()
+					break
+		return
 
 
 # Even a full tick at top speed must leave the line slack.
@@ -737,6 +814,12 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 	_steer = wish
 	var before := global_position
 	var incoming := velocity
+	var lifting := (player_controlled and hooked and (wind<.0 or recovering) and not air_braking
+			and wish==Vector3.ZERO and dash==Vector3.ZERO and not wheeled)
+	if not lifting:
+		recovering = false
+		_reel_exit = Vector3.INF
+		_reel_block = .0
 	super(dt,wish,jump,dash,wind)
 	if get_slide_collision_count()>0:
 		cast_axis = Vector3.ZERO
@@ -745,6 +828,8 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 	if dash!=Vector3.ZERO:
 		_plant_left = .0
 	_tree_contact(dt,incoming)
+	if lifting and not _reel_exit.is_finite():
+		_free_reel(dt)
 	if hooked and velocity.y<-.45:
 		_descended = true
 	if grounded and not dead:
