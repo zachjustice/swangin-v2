@@ -218,6 +218,31 @@ func shimmy_exits():
 	expect(hero.grip.mode==Mode.FREE and hero.velocity.y>9.,"a second press under the rail jumps away")
 
 
+func grip_dash():
+	var jumps: Array[int] = []
+	var launch := func(kind: int): jumps.append(kind)
+	hero.launched.connect(launch)
+	for start in ["shimmy","tap back","wall","rest"]:
+		await approach(OAK if start=="wall" else PORCH)
+		jumps.clear()
+		if start=="shimmy":
+			pad.key(KEY_D,true)
+			await ticks(8)
+		elif start=="tap back":
+			pad.press(KEY_S)
+		pad.press(KEY_SHIFT)
+		pad.press(KEY_SPACE)
+		await ticks(1)
+		if start=="shimmy": pad.key(KEY_D,false)
+		expect(hero.grip.mode==Mode.FREE and hero.dash_cooldown>.0 and hero._air_jump,
+				"dash leaves the air jump ready from "+start)
+		if start=="rest":
+			expect(hero.velocity.y<5. and jumps.is_empty(),"dash cancels a resting pull-up")
+		else:
+			expect(hero.velocity.y>9. and jumps==[hero.Jump.WALL],"jump once with dash from "+start)
+	hero.launched.disconnect(launch)
+
+
 func wall():
 	await approach(OAK)
 	var start := hero.position
@@ -553,6 +578,7 @@ func play():
 	await lip_catch()
 	await ledges()
 	await shimmy_exits()
+	await grip_dash()
 	await wall()
 	await swing_contact()
 	await jump_to_bough(false)

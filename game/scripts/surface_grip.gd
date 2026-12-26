@@ -302,7 +302,7 @@ func _mantle(p: Actor, dt: float):
 func jumps_away(input: Vector2) -> bool:
 	var moving := absf(input.x)>SHIMMY_INPUT or _shimmy_left>.0
 	return mode==Mode.WALL or input.y<-.35 or (mode==Mode.LEDGE
-			and (blocked or (moving and input.y<=LEDGE_TILT)))
+			and (_drop_requested or blocked or (moving and input.y<=LEDGE_TILT)))
 
 
 # Return false for a jump or drop so normal flight takes over this tick.

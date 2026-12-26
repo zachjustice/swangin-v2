@@ -436,7 +436,8 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 
 func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vector3, wind: float, wheeled := false):
 	if grip.mode!=SurfaceGrip.Mode.FREE:
-		if dash!=Vector3.ZERO:
+		# Push off before applying a simultaneous dash. A pull-up still yields to the dash.
+		if dash!=Vector3.ZERO and not (jump and grip.jumps_away(climb)):
 			grip.release()
 		elif grip.traverse(self,climb,jump,dt,tuning.climb_speed):
 			# A cast from this hold carries the player's current steering input.
