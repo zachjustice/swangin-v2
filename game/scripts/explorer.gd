@@ -38,6 +38,7 @@ const RIGHT := Vector3.RIGHT
 const UP := Vector3.UP
 const PALM := Vector3(-.028,-.082,.004)
 const FORWARD := Vector3.FORWARD
+const CONTACT_FADE := 15.
 
 
 var actor: Actor
@@ -366,7 +367,7 @@ func _physics_process(dt: float) -> void:
 			and actor.dash_cooldown<Actor.DASH_PERIOD and is_physics_interpolated_and_enabled()):
 		# Return to immediate aerial posing over the first four ticks off a contact.
 		var supported: bool = actor.grounded or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE
-		_contact_blend = 1. if supported else move_toward(_contact_blend,.0,dt*15.)
+		_contact_blend = 1. if supported else move_toward(_contact_blend,.0,dt*CONTACT_FADE)
 	else:
 		_contact_blend = .0
 	if _contact_blend>.0:
@@ -1065,7 +1066,12 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	else:
 		carry = carry or _burst>.0 or (actor.hooked and _arc.contact>.0)
 	if not _first and (_arc.toe_time>.0 or (_primary and carry)):
-		var leaving := _arc.toe_off(last_boot,boot,dt)
+		# The display advances an extra fraction of a tick as contact fades.
+		# Include that motion in the speed limit when rolling off sloping bark.
+		var span := dt
+		if _arc.toe_time>.0 and not (actor.grounded or actor.hooked):
+			span /= 1.+minf(_contact_blend,dt*CONTACT_FADE)
+		var leaving := _arc.toe_off(last_boot,boot,span)
 		if leaving!=boot:
 			boot = _solve_leg(label,pelvis,leaving.origin-hip,pole,leaving.basis,true)
 	tips[i*2+1] = to_global(boot*Vector3(0,-.038,-.177))
