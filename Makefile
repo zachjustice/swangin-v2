@@ -43,18 +43,38 @@ record: import
 stills: import
 	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/replay.gd -- --demo
 
-# Use the same inputs and checks for headless runs and recorded play.
+# Godot opens the movie before validating a drill and can exit zero on
+# early close. Keep the last good take until the script finishes.
+STAGE_MOTION = set -eu; mkdir -p build/motion; \
+	stage=$$(mktemp -d "$(CURDIR)/build/motion/.new.XXXXXX"); \
+	trap 'rm -f "$$stage"/*; rmdir "$$stage"' EXIT; \
+	publish() { \
+		log=$$1; marker=$$2; shift 2; \
+		if grep -Eq 'ERROR:|SCRIPT ERROR|Warning treated as error' "$$log" || ! grep -Eq "$$marker" "$$log"; then \
+			echo "Incomplete playtest. Keeping the previous files." >&2; exit 1; \
+		fi; \
+		for file do test -s "$$file"; done; \
+		mv "$$@" build/motion/; \
+		echo "Saved to $(CURDIR)/build/motion/"; \
+	}
+MOTION_SCRIPT = --script ../tests/motion_poses.gd -- --no-save
+
 playtest: import
-	mkdir -p build/motion
-	$(HEADLESS) --fixed-fps 60 --script ../tests/motion_poses.gd -- --no-save --csv="$(CURDIR)/build/motion/run.csv" $(ARGS)
+	@$(STAGE_MOTION); \
+	$(HEADLESS) --fixed-fps 60 $(MOTION_SCRIPT) --csv="$$stage/run.csv" $(ARGS); \
+	publish build/godot.log '^Motion (lab|observations) ' "$$stage/run.csv"
 
 motion-record: import
-	mkdir -p build/motion
-	$(CAPTURE) --resolution $(RESOLUTION) --write-movie "$(CURDIR)/build/motion/take.avi" --script ../tests/motion_poses.gd -- --no-save --csv="$(CURDIR)/build/motion/take.csv" $(ARGS)
+	@$(STAGE_MOTION); \
+	$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/run.log" --write-movie "$$stage/take.avi" \
+		$(MOTION_SCRIPT) --csv="$$stage/take.csv" $(ARGS); \
+	publish "$$stage/run.log" '^Motion (lab|observations) ' "$$stage/take.avi" "$$stage/take.csv"
 
 rally: import
-	mkdir -p build/motion
-	$(CAPTURE) --resolution $(RESOLUTION) --write-movie "$(CURDIR)/build/motion/rally.avi" --script ../tests/rally.gd -- --no-save
+	@$(STAGE_MOTION); \
+	$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/run.log" --write-movie "$$stage/rally.avi" \
+		--script ../tests/rally.gd -- --no-save; \
+	publish "$$stage/run.log" '^Rally  0 differences' "$$stage/rally.avi"
 
 interface: import
 	$(CAPTURE) --resolution 1280x720 --script ../tests/interface.gd
