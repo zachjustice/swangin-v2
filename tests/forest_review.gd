@@ -153,6 +153,12 @@ func _check():
 	if physics.intersect_shape(room, 1):
 		push_error("Branch across the climb above the fork")
 		failed = true
+	# A fast turn carries the climber around the far side before the descent.
+	gap.size = Vector3(3., 3., 3.)
+	room.transform.origin = Vector3(-18.5, 14.5, -4.)
+	if physics.intersect_shape(room, 1):
+		push_error("Branch across the far side of the fork")
+		failed = true
 	if not failed:
 		print("All ", Arena.STATIONS.size(), " landings and overhead boughs passed.")
 

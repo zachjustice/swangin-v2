@@ -210,6 +210,9 @@ func _understory(trunk: Sweep):
 		if slot == Giant.Site.FORK and row == 26:
 			row = 25
 			phi = -.4
+		# Lift the next shoot above the turn around the back of the fork.
+		elif slot == Giant.Site.FORK and row == 28:
+			row = 32
 		var dir := Vector3(cos(phi),.0,sin(phi))
 		var arc := trunk.angle_at(row, dir)
 		var base := trunk.point(row, arc)
