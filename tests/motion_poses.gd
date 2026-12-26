@@ -155,16 +155,15 @@ func _stride():
 		_expect(_joint(&"Hip").origin.y-_low>.055,"abrupt stop without weight transfer")
 
 
-func _grip():
-	# The throwing wrist can flip on a recast, or the free hand as it
-	# reaches up to support the line. Measure both in the body's frame.
-	for label: StringName in [&"HandL",&"HandR"]:
-		var hand := _joint(label)
-		if hero.hooked and _last.has(label):
+# Use body space so a fast swing cannot hide a skipped joint pose.
+func _follow(labels: Array, check: bool, turn_limit: float):
+	for label: StringName in labels:
+		var limb := _joint(label)
+		if check and _last.has(label):
 			var last: Transform3D = _last[label]
-			var turn := hand.basis.get_rotation_quaternion().angle_to(last.basis.get_rotation_quaternion())
-			_expect(turn<.8 and hand.origin.distance_to(last.origin)<.32,"sudden grip change in "+label)
-		_last[label] = hand
+			var turn := limb.basis.get_rotation_quaternion().angle_to(last.basis.get_rotation_quaternion())
+			_expect(turn<turn_limit and last.origin.distance_to(limb.origin)<.32,"sudden change in "+label)
+		_last[label] = limb
 
 
 func _sample():
@@ -186,6 +185,9 @@ func _sample():
 	if drill=="stride":
 		_stride()
 	if drill in ["swing","dash","relay","yellow","blue"]:
-		_grip()
+		_follow([&"HandL",&"HandR"],hero.hooked,.8)
+	if drill in ["swing","blue"]:
+		# Follow toe-off from the fork and the low kick on rope release.
+		_follow([&"BootL",&"BootR",&"KneeL",&"KneeR"],true,.95)
 	if (drill=="trunk" and tick>=32 and tick<=86) or (drill=="mantle" and tick>=22 and tick<=85):
 		_climbing()
