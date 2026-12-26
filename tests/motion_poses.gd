@@ -99,6 +99,37 @@ func _collision():
 		_expect(_touch>=0,"missing dash collision")
 
 
+func _footwork():
+	# This section is on level boards. Check the visible heel and ball of each boot.
+	if tick>=8 and tick<=35:
+		var gap := INF
+		for key: StringName in [&"BootL",&"BootR"]:
+			var boot := _joint(key)
+			gap = minf(gap,(boot*Vector3(.0,-.106,.045)).y)
+			gap = minf(gap,(boot*Vector3(.0,-.102,-.148)).y)
+			_expect(boot.origin.y<.26,"walk folded into a sprint")
+		_steady += int(gap<.03)
+		if tick==35:
+			_expect(_steady>=19,"both boots floating through the walk")
+			print("Walk  ",_steady,"/28 ticks with a sole within 3 cm of the boards")
+	if tick>=48 and tick<=60:
+		var split := _joint(&"BootL").origin.z-_joint(&"BootR").origin.z
+		_lead = maxf(_lead,absf(split))
+		if tick==60:
+			_expect(_lead>.6,"hips did not open into the run")
+
+
+func _stride():
+	if tick>=66 and tick<=75:
+		var hands := _joint(&"HandR").origin.z-_joint(&"HandL").origin.z
+		var feet := _joint(&"BootR").origin.z-_joint(&"BootL").origin.z
+		_expect(hands*feet<-.14,"lost opposing arm drive before touchdown")
+	if tick>=86 and tick<=94:
+		_low = minf(_low,_joint(&"Hip").origin.y)
+	if tick==106:
+		_expect(_joint(&"Hip").origin.y-_low>.055,"abrupt stop without weight transfer")
+
+
 func _sample():
 	super()
 	if tick==0:
@@ -113,5 +144,9 @@ func _sample():
 		_jump()
 	if drill=="crash" and tick<=31:
 		_collision()
+	if drill=="footwork":
+		_footwork()
+	if drill=="stride":
+		_stride()
 	if (drill=="trunk" and tick>=32 and tick<=63) or (drill=="mantle" and tick>=22 and tick<=85):
 		_climbing()

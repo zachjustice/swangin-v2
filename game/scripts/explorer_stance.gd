@@ -112,6 +112,13 @@ func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
 		if speed>.76:
 			goal = lerp_angle(cap,atan2(-velocity.x,-velocity.z),smoothstep(.0,.56,_release))
 		_release = move_toward(_release,.0,dt*2.58)
+	elif running and speed>.76:
+		# Open the hips into lateral travel without changing the aim or
+		# turning a backpedal into a full reversal.
+		var side := actor.global_basis.x.dot(velocity)/speed
+		var reverse := actor.global_basis.z.dot(velocity)/speed
+		var angle := lerpf(1.16,1.32,smoothstep(3.,9.,speed))
+		goal -= side*angle*smoothstep(.76,3.7,speed)*(1.-smoothstep(.0,.8,reverse))
 	goal = _track(actor,facing,goal,line,speed,locked,dt)
 	guard = move_toward(guard,_strafe*.82,dt*8.)
 	shift = shift.move_toward(Vector3.DOWN*(.073*_strafe),dt*.81)

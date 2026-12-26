@@ -192,28 +192,3 @@ static func guard(chest: Transform3D, clavicle: Basis, shoulder: Vector3,
 	var upper := along(mid,chest.basis.x)
 	var fore := along(offset-mid,chest.basis.x)
 	return [clavicle.inverse()*upper,upper.inverse()*fore]
-
-
-# XYZ is ankle position. W is boot pitch, preserving planted turns at low speed.
-static func stride(phase: float, s: float, speed: float, cadence: float, tilt: float,
-		pace: float, warning: float) -> Vector4:
-	var speed_factor := smoothstep(0,11,speed)
-	var distance := maxf(.6,speed/cadence)
-	# Match stance speed to forward motion. Lift heel first along a cubic arc.
-	var span := minf(.52+.13*speed_factor,distance*.49)
-	var stance := span/distance
-	var path := Vector3(.123*s,.107,0)
-	var pitch := 0.0
-	if phase<stance:
-		var t := phase/stance
-		path.z = (t-.5)*span
-		pitch = .17*(1-smoothstep(.0,.3,t))-.36*smoothstep(.64,1,t)
-		path.y += maxf(pitch*.081,-pitch*.187)
-	else:
-		var t := (phase-stance)/(1-stance)
-		path = Vector3(.123*s,.174,.5*span).bezier_interpolate(
-			Vector3(.146*s,.412+.33*speed_factor,.57),
-			Vector3(.139*s,.158+.26*speed_factor,-.72),
-			Vector3(.123*s,.121,-.5*span),t)
-		pitch = lerpf(-.36,.17,t)-1.0*sin(TAU*.72*t)*sin(PI*t)
-	return Vector4(path.x,path.y,path.z,tilt+pace*pitch*(1.-warning))
