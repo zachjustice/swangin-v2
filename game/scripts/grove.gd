@@ -19,6 +19,7 @@ var outposts := Outposts.new()
 var ridge := Ridge.new()
 var air := Thermal.new()
 var phase := 0
+var practice := false
 
 
 static func out_of_bounds(point: Vector3) -> bool:

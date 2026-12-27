@@ -225,11 +225,46 @@ func angled_landings():
 	grove.free()
 
 
+func dive():
+	var start := Vector3(12,5,0)
+	fall(start)
+	fly(12)
+	var rise := hero.velocity
+	fly(35)
+	var falling := hero.velocity
+	fall(start)
+	hero.dive_held = true
+	fly(12)
+	expect(hero.velocity.is_equal_approx(rise) and not hero.diving,"dive preserves takeoff")
+	var path := preload("res://scripts/swing_path.gd").predict(hero)
+	fly(35)
+	expect(hero.diving and hero.velocity.y<falling.y-6. and is_equal_approx(hero.velocity.x,start.x),
+			"pick up speed in a dive without sacrificing forward travel")
+	fly(1)
+	expect(hero.chest().distance_to(path.points[12])<.02,"dive preview follows the turn at the apex")
+	var down := hero.velocity.y
+	hero.dive_held = false
+	fly(1)
+	expect(not hero.diving and is_equal_approx(hero.velocity.y,down-Climber.GRAVITY*DT),
+			"release preserves momentum")
+	hero.dive_held = true
+	fly(10,Vector3.FORWARD,true)
+	expect(not hero.diving and hero.air_braking and hero.velocity.y>down and hero.velocity.z<-.5,
+			"brake and steer out of a dive")
+	fly(8)
+	hero.launch_hook(hero.chest()+Vector3(0,14,-10))
+	fly(3)
+	expect(hero.hooked and not hero.diving and hero._air_jump,"swing out of a dive")
+	fall(Vector3.DOWN*10.)
+	expect(not hero.diving,"spawn clears dive")
+
+
 func play():
 	hero.player_controlled = true
 	root.add_child(hero)
 	await physics_frame
 	await angled_landings()
+	dive()
 	jump_chain()
 	steering()
 	corrections()

@@ -39,6 +39,7 @@ var _strike := .0
 var _axial := .0
 var _ride := .0
 var _swing_zoom := .0
+var _backswing := .0
 var _turn_weight := .0
 var _turn_lead := .0
 var _lead_angle := .0
@@ -61,7 +62,6 @@ var _priming := false
 var _probe_ray := PhysicsRayQueryParameters3D.new()
 var _guard := PhysicsShapeQueryParameters3D.new()
 var _eye_guard := PhysicsShapeQueryParameters3D.new()
-var _shelters: Array[RID] = []
 var _on_line := false
 var _swing_side := .0
 var _air_turn := .0
@@ -88,16 +88,10 @@ func setup(run: Duel):
 	shell.radius = .247
 	_guard.shape = shell
 	_guard.collision_mask = 1 | Duel.Grove.Forest.Oak.LENS_LAYER
-	for hut: StaticBody3D in get_tree().get_nodes_in_group("shelter"):
-		_shelters.append(hut.get_rid())
-	for pole in session._grove.outposts.poles:
-		_shelters.append(pole.get_rid())
-	_guard.exclude = _shelters
 	_eye_guard.shape = SphereShape3D.new()
-	_eye_guard.exclude = _shelters
 	_eye_guard.collision_mask = _guard.collision_mask
-	_probe_ray.exclude = _guard.exclude
 	_probe_ray.collision_mask = _guard.collision_mask
+	refresh_shelters()
 	current = true
 	_lens.dof_blur_far_enabled = true
 	_lens.dof_blur_far_distance = 2.84
@@ -113,6 +107,17 @@ func setup(run: Duel):
 	title()
 	if DisplayServer.get_name()!="headless":
 		_prime()
+
+
+func refresh_shelters():
+	var shelters: Array[RID] = []
+	for hut: StaticBody3D in get_tree().get_nodes_in_group("shelter"):
+		shelters.append(hut.get_rid())
+	for pole in session._grove.outposts.poles:
+		shelters.append(pole.get_rid())
+	_guard.exclude = shelters
+	_eye_guard.exclude = shelters
+	_probe_ray.exclude = shelters
 
 
 func _prime():
@@ -205,8 +210,8 @@ func start(animate := true):
 	_look = Vector2.ZERO
 	_manual = false
 	_overhead = .0
-	yaw = YAW
-	pitch = PITCH
+	yaw = .0 if session._grove.practice else YAW
+	pitch = .02 if session._grove.practice else PITCH
 	_focus = session.player.position
 	_look_time = 0.
 	_intro = .76 if animate else 0.
@@ -217,6 +222,7 @@ func start(animate := true):
 	_pulse_rate = .0
 	_ride = .0
 	_swing_zoom = .0
+	_backswing = .0
 	_turn_weight = .0
 	_turn_lead = .0
 	_lead_angle = .0
@@ -243,6 +249,9 @@ func start(animate := true):
 
 func _restore(who: int):
 	if who==0:
+		if session._grove.practice:
+			start(false)
+			return
 		recenter()
 		_dolly = .38
 
@@ -326,7 +335,12 @@ func _swing_framing(p: Duel.Climber, turn: float, dt: float):
 	var zoom := smoothstep(7.5,21.,_speed) if swinging else .0
 	_swing_zoom = lerpf(_swing_zoom,zoom,1.-exp(-dt*(8. if swinging else 4.6)))
 	var lead := .0
+	var returning := .0
 	if swinging and not session.free_look and session.lock_index<0:
+		# A return through the same arc comes toward the lens. Ease back
+		# for the line under the boots without reversing the player's aim.
+		var toward := p.velocity.dot(Vector3.BACK.rotated(Vector3.UP,yaw))
+		returning = smoothstep(.5,9.,toward)*smoothstep(4.,10.,p.rope_length)
 		# Include the rest of a fast flick as the swing catches up. Ignore
 		# camera tracking, contact impulses and the vertical part of a dive.
 		var yaw_rate := -(p.swing_turn if p.swing_turn!=.0 else turn)/dt
@@ -335,6 +349,7 @@ func _swing_framing(p: Duel.Climber, turn: float, dt: float):
 		var speed := Vector2(p.velocity.x,p.velocity.z).length()
 		lead = lerpf(steer,signf(look),absf(look))*smoothstep(5.,18.,speed)
 		lead *= (1.-smoothstep(.32,.98,absf(pitch)))*(1.-_strike)
+	_backswing = lerpf(_backswing,returning,1.-exp(-dt*7.))
 	# Ease both the intent and the lateral travel so a full reversal
 	# accelerates smoothly across the player instead of snapping sides.
 	var weight := 1.-exp(-dt*14.)
@@ -422,7 +437,10 @@ func _physics_process(dt: float):
 	var recoil := minf(MAX_PITCH-pitch,impulse*.024*sin(2.*TAU*_impact))
 	var pose := Basis.from_euler(Vector3(pitch+recoil,yaw,_bank))
 	var camera_arm := lerpf(4.99+motion*1.04,ARM,tight)
-	var shoulder := lerpf(1.04-motion*.32,SHOULDER,tight)
+	# Keep the scarf inside a narrow opening shot. Ease back to the
+	# usual shoulder as the player takes off, without turning their aim.
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var shoulder := lerpf(1.04-motion*.32,SHOULDER*minf(1.,aspect/1.33),tight)
 	# Keep a slow swing close. Give back some of the arm as speed builds.
 	var open := smoothstep(3.51,4.34,distance)
 	var riding := open*smoothstep(7.5,13.6,_speed)*smoothstep(4.62,8.7,runner.rope_length) if runner.hooked else .0
@@ -451,8 +469,8 @@ func _physics_process(dt: float):
 		if _look_time>.0:
 			falling *= 1.-smoothstep(.22,.48,absf(pitch))
 	_fall_room = lerpf(_fall_room,falling,1.-exp(-dt*8.))
-	height -= 1.78*_fall_room
-	camera_arm += .94*_fall_room
+	height -= 1.78*_fall_room+1.03*_backswing
+	camera_arm += .94*_fall_room+1.45*_backswing
 	var threshold := session.doorway()
 	_door = move_toward(_door,threshold,dt*6.)
 	shoulder = lerpf(shoulder,DOOR_SHOULDER,_door)
@@ -461,7 +479,7 @@ func _physics_process(dt: float):
 	var pivot := _focus+Vector3.UP*height+pose.x*shoulder
 	var dest := pivot+pose.z*camera_arm
 	var origin := runner.chest()
-	var dropping := not runner.hooked and runner.velocity.y< -3.
+	var dropping := not runner.hooked and runner.velocity.y< -3. and not _framing_ledge()
 	var returning := _offset!=Vector2.ZERO
 	var destination := _clear_arm(origin,dest,runner.velocity,turn_input,dt)
 	if _offset!=Vector2.ZERO:
@@ -502,7 +520,8 @@ func _physics_process(dt: float):
 				var eased := basis.slerp(pose,limit/change)
 				var local := eased.transposed()*(destination-origin)
 				# A pinned eye has no visible shoulder to reframe yet.
-				if not hero_visible or (absf(local.x)<.48*local.z and absf(local.y)<.52*local.z):
+				var lip := _framing_ledge() and _look_time>0. and _frame_limit(local,true)==local
+				if not hero_visible or lip or (absf(local.x)<.48*local.z and absf(local.y)<.52*local.z):
 					pose = eased
 	# A deck can hold the boom horizontal even when the player aims straight up.
 	# Move in along the cleared arm, keeping the manual ray independent of framing.
@@ -520,6 +539,9 @@ func _physics_process(dt: float):
 	var clear := smoothstep(2.72,4.9,distance)
 	var target_fov := lerpf(61.9+motion*8.3-clear*(2.23+motion*2.05),LENS,tight)+impulse*1.9
 	target_fov += 5.3*_swing_zoom
+	if _manual and _arc!=Vector3.ZERO and _framing_ledge():
+		# Keep a steep arm in the lower half of a shallow manual shot.
+		target_fov = maxf(target_fov,minf(88.,100.+2.*rad_to_deg(pitch)))
 	if session.finding_grip():
 		# Widen the shot to show the high bough from below. Ease back after the cast.
 		var up := pose.transposed()*(session.grip_goal()-destination)
@@ -591,10 +613,13 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 	# Keep a moving shoulder above a low branch. When changing sides
 	# in midair, demand a clear chest path through the transition.
 	# A shortening boom on a fast drop must clear the whole arm too.
-	var rail := 2.84 if session.player.grounded else 1.2
+	# At a catch the lip can block the chest while the head stays clear.
+	# Use the same higher path as the manual shoulder slide.
+	var edge := _manual and _framing_ledge()
+	var rail := 2.84 if session.player.grounded or edge else 1.2
 	if hit*length<rail and length>3. and arm.y>.54 and not _manual_drop() and (
 			session.player.grounded or basis.z.dot(arm)>.0):
-		var rise := Vector3.UP*.775
+		var rise := Vector3.UP*(1.02 if edge else .775)
 		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1.:
 			return length
 	return maxf(.0,hit*length-(.076 if hit<1. else .0))
@@ -720,7 +745,7 @@ func _floor_slide(origin: Vector3,arm: Vector3,room: float) -> Vector3:
 	var end := at+Vector2(skid.x,skid.z)
 	var lift := .0
 	var low := false
-	for deck: Vector3 in Duel.Grove.STATIONS:
+	for deck in session._grove.spawn_points:
 		var height := origin.y-deck.y
 		if room<=2.81 and height>.55 and height<1.81:
 			low = low or origin.distance_squared_to(deck)<40.
@@ -927,7 +952,7 @@ func _manual_drop() -> bool:
 func _dropping_past_edge(reach := distance) -> bool:
 	if _on_line or session.player.velocity.y>= -8.:
 		return false
-	var deck: Vector3 = Duel.Grove.STATIONS[session.nearest_pad]
+	var deck := session._grove.spawn_points[session.nearest_pad]
 	var chest := session.player.chest()
 	return chest.y<deck.y and chest.distance_squared_to(deck)<reach*reach
 
@@ -997,14 +1022,18 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 	# The chosen escape can be farther around a fork than we need
 	# this tick. Try a shorter step, especially near the frame edge.
 	var step := prev.angle_to(_arc)
+	var edge := _framing_ledge()
 	var limit := (5.2 if absf(basis.x.dot(prev))>.35 else 10.)*dt
+	# Leave room for the view to turn toward the wall at the same time.
+	if edge:
+		limit = 3.4*dt
 	if step>limit and not _reset:
 		var closer := prev.slerp(_arc,limit/step)
 		# Use the same clearance over the lip as the incoming boom.
 		# Keep easing through a catch even while the eye is pinned.
 		var arm := closer*4.81
 		var clear := _travel(origin,arm)
-		if clear>=arm.length() or (_on_line and distance<1.45):
+		if clear>=arm.length() or (_on_line and distance<1.45) or (edge and clear>=distance):
 			_arc = closer
 			room = clear
 	var adjusted := _arc
@@ -1015,13 +1044,17 @@ func _low_shot(origin: Vector3, desired: Vector3, future: Vector3, dt: float,til
 		eased = minf(eased,move_toward(distance,4.71,30.*dt))
 	# Stay on the longer chase boom when there is still room to ease in.
 	if room>=4.8 and eased>room:
-		room = _travel(origin,adjusted*eased)
+		var extended := _travel(origin,adjusted*eased)
 		# A graze can register only on the longer sweep. Hold the last
 		# angle if the entire boom still fits there.
-		if room<MIN_AUTO_ARM and _sweep(origin,prev*eased)>=1.:
+		if extended<MIN_AUTO_ARM and _sweep(origin,prev*eased)>=1.:
 			_arc = prev
 			adjusted = prev
 			room = eased
+		else:
+			# The shorter sweep already cleared the lip. Keep that reach
+			# when extending it would put the camera behind the branch.
+			room = maxf(room,extended) if edge else extended
 	var angle := atan2(adjusted.x,adjusted.z)
 	# Carry the shoulder offset around the turn, limiting it on vertical climbs.
 	var lateral := clampf(wrapf(atan2(desired.x,desired.z)-yaw,-PI,PI),-.42,.42)
@@ -1099,6 +1132,37 @@ func _spacing(axis: Vector3, ray: Vector3, reach: float) -> float:
 	return value
 
 
+# Tilt the arm independently of the reticle. Sweep to the actual eye
+# and keep the face above the lip as the hands settle onto the branch.
+func _above_lip(origin: Vector3, dt: float) -> Vector3:
+	var rise := Vector3.UP*1.72
+	if _sweep(origin,rise)<1.:
+		return Vector3.ZERO
+	var view := Basis.from_euler(Vector3(pitch,yaw,_bank))
+	var reach := move_toward(distance,MIN_AUTO_ARM,dt*30.)
+	# Ease sideways from the last clear shoulder instead of changing sides in one tick.
+	var side := move_toward(view.x.dot(position-origin),.0,dt*16.)/reach
+	for i in range(4,27):
+		var arm := view*Vector3(side,.04*i,1.).normalized()*reach
+		if _sweep(origin+rise,arm-rise)==1. and not session._view_ray(origin+arm,origin+Vector3.UP*.40):
+			distance = reach
+			hero_occlusion = 1.-smoothstep(1.14,2.36,distance)
+			hero_visible = hero_occlusion<.999
+			return arm
+	return Vector3.ZERO
+
+
+func _can_frame_ledge() -> bool:
+	return auto_pan and not session.free_look and session.lock_index<0 and (not _manual or pitch<.0)
+
+
+func _framing_ledge() -> bool:
+	if not _can_frame_ledge():
+		return false
+	return (session.player as Duel.Climber).grip.mode in [
+		Duel.Climber.SurfaceGrip.Mode.LEDGE,Duel.Climber.SurfaceGrip.Mode.MANTLE]
+
+
 func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2, dt: float) -> Vector3:
 	# Sweep past corners that rays miss. Hold yaw when crossing the anchor.
 	var arm := dest-origin
@@ -1129,7 +1193,14 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 			beyond = motion
 		future = origin+ahead
 		forecast = _travel(future,arm)
-		if ahead.y<-.4 and forecast<remaining:
+		if session.player.grounded and ahead.dot(arm)<.0 and forecast<remaining:
+			# When running at a wall, forecast up to the face. A camera
+			# sweep from inside it can send the lens around an empty corner.
+			var wall := _sweep(origin,ahead)
+			if wall<1.:
+				future = origin+ahead*wall
+				forecast = _travel(future,arm)
+		elif ahead.y<-.4 and forecast<remaining:
 			# The feet will catch the landing before the chest can cross it.
 			# Looking ahead from below the surface would snap the lens under it.
 			var step := _sweep(origin-Vector3.UP*.73,ahead)
@@ -1150,6 +1221,31 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 				arm = nearby
 				remaining = arm.length()
 				break
+	# When looking down at a catch, let the boom round the lip without
+	# steering. Active look input raises just the boom, preserving aim.
+	var edge := _framing_ledge()
+	if _manual:
+		# A shallow boom can meet the bough just before the hands do.
+		# Stay above it for the catch, even if the player has stopped turning.
+		var low := arm.y<1.02 and distance<=MIN_AUTO_ARM
+		var reach := MIN_AUTO_ARM + (30.*dt if _arc!=Vector3.ZERO else .0)
+		var blocked := edge and ((turn!=Vector2.ZERO and distance<=reach) or (low and _arc==Vector3.ZERO))
+		if dropping and (remaining<1.45 or (low and forecast<1.45)) and _can_frame_ledge():
+			blocked = not _dropping_past_edge(arm.length()) and _sweep(origin+Vector3.UP*1.02,arm)==1.
+		if blocked:
+			var lifted := _above_lip(origin,dt)
+			if lifted!=Vector3.ZERO:
+				if edge:
+					_arc = lifted.normalized()
+				return origin+lifted
+	if _manual and edge and minf(remaining,forecast)<MIN_AUTO_ARM:
+		# Avoid changing sides while the view is pinned against the wood.
+		if turn==Vector2.ZERO and (_arc==Vector3.ZERO or hero_visible):
+			_manual = false
+		elif _arc==Vector3.ZERO:
+			# Start from this frame's aim. Subsequent turns move the arm below.
+			_arc = arm.normalized()
+			return _low_shot(origin,arm,future,dt,.0)
 	# During a manual turn keep the viewing ray under the player's control.
 	# A shorter boom can pass a trunk without orbiting back against the mouse.
 	if _manual:
@@ -1194,9 +1290,9 @@ func _clear_arm(origin: Vector3, dest: Vector3, velocity: Vector3, turn: Vector2
 		room = minf(remaining,forecast)
 	# Try dipping below the timber before orbiting around it. Keep that lower
 	# sightline during the entire detour, including the return to chase.
-	var height: float = Duel.Grove.STATIONS[session.nearest_pad].y
+	var height := session._grove.spawn_points[session.nearest_pad].y
 	var high_line := origin.y>height+1.81 and (velocity.y>2. or session.player.hooked)
-	var near_fork := rising or (not session.player.grounded and (origin.y<height-.24 or high_line))
+	var near_fork := edge or rising or (not session.player.grounded and (origin.y<height-.24 or high_line))
 	if _arc!=Vector3.ZERO or (near_fork and room<3.65) or (_on_line and arm.y>-.7 and
 			not session.player.grounded and _masks_head(origin,arm)):
 		_swing_side = .0
@@ -1277,7 +1373,7 @@ func _manual_slide(origin: Vector3, arm: Vector3, reach: float, remaining: float
 func _place_arm(origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float,
 		dropping := _manual_drop()) -> Vector3:
 	var length := maxf(.01,arm.length())
-	var target := maxf(1.5 if _manual else MIN_AUTO_ARM,forecast)
+	var target := maxf(1.5 if _manual and not _framing_ledge() else MIN_AUTO_ARM,forecast)
 	# Judge the lip against the full arm so pulling in cannot slow the retreat.
 	var speed := 30. if _manual or _dropping_past_edge(length) else 21.
 	if dropping and forecast<1.45:
@@ -1403,7 +1499,10 @@ func _track(dt: float):
 		if grip.mode!=Duel.Climber.SurfaceGrip.Mode.FREE:
 			var face := atan2(grip.normal.x,grip.normal.z)
 			yaw += clampf(angle_difference(yaw,face)*5.,-3.8,3.8)*dt
-			pitch = lerpf(pitch,-.16,1.-exp(-4.*dt))
+			var rise := .0
+			if grip.mode==Duel.Climber.SurfaceGrip.Mode.WALL:
+				rise = smoothstep(1.2,6.,session.player.velocity.y)
+			pitch = lerpf(pitch,lerpf(-.16,.39,rise),1.-exp(-4.*dt))
 			return
 		# Follow committed swings. Leave manual aim and strafing alone.
 		var v := session.player.velocity
@@ -1414,6 +1513,12 @@ func _track(dt: float):
 			drop = maxf(drop,.16)
 		# Keep the landing low in frame on high arcs. Recover it after a rescue.
 		var high := smoothstep(10.,31.,session.player.position.y)
+		if session._grove.practice:
+			# The launch ledge and the upper crossings are well above the floor.
+			# Only pitch toward it once the ranger actually starts dropping.
+			high *= smoothstep(5.,24.,-v.y)
+		if (session.player as Duel.Climber).diving:
+			high = maxf(high,smoothstep(6.,24.,-v.y))
 		drop = lerpf(drop,-1.08,high)
 		var catch_up := 4.85 if pitch>.33 and session.player.hooked else 2.3
 		pitch = lerpf(pitch,drop,1.-exp(-catch_up*dt))

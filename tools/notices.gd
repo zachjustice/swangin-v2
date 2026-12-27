@@ -4,7 +4,6 @@ extends SceneTree
 const FONTS := {
 	"Barlow Medium": "barlow-OFL.txt",
 	"Barlow Condensed Semibold": "barlowcondensed-OFL.txt",
-	"Cinzel": "cinzel-OFL.txt",
 	"Lilita One": "Lilita-OFL.txt"
 }
 

@@ -5,12 +5,14 @@ extends RefCounted
 const DEFAULT_LOOK := Vector2i(KEY_CTRL,KEY_LOCATION_LEFT)
 const DEFAULT_CAST := Vector2i(KEY_ALT,KEY_LOCATION_LEFT)
 const DEFAULT_BRAKE := Vector2i(KEY_V,KEY_LOCATION_UNSPECIFIED)
-const ACTIONS := ["free_look","quick_cast","brake"]
+const DEFAULT_DIVE := Vector2i(KEY_X,KEY_LOCATION_UNSPECIFIED)
+const ACTIONS := ["free_look","quick_cast","brake","dive"]
 const FIXED := [KEY_W,KEY_A,KEY_S,KEY_D,KEY_Q,KEY_E,KEY_R,KEY_F,KEY_C,KEY_M]
 
 var free_look := DEFAULT_LOOK
 var quick_cast := DEFAULT_CAST
 var brake := DEFAULT_BRAKE
+var dive := DEFAULT_DIVE
 
 
 static func physical(event: InputEventKey) -> Vector2i:
@@ -51,6 +53,7 @@ func reset():
 	free_look = DEFAULT_LOOK
 	quick_cast = DEFAULT_CAST
 	brake = DEFAULT_BRAKE
+	dive = DEFAULT_DIVE
 
 
 func restore(config: ConfigFile):
@@ -68,3 +71,7 @@ func restore(config: ConfigFile):
 		assign("quick_cast",cast)
 	if stop is Vector2i and stop!=free_look and stop!=quick_cast:
 		assign("brake",stop)
+	# Keep the swapped key if an older save already used X for another action.
+	var plunge: Variant = config.get_value("bindings","dive",dive)
+	if plunge is Vector2i and plunge not in [free_look,quick_cast,brake]:
+		assign("dive",plunge)

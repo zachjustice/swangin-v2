@@ -2,6 +2,8 @@
 .godot/
 *.blend[0-9]*
 build/
+/docs/review/*.jpg
+!/docs/review/explorer-cast.jpg
 .env
 .env.*
 !.env.example

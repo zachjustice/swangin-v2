@@ -28,10 +28,15 @@ var best := 0
 var knockouts := 0
 
 
-func _init():
+func _init(practice_settings: ConfigFile = null):
+	# Practice can use the current controls and ranger without writing to the player's save.
+	if practice_settings:
+		restore(practice_settings)
+		return
 	active = (DisplayServer.get_name()!="headless" and Engine.get_write_movie_path().is_empty()
 		and not OS.get_cmdline_args().has("--script") and not OS.get_cmdline_user_args().has("--no-save")
-		and not OS.get_cmdline_user_args().has("--profile-arena"))
+		and not OS.get_cmdline_user_args().has("--profile-arena")
+		and not OS.get_cmdline_user_args().has("--canyon"))
 	if not active:
 		return
 	var config := ConfigFile.new()

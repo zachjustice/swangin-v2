@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_disabled, blend_mix, depth_draw_never;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, blend_mix, depth_draw_never;
+#include "res://shaders/surface.gdshaderinc"
 
 uniform sampler2D turbulence : source_color, filter_linear_mipmap, repeat_enable;
 uniform float stream = 1.;
@@ -23,8 +24,8 @@ void fragment() {
 	foam *= .74+.26*smoothstep(.0,.12,y);
 	vec3 blue = mix(vec3(.029,.156,.217),vec3(.86,.945,1.),foam);
 	ALBEDO = blue;
-	ROUGHNESS = .51;
-	SPECULAR = .41;
+	surface_detail(WATER_MAP,a,VERTEX,.75,.28*foam,NORMAL,ROUGHNESS);
+	SPECULAR = .35;
 	EMISSION = blue*.109;
 	float separate = .56+.44*froth;
 	ALPHA = (.25+.65*foam)*edge*(1.-smoothstep(.61,.99,y))*

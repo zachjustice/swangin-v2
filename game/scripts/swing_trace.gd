@@ -4,7 +4,11 @@ extends MeshInstance3D
 
 const SwingPath := preload("res://scripts/swing_path.gd")
 const Duel := preload("res://scripts/duel.gd")
+const MARK_SPACING := 4. # Metres along the flight.
+const MARK_SLOTS := 32 # 3 s at 42 m/s needs 31.
 var segment_count := 0
+var returning := false
+var turn_distance := .0
 var hit_normal := Vector3.ZERO
 var blocked := false
 var release_marker: MeshInstance3D
@@ -21,7 +25,7 @@ func _init():
 	_ink.shader = preload("res://shaders/swing_trace.gdshader")
 	material_override = _ink
 	# Each pair of edges is shared with the next strip. Half steps round
-	# the bends and the final quad carries the landing ring or impact X.
+	# the bends and the quads carry the tip and distance marks.
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var spans := 2*(SwingPath.MAX_STEPS+1)
@@ -31,10 +35,11 @@ func _init():
 		if i<spans:
 			for index in [0,1,2,2,1,3]:
 				strip.add_index(i*2+index)
-	for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2.ONE]:
-		strip.add_vertex(Vector3(corner.x,corner.y,1))
-	for index in [0,1,2,2,1,3]:
-		strip.add_index((spans+1)*2+index)
+	for i in MARK_SLOTS+1:
+		for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2.ONE]:
+			strip.add_vertex(Vector3(corner.x,corner.y,i+1))
+		for index in [0,1,2,2,1,3]:
+			strip.add_index((spans+1)*2+4*i+index)
 	mesh = strip.commit()
 	# A normal swing still takes one forecast and one draw call.
 	if "--release-preview" in OS.get_cmdline_user_args():
@@ -52,6 +57,19 @@ func _ready():
 	# Tether places the cable on the interpolated palm between physics steps.
 	process_priority = 1
 	set_process(release_marker!=null and rope!=null)
+	visibility_changed.connect(_clear_hidden_turn)
+
+
+func _clear_hidden_turn():
+	# Pause can hide the trace between physics steps.
+	if not is_visible_in_tree():
+		_rope_turn()
+
+
+func _rope_turn(tip := Vector4.ZERO, leg := Vector3.ZERO):
+	if rope:
+		rope.set_instance_shader_parameter(&"turn_tip",tip)
+		rope.set_instance_shader_parameter(&"turn_leg",leg)
 
 
 func _process(_dt: float):
@@ -91,6 +109,9 @@ func prime(at: Vector3):
 func update_path(run: Duel):
 	_clearance = .0
 	segment_count = 0
+	var was_returning := returning
+	returning = false
+	turn_distance = .0
 	hit_normal = Vector3.ZERO
 	blocked = false
 	var hero := run.player as Duel.Climber
@@ -106,15 +127,37 @@ func update_path(run: Duel):
 			release_marker.hide()
 		hide()
 		return
-	segment_count = points.size()-1
-	hit_normal = flight.normal
+	var turn := flight.first_return() if hero.hooked else 0
+	returning = turn>0
+	segment_count = turn if returning else points.size()-1
+	hit_normal = Vector3.ZERO if returning else flight.normal
 	blocked = hit_normal!=Vector3.ZERO and hit_normal.y<cos(hero.floor_max_angle)
 	if release_marker:
 		release_marker.visible = hero.hooked and _preview(run,flight)
 	# The mesh itself contains sample indices. Cull against the actual curve.
 	var bounds := AABB(points[0],Vector3.ZERO)
-	for point in points:
-		bounds = bounds.expand(point)
+	var marks := PackedFloat32Array()
+	var distance := .0
+	for i in range(1,segment_count+1):
+		bounds = bounds.expand(points[i])
+		var length := points[i-1].distance_to(points[i])
+		var target := MARK_SPACING*(marks.size()+1)
+		# Even at full speed one sample travels at most 2.1 m.
+		if distance+length>=target:
+			# The shader's quadratic spans are centred on half steps.
+			marks.append(i-.5+(target-distance)/length)
+		distance += length
+	if returning:
+		turn_distance = distance
+		var tip := points[segment_count]
+		# Match the incoming leg and size used by the ribbon's turn glyph.
+		var radius := smoothstep(.4,1.1,points[0].distance_to(tip))
+		_rope_turn(Vector4(tip.x,tip.y,tip.z,radius),tip-points[maxi(segment_count-4,0)])
+	elif was_returning:
+		_rope_turn()
+	marks.resize(MARK_SLOTS)
+	_ink.set_shader_parameter("marks",marks)
+	_ink.set_shader_parameter("returning",returning)
 	custom_aabb = bounds.grow(1.)
 	points.resize(SwingPath.MAX_STEPS+1)
 	_ink.set_shader_parameter("path",points)
@@ -167,12 +210,15 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 		if camera.is_position_in_frustum(aim) and pixel.distance_to(camera.unproject_position(aim))<radius+18.:
 			return false
 	# Leave the held outcome clear.
-	if held.contact_tick and camera.is_position_in_frustum(held.points[-1]):
-		if pixel.distance_to(camera.unproject_position(held.points[-1]))<radius+box.size.y*.023:
+	var tip := held.points[segment_count]
+	if (held.contact_tick or returning) and camera.is_position_in_frustum(tip):
+		var extent := .042 if returning else .023
+		if pixel.distance_to(camera.unproject_position(tip))<radius+box.size.y*extent:
 			return false
 	var gap := radius+box.size.y*.004
 	var last := Vector2.INF
-	for point in held.points:
+	for i in segment_count+1:
+		var point := held.points[i]
 		if camera.is_position_behind(point):
 			last = Vector2.INF
 			continue

@@ -6,7 +6,9 @@ signal recenter
 signal view_selected(index: int)
 signal tuning_changed(key: String, delta: int)
 signal hover
+const Canyon := preload("res://scripts/canyon.gd")
 const Chase := preload("res://scripts/chase.gd")
+const SwingTrace := preload("res://scripts/swing_trace.gd")
 const Duel := preload("res://scripts/duel.gd")
 const ArenaKeys := Duel.ArenaKeys
 const Grip := Duel.Climber.SurfaceGrip.Mode
@@ -38,6 +40,7 @@ enum Page { TITLE, PLAY, PAUSE, GUIDE, OPTIONS, MOVEMENT, BINDINGS, FINISH }
 var page := Page.TITLE
 var session: Duel
 var _hero: Explorer
+var _trace: SwingTrace
 var controller
 var book: Logbook
 var elapsed := 0.
@@ -84,8 +87,9 @@ var _ko_feed := []
 var _warm := true
 
 
-func setup(run: Duel, preferences: Logbook, rig: Explorer):
+func setup(run: Duel, preferences: Logbook, rig: Explorer, trace: SwingTrace):
 	_hero = rig
+	_trace = trace
 	session = run
 	book = preferences
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -94,6 +98,7 @@ func setup(run: Duel, preferences: Logbook, rig: Explorer):
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	session.scored.connect(_score)
 	session.restored.connect(_restore)
+	session.practice_reset.connect(change.bind(Page.PLAY))
 	session.grappled.connect(_grappled)
 	session.dashed.connect(func(i):
 		if i==0: _has_dashed=true)
@@ -117,10 +122,11 @@ func change(to: Page):
 	_boxes.clear()
 	_show_scores = false
 	match page:
-		Page.TITLE: _items.assign(["play","guide","options","quit"])
+		Page.TITLE: _items.assign(["play","canyon","guide","options","quit"])
 		Page.PLAY:
 			_items.clear()
 			if from!=Page.PAUSE or not session.started:
+				_notice = ""
 				_notice_time = 0.
 				_award = .0
 				_flash = .0
@@ -146,6 +152,9 @@ func change(to: Page):
 		Page.GUIDE: _items.assign(["back"])
 		Page.OPTIONS:
 			_items.assign(["goal","difficulty","assist","movement","camera","swing_view","sensitivity","bindings","sound","music","fullscreen","quality","back"])
+			if session._grove.practice:
+				_items.erase("goal")
+				_items.erase("difficulty")
 			if from==Page.MOVEMENT:
 				_selected = _items.find("movement")
 			elif from==Page.BINDINGS:
@@ -205,7 +214,7 @@ func _recovery(dt: float):
 		return
 	if _recover_time>.0:
 		_recover_time += dt
-		var level := maxf(.0,Duel.Grove.STATIONS[session.nearest_pad].y)
+		var level := maxf(.0,session._grove.spawn_points[session.nearest_pad].y)
 		if p.grounded and (_return_pad<0 or p.position.y>=level-.86):
 			_learned_recovery = true
 			_recover_time = .0
@@ -237,7 +246,7 @@ func _process(dt: float):
 		if not _jump_ready and hero._air_jump and hero.hooked:
 			_jump_flash = .36
 		_jump_ready = hero._air_jump
-		_score_ink = minf(_score_clearance(),_score_ink+dt*3.8)
+		_score_ink = .0 if session._grove.practice else minf(_score_clearance(),_score_ink+dt*3.8)
 		_notice_time = maxf(0.,_notice_time-dt)
 		_award = maxf(.0,_award-dt)
 		_flash = maxf(.0,_flash-dt)
@@ -356,10 +365,6 @@ func _input(event: InputEvent):
 				if _items.is_empty():
 					return
 				_choose(_selected)
-			KEY_X:
-				if page!=Page.PAUSE:
-					return
-				action.emit("quit")
 			_:
 				return
 		get_viewport().set_input_as_handled()
@@ -601,9 +606,10 @@ func _title():
 	var center := Vector2(size.x*.25,size.y*.5)
 	_wordmark("CANOPY",center+Vector2(0,-143),117)
 	_wordmark("ADVENTURE",center+Vector2(0,-71),76)
-	for i in 4:
-		var p := center+Vector2(-139,6+57*i)
-		_row(["ENTER ARENA","HOW TO PLAY","SETTINGS","QUIT"][i],p,292,"",27,53.)
+	var labels := ["THREE OAKS  ·  ARENA","HIGH CANYON  ·  PRACTICE","HOW TO PLAY","SETTINGS","QUIT"]
+	for i in labels.size():
+		var p := center+Vector2(-139,-3+56*i)
+		_row(labels[i],p,292,"",27,53.)
 	_animal_picker()
 	if book.knockouts:
 		var record := "%d  KOs       %d  WINS       %d  BEST STREAK"%[book.knockouts,book.wins,book.best]
@@ -614,42 +620,56 @@ func _pause():
 	_edge()
 	var start := Vector2(size.x*.099,size.y*.5)
 	_text("Paused",start+Vector2(-5,-153),52,IVORY,false,false,HEADLINE)
+	var retry := "RESET ROOM" if session._grove.practice else "RESTART ARENA"
 	for i in 6:
-		_row(["RESUME","RESTART ARENA","HOW TO PLAY","SETTINGS","MAIN MENU","QUIT GAME"][i],start+Vector2(0,-87+i*48),322,"",24,48)
+		_row(["RESUME",retry,"HOW TO PLAY","SETTINGS","MAIN MENU","QUIT GAME"][i],start+Vector2(0,-87+i*48),322,"",24,48)
+
+
+func _reset_action() -> String:
+	return "reset the room" if session._grove.practice else "respawn"
 
 
 func _guide():
 	_shade()
 	var c := size*.5
 	_text("How to play",c+Vector2(0,-273),44,IVORY,true,false,HEADLINE)
-	_text("Reach %d m/s and hit a slower rival for a knockout."%Duel.LETHAL_SPEED,c+Vector2(0,-222),22,IVORY,true,false,TYPE)
-	_text("You both bounce if speeds differ by %.1f m/s or less, or if either player has a shield."%Duel.TIE_SPEED,c+Vector2(0,-191),19,PALE,true,false,TYPE)
+	if session._grove.practice:
+		_text("Chain the hanging blocks or run up a canyon wall.",c+Vector2(0,-222),22,IVORY,true,false,TYPE)
+		_text("Hold forward to go over the rim. Ease off to hang on.",c+Vector2(0,-191),19,PALE,true,false,TYPE)
+	else:
+		_text("Reach %d m/s and hit a slower rival for a knockout."%Duel.LETHAL_SPEED,c+Vector2(0,-222),22,IVORY,true,false,TYPE)
+		_text("You both bounce if speeds differ by %.1f m/s or less, or if either player has a shield."%Duel.TIE_SPEED,c+Vector2(0,-191),19,PALE,true,false,TYPE)
 	var controls := [
 		["HOLD LEFT MOUSE  /  F","Swing. Release to coast or press Space to jump."],
 		["W A S D","Move or climb. S steers back, even on a rope."],
 		["SPACE","Double jump. Grapple for another air jump."],
 		["HOLD "+ArenaKeys.label(book.bindings.brake).to_upper(),"Brake a swing or glide without spending a jump."],
+		["HOLD "+ArenaKeys.label(book.bindings.dive).to_upper(),"Dive on the way down. Release to fall freely."],
 		["ON A LEDGE","W pulls up. S drops. Jump while shimmying."],
 		["Q   /   E   /   WHEEL","Shorten or lengthen the rope. Reel in to climb."],
 		["MOUSE    /    TAP C","Aim and steer a swing. C finds a grip or recenters."],
 		["C  +  1   /   2   /   3","Switch between Steady, Banked and Look ahead."],
 		["HOLD "+ArenaKeys.label(book.bindings.free_look).to_upper(),"Look around without turning or steering."],
 		["SHIFT    /    HOLD RMB","Dash. Hold right mouse to track a rival."],
-		["TAB    /    R","Check the standings. Press R to respawn."],
+		["TAB    /    R","Check the standings. Press R to %s."%_reset_action()],
 		["ESC    /    M    /    F11","Pause, mute sound or toggle fullscreen."],
 	]
 	if _using_pad():
+		if session._grove.practice:
+			_text("Aim a little higher. On each rise, release RT and squeeze it again.",
+					c+Vector2(0,-161),21,MINT,true,false,TYPE)
 		controls = [
 			["HOLD RT","Swing. Release to coast or press A to jump."],
 			["LEFT STICK","Move or climb. Pull back to steer backward."],
 			["A","Double jump. Grapple for another air jump."],
 			["HOLD B","Brake a swing or glide without spending a jump."],
+			["HOLD LEFT STICK IN","Dive on the way down. Release to fall freely."],
 			["ON A LEDGE","Up climbs over. Down drops. Jump while shimmying."],
 			["X","Dash where you steer or straight ahead."],
 			["LB    /    RB","Shorten or lengthen the rope. Reel in to climb."],
 			["RIGHT STICK","Aim and steer a swing. Click to recenter."],
 			["HOLD LT","Track a rival. Aim a dash at close range."],
-			["VIEW    /    HOLD Y","Check the standings. Hold Y to respawn."],
+			["VIEW    /    HOLD Y","Check the standings. Hold Y to %s."%_reset_action()],
 			["MENU    /    B","Pause or resume. Press B to go back."],
 		]
 	else:
@@ -662,11 +682,12 @@ func _guide():
 		_guide_row(c,-60,[cast.to_upper()+"  +  R   /   F","Reach higher with R or recover from a fall with F."])
 		draw_line(c+Vector2(-362,-42),c+Vector2(362,-42),Color(PALE,.29),1.,true)
 	for i in controls.size():
-		_guide_row(c,-130+i*36 if _using_pad() else -15+i*24,controls[i])
+		_guide_row(c,-130+i*33 if _using_pad() else -16+i*22,controls[i])
 	_row("BACK",c+Vector2(-342,292),225)
 	var key := c+Vector2(-65,281)
 	draw_line(key+Vector2.LEFT*14.,key+Vector2.RIGHT*14.,MINT,3.,true)
-	_text("Flight path",key+Vector2(24,6),18,IVORY,false,false,TYPE)
+	draw_polyline(PackedVector2Array([key+Vector2(-3,-6),key+Vector2(5,0),key+Vector2(-3,6)]),MINT,3.,true)
+	_text("Every %d m"%SwingTrace.MARK_SPACING,key+Vector2(24,6),18,IVORY,false,false,TYPE)
 	key.x += 158.
 	draw_line(key+Vector2.LEFT*30.,key+Vector2.LEFT*6.,MINT,3.,true)
 	draw_circle(key,6.,MINT,false,2.5,true)
@@ -675,7 +696,7 @@ func _guide():
 	draw_line(key+Vector2.LEFT*30.,key,Color("ff394c"),3.,true)
 	_collision_mark(key)
 	_text("Too steep",key+Vector2(16,6),18,IVORY,false,false,TYPE)
-	_text("First contact only. You can still slip.",c+Vector2(132,314),18,PALE,true,false,TYPE)
+	_text("The path ends at the first hit or U-turn.",c+Vector2(132,314),18,PALE,true,false,TYPE)
 
 
 func _guide_row(c: Vector2,y: float,row: Array):
@@ -702,11 +723,15 @@ func _settings():
 		["FULLSCREEN","On" if book.fullscreen else "Off"],
 		["RENDER QUALITY",Display.LABELS[book.quality]],
 	]
+	var spacing := 35.
+	if session._grove.practice:
+		options = options.slice(2)
+		spacing = 42.
 	for i in options.size():
-		_row(options[i][0],c+Vector2(-222,-210+i*35),462,options[i][1],22,35.)
+		_row(options[i][0],c+Vector2(-222,-210+i*spacing),462,options[i][1],22,spacing)
 	var tip := ""
 	if _items[_selected]=="quality":
-		tip = ["Matches 3D detail to your display size.","Reduces the 3D resolution for smoother motion.","Renders at full resolution. Best on a fast GPU."][book.quality]
+		tip = ["Matches 3D detail to your display size.","Fewer effects and no motion blur for smoother play.","Renders at full resolution. Best on a fast GPU."][book.quality]
 	elif _items[_selected]=="movement":
 		tip = "Tune air control, braking, climbing and the flight path."
 	elif _items[_selected]=="swing_view":
@@ -715,7 +740,9 @@ func _settings():
 	elif _items[_selected]=="camera":
 		tip = "Follow your path when you stop moving the camera."
 	elif _items[_selected]=="bindings":
-		tip = "Rebind free look, quick cast and the air brake."
+		tip = "Rebind free look, quick cast, air brake and dive."
+	elif session._grove.practice:
+		tip = "Changes last until you close High Canyon."
 	elif _caller==Page.PAUSE:
 		tip = "Round target and rivals apply to the next round."
 	_text(tip,c+Vector2(0,218),17,PALE,true,false,TYPE)
@@ -732,20 +759,21 @@ func _bindings():
 		["FREE LOOK","Look around without turning or steering."],
 		["QUICK CAST","Hold and tap a direction to grab or switch branches."],
 		["AIR BRAKE","Hold to slow a swing or glide through the air."],
+		["DIVE","Hold in freefall to pick up speed."],
 	]
 	for i in rows.size():
 		var key := _items[i]
 		var value := "Press a key…" if _binding==key else ArenaKeys.label(book.bindings.get(key))
-		_row(rows[i][0],c+Vector2(-222,-126+i*85),462,value,24,45.)
-		_text(rows[i][1],c+Vector2(-222,-85+i*85),18,PALE,false,false,TYPE)
+		_row(rows[i][0],c+Vector2(-222,-133+i*74),462,value,24,45.)
+		_text(rows[i][1],c+Vector2(-222,-95+i*74),18,PALE,false,false,TYPE)
 	var tip := "Choose another action’s key to swap the two."
 	if _binding!="":
 		tip = "Use an unused letter, number, Ctrl or "+OS.get_keycode_string(KEY_ALT)+". Esc cancels."
 		if _key_error:
 			tip = "Key unavailable. "+tip
-	_text(tip,c+Vector2(0,141),18,EMBER if _binding!="" else MINT,true,false,TYPE)
-	_row("BACK",c+Vector2(-222,201),153,"",23)
-	_row("RESET DEFAULTS",c+Vector2(42,201),201,"",23)
+	_text(tip,c+Vector2(0,165),18,EMBER if _binding!="" else MINT,true,false,TYPE)
+	_row("BACK",c+Vector2(-222,219),153,"",23)
+	_row("RESET DEFAULTS",c+Vector2(42,219),201,"",23)
 
 
 func _movement():
@@ -895,7 +923,7 @@ func _reticle(c: Vector2):
 				var across := absf(camera.unproject_position(other.chest()).x-c.x)
 				ink = minf(ink,maxf(smoothstep(2.57,5.41,gap),smoothstep(68.,151.,across)))
 		if ink>.01:
-			_text("%d m"%reel,c+Vector2(0,34),19,Color(line,ink),true,true)
+			_text("ROPE  %d m"%reel,c+Vector2(0,34),18,Color(line,ink),true,true)
 		draw_arc(c,10.,PI,TAU,20,Color(INK,.63),4.,true)
 		draw_arc(c,10.,PI,TAU,20,line,2.,true)
 	if able and not lock:
@@ -916,6 +944,8 @@ func _reticle(c: Vector2):
 			above = camera.unproject_position(rival.position+Vector3.UP*2.26)
 		var chest := Vector2.INF
 		var selected := i==session.lock_index
+		if session._grove.practice and not selected and hero.position.distance_to(rival.position)>13.:
+			continue
 		if above.is_finite() and (selected or danger>0.):
 			chest = camera.unproject_position(rival.chest())
 		var under_score := above.y<73. and absf(above.x-c.x)<PLATE_HALF+4. and _score_ink>.25
@@ -1091,7 +1121,7 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 	var p := session.player as Duel.Climber
 	var ink := smoothstep(.0,.08,_recover_time)*(1.-smoothstep(3.45,3.8,_recover_time))
 	var station := _return_pad if _return_pad>=0 else session.nearest_pad
-	var deck: Vector3 = Duel.Grove.STATIONS[station]
+	var deck := session._grove.spawn_points[station]
 	# Both low perches sit beneath the main route. Stay on the line until
 	# the player is high enough to reach a landing.
 	var level := maxf(.0,deck.y)
@@ -1172,7 +1202,10 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 	var p := session.player as Duel.Climber
 	if session.quick_miss>.0 and not pad:
 		var alpha := smoothstep(.0,.16,session.quick_miss)
-		_text("NO CLEAR BRANCH",Vector2(c.x,bottom),21,Color(EMBER,alpha),true,true)
+		_text("NO CLEAR GRIP" if session._grove.practice else "NO CLEAR BRANCH",Vector2(c.x,bottom),21,Color(EMBER,alpha),true,true)
+		return
+	if session._grove.practice:
+		_practice_hint(c.x,bottom,pad,p)
 		return
 	if not p.hooked and _grapple_hint>.0:
 		if pad:
@@ -1206,6 +1239,38 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 		_hint(c.x-136,bottom,"LT" if pad else "RMB","TRACK RIVAL",_tracking_hint)
 	if not _learned_switch:
 		_hint(c.x+115,bottom,"X" if pad else "SHIFT","DASH INTO RIVALS",_dash_hint)
+
+
+func _practice_hint(x: float, y: float, pad: bool, p: Duel.Climber):
+	if p.hooked:
+		var rising := p.in_window()
+		if Canyon.approaching_pad(p):
+			var jump := "JUMP TO PAD" if rising else "JUMP TO PAD ON THE RISE"
+			_hint(x,y,"A" if pad else "SPACE",jump,1.,EMBER if rising else IVORY)
+			return
+		var key := _grip_label(pad)
+		var action_text := "RELEASE TO COAST" if rising else "HOLD TO SWING"
+		if pad and rising:
+			_hint(x,y,key,"RELEASE & SQUEEZE FOR NEXT BLOCK",1.,MINT)
+		elif session.quick_hook and not pad and (rising or p.hang_time>1.):
+			var transfer := "TAP FOR NEXT GRIP" if rising else "TAP ON THE RISE"
+			_hint(x-117,y,key,action_text,1.,EMBER if rising else IVORY)
+			_hint(x+126,y,"W",transfer,1.,MINT if rising else IVORY)
+		else:
+			_hint(x,y,key,action_text,1.,EMBER if rising else IVORY)
+	elif not p.grounded and p.air_time>.18:
+		var dive := "LS CLICK" if pad else ArenaKeys.label(book.bindings.dive).to_upper()
+		var brake := "B" if pad else ArenaKeys.label(book.bindings.brake).to_upper()
+		_hint(x-85,y,dive,"HOLD TO DIVE",1.,EMBER if p.diving else IVORY)
+		_hint(x+98,y,brake,"BRAKE",1.,MINT if p.air_braking else IVORY)
+	elif p.grounded and Canyon.facing_out(p.position,-get_viewport().get_camera_3d().basis.z):
+		_hint(x,y,"RS" if pad else "C","TURN TO SWING BACK",1.,MINT)
+	elif pad:
+		_hint(x-99,y,"RT","HOLD TO SWING",1.,MINT)
+		_hint(x+100,y,"A","JUMP",1.)
+	else:
+		_quick_cast_hint(x-120,y,1.,false)
+		_hint(x+131,y,"LMB","HOLD TO GRAPPLE",1.)
 
 
 func _feed(right: float):
@@ -1250,6 +1315,21 @@ func _view_hint(pad: bool):
 		_text("MENU    PAUSE" if pad else "ESC    PAUSE       HOLD C    CAMERA MODES",Vector2(43,74),16,IVORY,false,true)
 
 
+func _scoreboard(c: Vector2):
+	var goal := "ENDLESS" if session.target==0 else "FIRST TO %d KOs"%session.target
+	var plate := Rect2(c.x-PLATE_HALF,12,PLATE_HALF*2.,56)
+	var ink := Color(DARK,_score_ink)
+	_pill(Rect2(plate.position+Vector2.DOWN*5,plate.size),Color(DARK,_score_ink*_score_ink))
+	_pill(plate,Color(IVORY,_score_ink))
+	_text(goal,Vector2(c.x,31),16,ink,true)
+	for i in 4:
+		var x := c.x+(i-1.5)*106.
+		var col := session.actors[i].tint
+		draw_circle(Vector2(x-39,48),7,Color(col,_score_ink),true,-1.,true)
+		_text(TEAM[i].to_upper(),Vector2(x-8,55),18,ink,true)
+		_text(str(session.scores[i]),Vector2(x+33,56),21,ink,true,false,HEADLINE)
+
+
 func _hud():
 	if session.intro>.21:
 		return
@@ -1263,22 +1343,18 @@ func _hud():
 	var pad := _using_pad()
 	if _show_scores or (controller and controller.scores):
 		_shade()
-		_text("Three Oaks",c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
+		_text("High Canyon" if session._grove.practice else "Three Oaks",c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
 		_ranking(c+Vector2(-174,-58))
 		return
-	var goal := "ENDLESS" if session.target==0 else "FIRST TO %d KOs"%session.target
-	var plate := Rect2(c.x-PLATE_HALF,12,PLATE_HALF*2.,56)
-	var ink := Color(DARK,_score_ink)
-	_pill(Rect2(plate.position+Vector2.DOWN*5,plate.size),Color(DARK,_score_ink*_score_ink))
-	_pill(plate,Color(IVORY,_score_ink))
-	_text(goal,Vector2(c.x,31),16,ink,true)
-	for i in 4:
-		var x := c.x+(i-1.5)*106.
-		var col := session.actors[i].tint
-		draw_circle(Vector2(x-39,48),7,Color(col,_score_ink),true,-1.,true)
-		_text(TEAM[i].to_upper(),Vector2(x-8,55),18,ink,true)
-		_text(str(session.scores[i]),Vector2(x+33,56),21,ink,true,false,HEADLINE)
-	_feed(right)
+	if session._grove.practice:
+		_text("HIGH CANYON",Vector2(right-55,45),21,IVORY,true,true)
+		var reset := "HOLD Y   RESET" if pad else "R   RESET"
+		if not pad and session._quick_held:
+			reset = "R   HIGH GRIP" if not session.quick_cast_needs_release() else ""
+		_text(reset,Vector2(right-55,68),17,MINT,true,true)
+	else:
+		_scoreboard(c)
+		_feed(right)
 	if p.dead:
 		var dark := 1.-smoothstep(.0,.48,p.death_left)
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.01,.023,.023,.89*dark))
@@ -1312,15 +1388,18 @@ func _hud():
 		_text("X" if pad else "SHIFT",Vector2(right-90,bottom-1),17,PALE,true,true)
 	draw_line(Vector2(right-108,bottom+9),Vector2(right,bottom+9),INK,5.,true)
 	draw_line(Vector2(right-108,bottom+9),Vector2(right-108+boost*108,bottom+9),MINT if boost==1. else IVORY,3.,true)
+	if _trace.returning:
+		var turn := "TURN IN  %d m"%ceili(_trace.turn_distance) if _trace.turn_distance>1. else "TURNING"
+		_text(turn,Vector2(46,bottom-49),19,MINT,false,true)
 	if p.protection>0.:
-		_text("SHIELDED",Vector2(46,bottom-53),18,MINT,false,true)
+		_text("SHIELDED",Vector2(46,bottom-(76 if _trace.returning else 53)),18,MINT,false,true)
 	if session.state==Duel.ACTIVE:
 		_view_hint(pad)
 		_reticle(c)
 		if session.free_look:
 			_text("FREE LOOK",c+Vector2(0,57),17,MINT,true,true)
 	if controller and controller.reset_fraction>.0:
-		_text("HOLD Y TO RESPAWN",c+Vector2(0,104),18,IVORY,true,true)
+		_text("HOLD Y TO "+_reset_action().to_upper(),c+Vector2(0,104),18,IVORY,true,true)
 		draw_line(c+Vector2(-66,115),c+Vector2(66,115),INK,5.,true)
 		draw_line(c+Vector2(-66,115),c+Vector2(-66+132*controller.reset_fraction,115),EMBER,3.,true)
 	elif p.grip.mode!=Grip.FREE:

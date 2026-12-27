@@ -1,6 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-#include "res://shaders/sunlit.gdshaderinc"
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 
 instance uniform vec4 sunset = vec4(0.);
 varying vec3 p;
@@ -31,4 +31,7 @@ void fragment() {
 		float mist = sunset.w*shade*(.09+.91*depth);
 		EMISSION = mist*(vec3(.015,.056,.096)+ALBEDO*vec3(.0,.063,.139));
 	}
+	vec2 wall = abs(face.x)>abs(face.z) ? p.zy : p.xy;
+	vec2 uv = abs(face.y)>.65 ? p.xz : wall;
+	surface_detail(grass>.5 ? MOSS_MAP : STONE_MAP,uv*.11,VERTEX,.82,.0,NORMAL,ROUGHNESS);
 }

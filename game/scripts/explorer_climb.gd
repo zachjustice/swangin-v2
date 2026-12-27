@@ -17,6 +17,7 @@ var balance := .0
 var hip := Vector3.ZERO
 var lean := .0
 var twist := .0
+var roll := .0
 var look := Vector3.ZERO
 var mantle := .0
 var _ledge := .0
@@ -167,7 +168,11 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, clock: float,
 	shift.x += .24*(_corner.x-_corner.y)
 	# Stay within reach of the trunk even when it recedes behind a limb.
 	shift.z += lerpf(.11,-.09,smoothstep(.71,.87,_slope))*sqrt(maxf(_corner.x,_corner.y))
-	twist = .30*gait-.35*fold
+	# As a palm passes below the shoulder, reach up on the other
+	# side. Follow the actual distance on the bark so a stop holds.
+	var stroke := sin(TAU*(phase-.062))*_travel.y*(1.-_ledge)
+	roll = .167*stroke
+	twist = .30*gait-.35*fold-.10*stroke
 	look = Vector3(.27+.24*_travel.y-.53*fold,-.46*_travel.x-.12*gait,.069*gait)
 	var lip := rig.to_local(grip.lip) if rim else Vector3(0,1.80,-.54)
 	var crown := lip

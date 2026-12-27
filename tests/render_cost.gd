@@ -6,16 +6,17 @@ const FRAMES := 68
 const TRIALS := [
 	"Reference", "No ridge", "No basin", "No mist", "No particles",
 	"No rigs", "No foliage", "No cast shadows", "No AO", "No shafts",
-	"No glow", "2 shadows", "Shadow edges", "2x MSAA", "No MSAA",
+	"No glow", "No SSR", "No contacts", "No motion blur", "2 shadows", "Shadow edges", "2x MSAA", "No TAA",
 	"90% internal", "82% internal", "2x and 90%", "Reference"
 ]
 const RETINA := ["Native", "Bilinear", "FSR", "MetalFX", "MetalFX time", "FSR2", "MetalFX 2x", "FSR 2x", "MetalFX high", "MetalFX low", "FSR high", "MetalFX time low"]
-const COST := ["Reference", "No decks", "No trees", "No brush","Short range", "No rigs", "No rig shadows", "Low AO", "Coarse AO", "Low AO 2x", "2x MSAA","Reference"]
+const COST := ["Reference", "No decks", "No trees", "No brush","Short range", "No rigs", "No rig shadows", "Medium AO", "Coarse AO", "Medium AO 2x", "2x MSAA","Reference"]
 var world: Game
 var view: RID
 var nodes: Dictionary
 var base_scale: float
 var base_aa: int
+var base_taa: bool
 var base_shadow: int
 var blend_splits: bool
 var args := OS.get_cmdline_user_args()
@@ -35,26 +36,26 @@ func choose(tag: String):
 		for elt in nodes[key]:
 			elt.visible = tag!=key
 	light.sun.shadow_enabled = tag!="No cast shadows"
+	light.sun.shadow_contact_shadows_allow = tag!="No contacts"
 	light.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if tag=="2 shadows" else base_shadow
 	light.sun.directional_shadow_blend_splits = blend_splits and tag!="Shadow edges"
 	e.ssao_enabled = tag!="No AO"
+	e.ssr_enabled = tag!="No SSR"
 	e.glow_enabled = tag!="No glow"
 	light.sun.directional_shadow_max_distance = 40. if tag=="Short range" else 66.
 	if settings==COST:
 		for mesh in shade:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if tag=="No rig shadows" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		var quality := 1 if tag.begins_with("Low AO") else (0 if tag=="Coarse AO" else 2)
-		RenderingServer.environment_set_ssao_quality(quality,true,.5,1 if quality<2 else 2,37.,77.)
+		var quality := 2 if tag.begins_with("Medium AO") else (0 if tag=="Coarse AO" else 1)
+		RenderingServer.environment_set_ssao_quality(quality,true,.5,1 if quality<2 else 2,24.,55.)
 	root.scaling_3d_scale = base_scale
 	if tag=="90% internal" or tag=="2x and 90%":
 		root.scaling_3d_scale = .9
 	elif tag=="82% internal":
 		root.scaling_3d_scale = .82
 	var samples := base_aa
-	if tag in ["2x MSAA","2x and 90%","Low AO 2x"]:
+	if tag in ["2x MSAA","2x and 90%","Medium AO 2x"]:
 		samples = Viewport.MSAA_2X
-	elif tag=="No MSAA":
-		samples = Viewport.MSAA_DISABLED
 	if settings==RETINA and tag!="Native":
 		var count := 1740000. if tag.ends_with("high") else (1020000. if tag.ends_with("low") else 1350000.)
 		var mode := Viewport.SCALING_3D_MODE_BILINEAR
@@ -66,6 +67,10 @@ func choose(tag: String):
 		root.scaling_3d_mode = mode
 		root.scaling_3d_scale = clampf(sqrt(count/(root.size.x*root.size.y)),.5,1.)
 	root.msaa_3d = samples
+	root.use_taa = base_taa and samples==Viewport.MSAA_DISABLED and tag!="No TAA" and settings!=RETINA
+	if world.camera.compositor:
+		var blur := world.camera.compositor.compositor_effects[0]
+		blur.enabled = samples==Viewport.MSAA_DISABLED and tag!="No motion blur"
 
 
 func trial(tag: String):
@@ -79,7 +84,7 @@ func trial(tag: String):
 	var draws := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 	var tris := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 	print("%17s  %6.2f    %6.2f   %5d    %7d" % [tag,times[FRAMES/2],times[floori(FRAMES*.95)],draws,tris])
-	if "--shots" in args and (settings==RETINA or tag in ["Reference","Low AO","Low AO 2x","Coarse AO","Short range","No AO","Shadow edges","2 shadows","2x MSAA","90% internal","2x and 90%","No MSAA"]):
+	if "--shots" in args and (settings==RETINA or tag in ["Reference","Medium AO","Medium AO 2x","Coarse AO","Short range","No AO","Shadow edges","2 shadows","2x MSAA","90% internal","2x and 90%","No TAA","No SSR","No contacts","No glow"]):
 		var dir := ProjectSettings.globalize_path("res://../build/gauntlet/cost/")
 		DirAccess.make_dir_recursive_absolute(dir)
 		await RenderingServer.frame_post_draw
@@ -100,8 +105,9 @@ func main():
 	var arena := world.arena
 	var light := arena.valley
 	print("Screen ",DisplayServer.screen_get_size()," at ",DisplayServer.screen_get_refresh_rate()," Hz, scale ",DisplayServer.screen_get_scale())
-	print("Viewport ", root.size, ", native MSAA ",root.msaa_3d)
+	print("Viewport ", root.size, ", native MSAA ",root.msaa_3d,", TAA ",root.use_taa)
 	base_aa = root.msaa_3d
+	base_taa = root.use_taa
 	if "--retina" in args:
 		settings = RETINA
 	if "--cost" in args:
@@ -141,6 +147,7 @@ func main():
 		world.camera.rotation=Vector3(.49,-.36,.0)
 		world.camera.fov=68.
 		world.camera.reset_physics_interpolation()
+	print("Motion blur is off in all MSAA trials because rendering transparent objects would erase it.")
 	print("                       GPU median   p95   draws   primitives")
 	for tag in settings:
 		await trial(tag)

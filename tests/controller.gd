@@ -93,17 +93,26 @@ func menus_and_intro():
 	expect(not pad.using_pad and hud._selected == 0, "noise does not claim UI focus")
 	tap(JOY_BUTTON_DPAD_LEFT)
 	expect(world.rigs[0].species == "fox" and hud._selected == 0, "previous ranger wraps")
+	select("canyon")
+	await ticks(28)
+	expect(world.arena.practice and hud.page == PAGE.PLAY and not run.started, "pad opens High Canyon without jumping")
+	expect(world.rigs[0].species == "fox" and world.book.species == "fox", "keep the chosen ranger in practice")
+	tap(JOY_BUTTON_START)
+	select("home")
+	await ticks(10)
+	expect(not world.arena.practice and hud.page == PAGE.TITLE and not paused, "leave practice for the main menu")
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	expect(world.rigs[0].species == "raccoon" and hud._selected == 0, "next ranger wraps")
-	tap(JOY_BUTTON_DPAD_DOWN)
-	tap(JOY_BUTTON_A)
+	select("guide")
 	expect(hud.page == PAGE.GUIDE and pad.using_pad, "guide")
 	tap(JOY_BUTTON_B)
 	expect(hud.page == PAGE.TITLE, "back from guide")
 	axis(JOY_AXIS_LEFT_Y, .71)
 	axis(JOY_AXIS_LEFT_Y, .52)
 	axis(JOY_AXIS_LEFT_Y, .81)
-	expect(hud._selected == 1, "one step per stick tilt")
+	expect(hud._selected == 1 and hud._items[1] == "canyon", "one step per stick tilt")
+	axis(JOY_AXIS_LEFT_Y, .0)
+	axis(JOY_AXIS_LEFT_Y, .94)
 	axis(JOY_AXIS_LEFT_Y, .0)
 	axis(JOY_AXIS_LEFT_Y, .94)
 	tap(JOY_BUTTON_A)
@@ -366,6 +375,54 @@ func brake_and_pause():
 				"holding brake through retry cannot drain a fresh gauge")
 		if use_pad: button(JOY_BUTTON_B,false)
 		else: physical(KEY_V,false)
+
+
+func hold_dive(use_pad: bool, down: bool):
+	if use_pad:
+		button(JOY_BUTTON_LEFT_STICK, down)
+	else:
+		physical(KEY_X, down)
+
+
+func dive_and_pause():
+	await restart()
+	var hero := run.player as Canopy.Duel.Climber
+	for use_pad in [false, true]:
+		var key := "Left Stick" if use_pad else "X"
+		hero.spawn(Vector3(30., 50., 1.))
+		hero.velocity = Vector3.UP * 2.
+		hold_dive(use_pad, true)
+		await ticks(2)
+		expect(hero.velocity.y > .0 and not hero.diving, key + " waits for descent")
+		await ticks(8)
+		expect(hero.velocity.y < .0 and hero.diving, key + " dives on descent")
+
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		expect(not paused and hero.diving, key + " held across pause continues the dive")
+		tap(JOY_BUTTON_START)
+		hold_dive(use_pad, false)
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		expect(not hero.diving, key + " released while paused ends the dive")
+
+		tap(JOY_BUTTON_START)
+		hold_dive(use_pad, true)
+		expect(paused and hud.page == PAGE.PAUSE and not world.quitting,
+				key + " leaves the pause menu open")
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		expect(not paused and hero.velocity.y < .0 and not hero.diving,
+				key + " pressed in the menu cannot start a dive on resume")
+		hold_dive(use_pad, false)
+		hold_dive(use_pad, true)
+		await ticks(2)
+		expect(hero.diving, key + " starts a fresh dive")
+		hold_dive(use_pad, false)
+		await ticks(1)
+		expect(not hero.diving, key + " release ends the dive immediately")
 
 
 func paused_rope_jump():
@@ -892,6 +949,7 @@ func play():
 	await menus_and_intro()
 	await sticks_and_actions()
 	await brake_and_pause()
+	await dive_and_pause()
 	await paused_rope_jump()
 	await steer_swing()
 	await grapple_and_pause()

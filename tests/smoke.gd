@@ -28,6 +28,7 @@ func check():
 	expect(grove.outposts.lamps.size()==2 and grove.outposts.banners.size()==2,"Two lit porches")
 	expect(grove.outposts.huts.size()==1, "One trailhead")
 	expect(grove.ridge.tower.get_child_count()>0,"Lookout on the ridge")
+	check_lighting(grove.valley)
 	var state := grove.get_world_3d().direct_space_state
 	check_canopy(grove, state)
 	var clearance := INF
@@ -58,6 +59,10 @@ func check():
 		grove.valley.set_light(i,true)
 		await physics_frame
 		var weather: Vector3 = grove.valley.LIGHT[i][8]
+		var sky := grove.valley.sky
+		expect(sky.get_shader_parameter("light")==weather,"Probe follows the weather")
+		var beam: Vector3 = sky.get_shader_parameter("sun")
+		expect(beam.is_equal_approx(grove.valley.sun.global_basis.z),"Sky and shadows share a sun")
 		expect(weather==grove.ridge.basin.rapids.get_shader_parameter("light"),"River lighting")
 		var weight: float = grove.outposts.finish.get_shader_parameter("dusk")
 		expect(is_equal_approx(weight,weather.x*.42+weather.y),"Lantern light")
@@ -65,6 +70,22 @@ func check():
 	print("Grove smoke test. %d flight samples, %.2f m minimum terrain clearance, %d failures." %
 		[air.birds.size()*STEPS,clearance,failures])
 	quit(1 if failures else 0)
+
+
+func check_lighting(valley: Grove.Valley):
+	var env := valley.environment
+	expect(env.ambient_light_source==Environment.AMBIENT_SOURCE_SKY and env.ambient_light_sky_contribution>0.,
+			"Sky supplies diffuse light")
+	expect(env.reflected_light_source==Environment.REFLECTION_SOURCE_SKY and env.sky.sky_material==valley.sky,
+			"Sky supplies offscreen reflections")
+	for parameter in ["high_sun","low_sun"]:
+		var probe := valley.sky.get_shader_parameter(parameter) as Texture2D
+		expect(probe!=null and probe.get_width()==2*probe.get_height(),"Panorama for "+parameter)
+	expect(valley.sun.shadow_enabled and valley.sun.shadow_contact_shadows_allow
+			and ProjectSettings.get_setting("rendering/lights_and_shadows/contact_shadow/enabled"),
+			"Sunlight reaches small contact shadows")
+	var maps := load(ProjectSettings.get_setting("shader_globals/surface_maps").value) as TextureLayered
+	expect(maps!=null and maps.get_layers()==8 and maps.has_mipmaps(),"Mipmapped surface maps")
 
 
 func check_canopy(grove: Grove, state: PhysicsDirectSpaceState3D):

@@ -281,6 +281,115 @@ func wall():
 			"buffered spring takes priority over catching the trunk")
 
 
+func slow_bumps():
+	# Cross both curved faces nearly sideways, hands off the controls.
+	setup_fall(Vector3(-12.5,6,-1.6))
+	hero.velocity = Vector3(-1,-1,-3)
+	await ticks(7)
+	expect(hero.grip.mode==Mode.WALL and hero.velocity.is_zero_approx(),"catch a slow brush with the oak")
+	var at := Vector3(4.32,-5.4,16)
+	for v: Vector3 in [Vector3(-1.1,-1,3.2),Vector3(-2,3,0)]:
+		setup_fall(at)
+		hero.velocity = v
+		await ticks(2)
+		expect(hero.grip.mode==Mode.LEDGE,"take the lip on contact from "+str(v))
+		await ticks(13)
+		expect(hero.grip.mode==Mode.LEDGE,"settle onto the bough from "+str(v))
+		await hold(KEY_S,1)
+		await ticks(20)
+		expect(hero.grip.mode==Mode.FREE and hero.velocity.y<.0,"drop clear of a slow catch")
+
+	setup_fall(at)
+	hero.velocity = Vector3(-1.4,-1,8)
+	await ticks(2)
+	expect(hero.is_on_wall() and hero.grip.mode==Mode.FREE and hero.velocity.z>7.,
+			"keep moving through a faster brush with the same bough")
+	setup_fall(at)
+	world.camera.start(false)
+	world.camera.yaw = PI*.5
+	world.camera._look_time = 1.
+	hero.velocity = Vector3(-3.5,0,0)
+	await hold(KEY_S,1)
+	expect(hero.is_on_wall() and hero.grip.mode==Mode.FREE,"steering away wins over a slow catch")
+	setup_fall(at)
+	hero.velocity = Vector3(-2,9,0)
+	await ticks(2)
+	expect(hero.grip.mode==Mode.FREE and hero.velocity.y>7.,"let a rising jump clear the lip")
+
+
+func trunk_approach(yaw := PI*.5):
+	setup_fall(Vector3(-3,0,-26))
+	world.camera.start(false)
+	world.camera.yaw = yaw
+	world.camera._look_time = 3.
+	hero.velocity = Vector3.ZERO
+	await ticks(12)
+
+
+func floor_inputs():
+	# Press the same oak with each non-climbing direction. The first
+	# impact stops the run, then the low-speed steps keep pressing bark.
+	for route in [[KEY_A,.0],[KEY_D,PI],[KEY_S,-PI*.5]]:
+		var key: Key = route[0]
+		await trunk_approach(route[1])
+		var contact := false
+		var caught := false
+		pad.key(key,true)
+		for i in 75:
+			await physics_frame
+			contact = contact or hero.is_on_wall()
+			caught = caught or hero.grip.mode!=Mode.FREE
+		pad.key(key,false)
+		expect(contact and not caught and hero.grounded,"stay on foot pressing "+OS.get_keycode_string(key)+" into bark")
+
+	# After the radial dead zone these are roughly 21% and 38% forward.
+	var stick := InputEventJoypadMotion.new()
+	stick.device = 7
+	stick.axis = JOY_AXIS_LEFT_Y
+	for tilt: float in [.35,.49]:
+		await trunk_approach()
+		stick.axis_value = -tilt
+		root.push_input(stick)
+		await ticks(65)
+		expect(hero.grip.mode==Mode.WALL and hero.position.y>.3,"climb from a gentle forward tilt at "+str(tilt))
+		stick.axis_value = .0
+		root.push_input(stick)
+
+
+func run_up():
+	# The same step brushes the trunk with or without a fresh jump.
+	for jump in [false,true]:
+		setup_fall(Vector3(-4.48,0,-26))
+		hero.velocity = Vector3.ZERO
+		await ticks(12)
+		hero.velocity = Vector3(-4,0,0)
+		if jump:
+			pad.press(KEY_SPACE)
+		await ticks(1)
+		expect(hero.is_on_wall(),"touch the trunk on the first stride")
+		if jump:
+			expect(hero.grip.mode==Mode.FREE and hero.velocity.y>9.,"keep the takeoff beside wood")
+		else:
+			expect(hero.grip.mode==Mode.WALL and not hero.grounded,"grab a slow bump at deck height")
+
+	await trunk_approach()
+	expect(hero.grounded and hero.grip.mode==Mode.FREE,"stand freely on the deck")
+	pad.key(KEY_W,true)
+	for i in 20:
+		await physics_frame
+		if hero.is_on_wall():
+			break
+	expect(hero.grip.mode==Mode.WALL and not hero.grounded,"run straight from deck to trunk")
+	await ticks(1)
+	expect(hero.velocity.y>5.,"carry the run into the first climbing stride")
+	await ticks(16)
+	pad.key(KEY_W,false)
+	expect(hero.position.y>1.5 and hero.grip.mode==Mode.WALL,"keep climbing without jumping")
+	await hold(KEY_S,40)
+	expect(hero.grounded and hero.grip.mode==Mode.FREE and hero.position.x> -4.,
+			"walk back from the foot of the trunk without catching again")
+
+
 func swing_contact():
 	for delay in [0,4,12]:
 		setup_fall(BOUGH)
@@ -304,6 +413,23 @@ func swing_contact():
 			expect(hero.grip.mode==Mode.LEDGE,"release on or just after contact catches the rim")
 			await ticks(24)
 			expect(hero._pull_cooldown==.0,"a hanging climber regains the full grapple")
+
+	# A sideways brush leaves the next sweep parallel to the trunk.
+	# After seven more ticks the oak is still close but the catch window has closed.
+	for delay in [0,4,7]:
+		setup_fall(Vector3(-12.5,6,-1.6))
+		var branch := run._ray(hero.chest(),Vector3(-12,18,4))
+		hero.launch_hook(branch.position)
+		hero.reel(5.)
+		hero.velocity = Vector3(-1.1,1.5,-3.2)
+		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		await impact()
+		await ticks(delay)
+		expect(hero.hooked and hero.grip.mode==Mode.FREE,"a slow brush leaves the held rope attached")
+		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		await ticks(1)
+		var expected := Mode.FREE if delay==7 else Mode.WALL
+		expect(not hero.hooked and hero.grip.mode==expected,"release %d ticks after brushing the oak"%delay)
 
 
 func setup_spring(at: Vector3, speed: Vector3, live := false):
@@ -580,6 +706,9 @@ func play():
 	await shimmy_exits()
 	await grip_dash()
 	await wall()
+	await slow_bumps()
+	await floor_inputs()
+	await run_up()
 	await swing_contact()
 	await jump_to_bough(false)
 	await jump_to_bough(true)

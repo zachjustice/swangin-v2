@@ -1,9 +1,8 @@
 shader_type spatial;
-render_mode cull_disabled, vertex_lighting, diffuse_lambert_wrap, specular_disabled, alpha_to_coverage;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 #include "res://shaders/forest_wind.gdshaderinc"
 uniform sampler2D spray : source_color, filter_linear_mipmap, repeat_disable;
-uniform vec3 incident = vec3(.418,.616,-.668);
-uniform vec3 solar_color = vec3(1.,.76,.44);
 uniform float wind = 1.0;
 // Centre per metre of depth, far range and inverse width of the clearing.
 uniform vec4 sightline = vec4(.162,.171,7.2,1.);
@@ -20,18 +19,13 @@ void vertex() {
 	float warm = smoothstep(.39,.78,COLOR.r+.13*NORMAL.y);
 	vec3 leaf = mix(vec3(.029,.164,.122),vec3(.196,.49,.191),exposure);
 	leaf += vec3(.244,.047,-.106)*warm;
-	paint = leaf * (.22+.11*solar_color*max(dot(incident,NORMAL),.0));
+	paint = leaf;
 }
 
 void fragment() {
-	// Round, scalloped masses define the crown. Use a coarse mask for gaps
-	// between clusters rather than drawing every individual leaf.
-	vec2 p = UV-.5;
-	float radius = length(p*vec2(1.07,1.));
-	float lobe = cos(atan(p.x,p.y)*7.);
-	float edge = .417 + lobe*.041 + .12*(textureLod(spray,UV,5.).a-.5);
-	float aa = max(.001,fwidth(radius));
-	float cover = 1.-smoothstep(edge-aa,edge+aa,radius);
+	// Coverage-preserving mips keep the canopy dense at a distance. The
+	// same cutout shadows the ground and shows sky between nearby leaves.
+	vec4 leaves = texture(spray,UV,.28);
 	// Fade edge-on cards before their mip forms a bright needle between leaves.
 	vec3 plane = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	float coverage = smoothstep(.013,.16,abs(dot(plane,VIEW)));
@@ -46,10 +40,9 @@ void fragment() {
 		float noise = fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
 		coverage *= smoothstep(-.21,.21,visibility-mix(.21,.79,noise));
 	}
-	ALPHA = cover*coverage;
+	ALPHA = leaves.a*coverage;
 	ALPHA_SCISSOR_THRESHOLD = .45;
-	ALPHA_ANTIALIASING_EDGE = .185;
-	ALPHA_TEXTURE_COORDINATE = UV*vec2(textureSize(spray,0));
-	ALBEDO = max(vec3(.0),paint*2.2);
-	EMISSION = max(vec3(.0),paint);
+	ALBEDO = max(vec3(.0),paint)*(.44+.85*leaves.g) + .33*leaves.rgb;
+	BACKLIGHT = ALBEDO * vec3(.48,.57,.21);
+	surface_detail(MOSS_MAP,UV,VERTEX,.39,-.16,NORMAL,ROUGHNESS);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, cull_disabled, specular_disabled, vertex_lighting;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 
 uniform float wind = 1.;
 varying flat vec3 dye;
@@ -48,6 +49,7 @@ void fragment() {
 	float shape = mix(fir,oak,broadleaf);
 	float bottom = mix(.85-.23*p.x,.81,broadleaf);
 	bool trunk = p.x<.037 && p.y>.51;
+	surface_detail(trunk ? BARK_MAP : MOSS_MAP,UV,VERTEX,.38,-.07,NORMAL,ROUGHNESS);
 	if ((shape>.0 || p.y>bottom) && !trunk) {
 		discard;
 	}

@@ -32,6 +32,10 @@ func populate(
 		_soil(tree, landing)
 	for arm in limbs:
 		_hanging(arm)
+	plant(parent, kit, landing)
+
+
+func plant(parent: Node3D, kit: Plants, landing: Landing = null, distance := 1.):
 	for key in species:
 		var group := MultiMesh.new()
 		group.transform_format = MultiMesh.TRANSFORM_3D
@@ -56,7 +60,7 @@ func populate(
 		var node := MultiMeshInstance3D.new()
 		node.name = key.capitalize()
 		node.multimesh = group
-		node.visibility_range_end = DISTANCE[key]
+		node.visibility_range_end = DISTANCE[key] * distance
 		node.visibility_range_end_margin = 2.
 		node.extra_cull_margin = .20
 		node.set_instance_shader_parameter("palette", float(palette))

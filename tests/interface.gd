@@ -119,8 +119,19 @@ func title():
 		check(game.rigs[0].species==("panda" if direction==1 else "raccoon"),"animal choice")
 
 
-func tour():
-	click(1)
+func canyon():
+	click(game.hud._items.find("canyon"))
+	await shot("high-canyon",Page.PLAY,34)
+	check(game.arena.practice and game.session.target==0,"start in High Canyon practice")
+	pad.press(KEY_ESCAPE)
+	await shot("canyon-pause",Page.PAUSE)
+	click(game.hud._items.find("home"))
+	await shot("return-to-oaks",Page.TITLE,28)
+	check(not game.arena.practice and not paused,"return from practice")
+
+
+func tour(capture_profiles: bool):
+	click(game.hud._items.find("guide"))
 	await shot("guide",Page.GUIDE)
 	game.controller.using_pad = true
 	await shot("guide-pad",Page.GUIDE)
@@ -128,10 +139,11 @@ func tour():
 	click(0)
 	await process_frame
 	await process_frame
-	click(2)
+	click(game.hud._items.find("options"))
 	for i in game.hud._items.find("quality"):
 		pad.press(KEY_DOWN)
 	await shot("settings",Page.OPTIONS)
+	await graphics(capture_profiles)
 	settings("bindings")
 	await shot("bindings",Page.BINDINGS)
 	settings("free_look")
@@ -145,9 +157,13 @@ func tour():
 	await shot("reserved",Page.BINDINGS)
 	pad.press(KEY_G)
 	check(keys.brake.x==KEY_G,"rebind Air Brake")
+	settings("dive")
+	pad.press(KEY_G)
+	check(keys.dive.x==KEY_G and keys.brake==keys.DEFAULT_DIVE,"swap Dive with Air Brake")
 	await shot("rebound",Page.BINDINGS)
 	settings("reset")
-	check(keys.free_look==keys.DEFAULT_LOOK and keys.brake==keys.DEFAULT_BRAKE,"reset keybindings")
+	check(keys.free_look==keys.DEFAULT_LOOK and keys.brake==keys.DEFAULT_BRAKE
+			and keys.dive==keys.DEFAULT_DIVE,"reset keybindings")
 	settings("back")
 	await shot("bindings-entry",Page.OPTIONS)
 	settings("movement")
@@ -292,6 +308,38 @@ func tour():
 	await victory()
 
 
+func graphics(capture_profiles: bool):
+	if RenderingServer.get_current_rendering_method()!="forward_plus":
+		return
+	var env := game.arena.valley.environment
+	var compositor := game.camera.compositor
+	check(compositor!=null and compositor.compositor_effects.size()==1,"camera post processing")
+	if not compositor or compositor.compositor_effects.is_empty():
+		return
+	var blur := compositor.compositor_effects[0]
+	var original := game.display.profile
+	for i in Canopy.Display.LABELS.size():
+		settings("quality")
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var profile := game.display.profile
+		var expected := (original+i+1)%Canopy.Display.LABELS.size()
+		check(profile==expected,"graphics click %d should select %s"%[i+1,Canopy.Display.LABELS[expected]])
+		var full := profile!=Canopy.Display.Profile.PERFORMANCE
+		check(root.use_taa and root.msaa_3d==Viewport.MSAA_DISABLED,"temporal AA without MSAA")
+		check(env.ssao_enabled==full and env.ssr_enabled==full,"scene effects follow quality")
+		check(blur.needs_motion_vectors and blur.enabled==full,"motion vectors follow quality")
+		var scale := Canopy.Display.scene_scale(root.size.x*root.size.y,profile)
+		check(is_equal_approx(root.scaling_3d_scale,scale),"only scale the 3D scene")
+		if capture_profiles:
+			match profile:
+				Canopy.Display.Profile.PERFORMANCE:
+					await shot("settings-performance",Page.OPTIONS)
+				Canopy.Display.Profile.NATIVE:
+					await shot("settings-native",Page.OPTIONS)
+	check(game.display.profile==original,"graphics round trip")
+
+
 func victory():
 	game.session.scores[0] = game.session.target-1
 	game.session._eliminate(game.session.actors[1],game.session.player)
@@ -324,8 +372,9 @@ func inspect():
 			await process_frame
 		check(size==root.size,"requested "+str(size))
 		await title()
+		await canyon()
 		if current or size in SIZES:
-			await tour()
+			await tour(size==sizes[0])
 		else:
 			pad.press(KEY_LEFT)
 			check(game.rigs[0].species=="fox","fox portrait")

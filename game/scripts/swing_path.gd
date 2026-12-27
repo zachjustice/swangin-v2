@@ -12,11 +12,52 @@ const CAST_STEPS := 30 # Fixed 1.5 s comparison, independent of display settings
 
 
 class Forecast:
+	const BEARING_TICKS := 2*TICKS # 0.10 s on a loaded line
+	const LEG_TICKS := 7*TICKS # 0.35 s for the broader direction of travel
+
 	var points := PackedVector3Array()
 	var normal := Vector3.ZERO
 	var contact_tick := 0
 	var steps := 0
 	var rose := false # A fresh catch reached its release window before contact.
+	var _anchor := Vector3.ZERO
+	var _first_loaded := MAX_STEPS*TICKS
+	var _swing := PackedVector3Array()
+
+	# Locate a reversal on the physics path. The 20 Hz display samples
+	# straddle a different part of the peak every time the player steps.
+	func first_return() -> int:
+		for tick in range(_first_loaded+BEARING_TICKS,_swing.size()-1):
+			var tip := _swing[tick]
+			if tip.y<=_swing[tick-1].y or tip.y<_swing[tick+1].y:
+				continue
+			# Project a short stretch on each side onto the anchor bearing.
+			# Adjacent ticks barely move horizontally on a steep reversal.
+			var inward := (_anchor-tip).slide(Vector3.UP)
+			var before := _swing[tick-BEARING_TICKS]-tip
+			var after := _swing[mini(_swing.size()-1,tick+BEARING_TICKS)]-tip
+			if before.dot(inward)<=.0 or after.dot(inward)<=.0:
+				continue
+			if _leg(tick,-1).dot(_leg(tick,1))<=.3:
+				continue
+			var segment := roundi(float(tick)/TICKS)
+			if segment<points.size()-1:
+				return segment
+		return 0
+
+	# Look farther along each leg to tolerate sideways drift. Stop at
+	# half the reach so a fast loop on a short line cannot wrap around.
+	func _leg(tip: int, step: int) -> Vector3:
+		var end := clampi(tip+LEG_TICKS*step,0,_swing.size()-1)
+		var limit := .25*_swing[tip].distance_squared_to(_anchor)
+		var i := tip+step
+		while i!=end and _swing[tip].distance_squared_to(_swing[i])<limit:
+			i += step
+		# When the horizon clips a leg, shorten its other end too.
+		# Keep measuring direction at the same time relative to the peak.
+		var shortfall := LEG_TICKS-absi(end-tip)
+		var start := tip+step*mini(shortfall,absi(i-tip)-1)
+		return _swing[start].direction_to(_swing[i])
 
 
 static func predict(hero: Climber, wind := .0, climb_to := -INF,
@@ -44,6 +85,7 @@ static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: fl
 static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vector3,
 		anchor: Vector3, launch: Climber.Launch, axis: Vector3, releasing := false, chase = null) -> Forecast:
 	var path := Forecast.new()
+	path._anchor = anchor
 	path.steps = CAST_STEPS if launch else clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
 	var from := hero.global_transform
 	var feet := from.origin
@@ -92,6 +134,8 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var hit := KinematicCollision3D.new()
 	var descended := false
 	path.points.append(hero.chest())
+	if attached:
+		path._swing.append(hero.chest())
 	# Sweep at 60 Hz, including between samples. A longer chord can skip the
 	# underside of a branch near the peak and suggest a safe landing.
 	for tick in path.steps*TICKS:
@@ -157,6 +201,9 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			rope = clampf((offset+motion).length(),Climber.MIN_ROPE,Climber.MAX_ROPE)
 			rounding = v.y<=Climber.REEL_SPEED*.99
 		elif attached and next.length()>radius:
+			# Take-up can track the exact reach throughout a launch. A swing
+			# starts only when the rope actually constrains a sweep.
+			path._first_loaded = mini(path._first_loaded,tick)
 			var radial := next.normalized()
 			var speed := v.slide(offset.normalized()).length()
 			var sweep := ((radial*radius-offset)/DT).limit_length(Climber.SPEED_LIMIT)
@@ -175,6 +222,8 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 		feet = from.origin+travel
 		if Grove.out_of_bounds(feet):
 			break
+		if attached:
+			path._swing.append(feet+Climber.CHEST_OFFSET)
 		if impact:
 			path.contact_tick = tick+1
 			path.normal = hit.get_normal()

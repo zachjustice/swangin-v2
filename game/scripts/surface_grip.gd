@@ -10,6 +10,7 @@ const RIM_CLEARANCE := .16
 const SPRING_WINDOW := .26
 const CATCH_WINDOW := .12
 const RELEASE_TIME := .32
+const SLOW_BUMP := 5.
 const DROP_GRACE := .13
 const SHIMMY_GRACE := .04
 # Stick input is already past the radial dead zone. Ignore just the
@@ -33,6 +34,7 @@ var _swing_face := Vector3.ZERO
 var _contact_time := .0
 var _start := Vector3.ZERO
 var _lean := Vector3.ZERO
+var _running := false
 var _age := .0
 var _query := PhysicsRayQueryParameters3D.new()
 
@@ -51,6 +53,7 @@ func reset():
 	_drop_requested = false
 	_drop_face = Vector3.ZERO
 	_contact_time = .0
+	_running = false
 
 
 func release():
@@ -126,26 +129,32 @@ func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
 	top = stand
 	normal = out
 	if mode!=Mode.LEDGE:
+		# Keep climbing in stride only if the hang is still above us.
+		# On a curved limb the feet may need to settle below the hold.
+		_running = mode==Mode.WALL and motion.y>.7 and p.velocity.y>2. and rise>=REACH
 		_age = .0
 		mode = Mode.LEDGE
 	return true
 
 
-func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, dt: float):
+func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, dt: float):
 	_cooldown = maxf(.0,_cooldown-dt)
 	if p.hooked or p.grounded or p.dead or p.dash_cooldown==Actor.DASH_PERIOD:
 		_drop_face = Vector3.ZERO
 	_contact_time = maxf(.0,_contact_time-dt)
-	if _cooldown>.0 or p.grounded or p.dead or (incoming.y>2. and not p.hooked):
+	var speed := incoming.length()
+	var slow := speed<=SLOW_BUMP
+	if (_cooldown>.0 or p.dead or (p.grounded and (p.hooked or not p.is_on_wall()))
+			or (incoming.y>2. and not p.hooked and not slow)):
 		_contact_time = .0
 		return
 	# Let a dash resolve its strike before a brush with bark kills its speed.
 	if p.dash_cooldown>Actor.DASH_PERIOD-.45:
 		return
 	var contacts := p.get_slide_collision_count()
-	# A rope can absorb the impact one tick before release. The next sweep
+	# A rope can absorb the impact just before release. The next sweep
 	# then runs parallel to the wood, so check that it is still within reach.
-	var retry := not p.hooked and _contact_time>SPRING_WINDOW-CATCH_WINDOW
+	var retry := not p.grounded and not p.hooked and _contact_time>SPRING_WINDOW-CATCH_WINDOW
 	for i in contacts+int(retry):
 		var hit: KinematicCollision3D
 		if i==contacts:
@@ -159,15 +168,36 @@ func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, dt: float):
 		if absf(n.y)>.72 or not hit.get_collider().has_meta(&"bark"):
 			continue
 		var out := n.slide(Vector3.UP).normalized()
-		# Preserve a glancing run along the bark. Steering back into the
-		# surface can still turn a slide into a deliberate catch.
+		var inward := -wish.dot(out)
+		# A slow slide around a curved trunk can be parallel to the face
+		# we hit even as the next face turns away underneath us.
+		var approach := -incoming.dot(_swing_face if i==contacts and slow else out)
+		# An easy brush can catch even near the apex or almost sideways.
+		# Keep fast glances moving unless the player turns into the wood.
 		var along := absf(incoming.dot(Vector3.UP.cross(out)))
-		if incoming.dot(out)>.2 or (along>2. and -incoming.dot(out)<along*.42 and wish.dot(out)>-.2):
+		if approach<-.2 or (not slow and along>2. and approach<along*.42 and inward<.2):
 			continue
 		if p.hooked:
 			_swing_face = out
 			_contact_time = SPRING_WINDOW
 			return
+		if inward<-.2:
+			continue
+		if p.grounded:
+			# Keep walking across seams and past the foot of a trunk. A
+			# forward run into an upright face can flow straight up it.
+			if absf(n.y)>.55 or hit.get_collider_shape_index()!=0:
+				continue
+			# A wall stops a run, then held sideways or backward input
+			# keeps pressing at bump speed. Allow a gentle forward tilt.
+			var forward := climb.y>SHIMMY_INPUT and inward>.6*wish.length()
+			var bump := slow and approach>.2 and (forward or climb.length()<=SHIMMY_INPUT)
+			var running := forward and climb.y>LEDGE_TILT and speed<=p.run_speed+.1
+			if not (bump or running):
+				continue
+			p.grounded = false
+			if running:
+				motion.y = clampf(approach/p.run_speed,.0,climb.y)
 		if not _ledge(p,hit.get_position(),out):
 			if hit.get_collider_shape_index()!=0:
 				continue
@@ -284,17 +314,37 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool):
 		progress = .0
 
 
-func _mantle(p: Actor, dt: float):
-	progress = minf(1.,progress+dt/PULL_TIME)
+func _mantle(p: Actor, dt: float, speed: float):
+	var duration := PULL_TIME/sqrt(speed)
+	progress = minf(1.,progress+dt/duration)
 	var rise := .14 if _lean!=Vector3.ZERO else .0
 	var start := _start+_lean*smoothstep(.0,.14,progress)
-	var target := start.lerp(top,smoothstep(.45,1.,progress))
+	var reach := smoothstep(.45,1.,progress)
+	var lift := smoothstep(rise,.62,progress)
+	var stride := .0
+	if _running:
+		# Keep the upward velocity at the start and the forward velocity
+		# at the end. Ease to a stop if the player lets go on the way up.
+		if rise==.0:
+			var up := minf(1.,progress/.62)
+			lift += .78*up*(1.-up)*(1.-up)
+		stride = smoothstep(.2,.9,motion.y)
+		var across := maxf(.0,(progress-.45)/.55)
+		reach -= stride*across*across*(1.-across)
+	var target := start.lerp(top,reach)
 	var peak := maxf(top.y,lip.y)+.16
-	target.y = lerpf(_start.y,peak,smoothstep(rise,.62,progress))
+	target.y = lerpf(_start.y,peak,lift)
 	target.y = lerpf(target.y,top.y+.035,smoothstep(.81,1.,progress))
 	_travel(p,target-p.position)
 	if progress>=1.:
+		var carry := (top-start).slide(Vector3.UP)*stride/(.55*duration)
 		_stand(p)
+		if p.grounded and carry.length_squared()>1.:
+			# A thin branch may end immediately behind the lip.
+			var step := p.position+carry.normalized()*.9
+			var floor_hit := _ray(p,step+Vector3.UP*.2,step-Vector3.UP*.36)
+			if floor_hit and floor_hit.normal.y>=cos(p.floor_max_angle):
+				p.velocity = carry.limit_length(p.run_speed)
 
 
 # The hint and the jump remember lateral input for two ticks after
@@ -316,6 +366,8 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 		_push_off(p,normal,jump)
 		return false
 	if mode==Mode.LEDGE:
+		if blocked or input.y<=LEDGE_TILT:
+			_running = false
 		if absf(input.x)>SHIMMY_INPUT:
 			_shimmy_left = SHIMMY_GRACE
 		else:
@@ -327,7 +379,7 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 		motion = Vector2.ZERO
 	if mode==Mode.MANTLE:
 		# Keep the hand and knee transfers readable at high climbing speeds.
-		_mantle(p,dt*sqrt(speed))
+		_mantle(p,dt,speed)
 	else:
 		# Follow the changing surface in small sweeps so a high speed setting
 		# cannot skip a rim or round a corner before the next handhold test.
@@ -337,7 +389,8 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 			if mode==Mode.WALL:
 				_climb(p,stride*speed)
 			elif mode==Mode.LEDGE:
-				_hang(p,stride,speed,jump or (input.y>LEDGE_TILT and _age>.18))
+				var ready := _age>(.024 if _running else .18)
+				_hang(p,stride,speed,jump or (input.y>LEDGE_TILT and ready))
 			else:
 				break
 	if mode!=Mode.FREE:

@@ -57,6 +57,7 @@ var tips: Array[Vector3] = []
 var _primary := false
 
 var _arc := preload("res://scripts/explorer_swing.gd").new()
+var _air := preload("res://scripts/explorer_air.gd").new()
 var _leap := preload("res://scripts/explorer_leap.gd").new()
 var _gait := preload("res://scripts/explorer_stride.gd").new()
 var _pivot := preload("res://scripts/explorer_stance.gd").new()
@@ -90,6 +91,7 @@ var _clock := 0.0
 var _flight := 0.0
 var _grip := 0.0
 var _burst := 0.0
+var _extend := .0
 var _land := 0.0
 var _land_rate := 0.0
 var _air_time := 0.0
@@ -116,6 +118,7 @@ var _pack := IK.Spring.new()
 var _purse := IK.Spring.new()
 var _coil := IK.Spring.new()
 var _probe := PhysicsRayQueryParameters3D.new()
+var _arrival := KinematicCollision3D.new()
 var _first := true
 var _celebration := 0.0
 var _cheer := 0.0
@@ -338,7 +341,7 @@ func _physics_process(dt: float) -> void:
 	var hold := _support_load*(1.-maxf(_arc.rise,_arc.transfer)*(1.-_wall.weight))
 	var rate := 5. if _arc.transfer>.0 else 8.
 	_assist = minf(_support_load,move_toward(_assist,hold,dt*rate))
-	_prepare_landing(dt)
+	var landing := _prepare_landing(dt)
 
 	# Blend poses across ticks to avoid snapping from a run to a full hang.
 	_flight = move_toward(_flight,0.0 if actor.grounded else 1.0,dt*(10 if actor.grounded else 7))
@@ -354,6 +357,12 @@ func _physics_process(dt: float) -> void:
 		_leap.follow(actor,global_basis,_lead,_preplant,dt)
 		dash *= _leap.attack
 	_burst = move_toward(_burst,dash,dt*(10.5 if dash>_burst else 7.9))
+	if _primary:
+		# Drive the shoulder beyond the hips, then unwind it as the
+		# high knee extends, even when the dash keeps its full speed.
+		_extend = _burst*smoothstep(.025,.17,elapsed)*(1.-smoothstep(.19,.44,elapsed))
+		var busy := maxf(maxf(landing,_burst),maxf(_leap.weight,_leap.shock))
+		_air.follow(actor,global_basis,_lead,_release_time>.0,maxf(busy,_arc.brace),dt)
 	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
 	_land_rate += (-_land*286-_land_rate*18)*dt
 	_land = clampf(_land+_land_rate*dt,-.185,.055)
@@ -495,34 +504,57 @@ func _swing(dt: float):
 	_alarm = lerpf(_alarm,surprise,1-exp(-18*dt))
 
 
-func _prepare_landing(dt: float):
+func _prepare_landing(dt: float) -> float:
 	# Reach before contact. Trigger the impact spring on the collision tick.
 	var amount := 0.0
+	var approach := .0
 	if not actor.grounded and actor.velocity.y < (1. if actor.hooked else -1.) and not actor.dead:
-		var feet := actor.global_position
-		var lead := Vector3(actor.velocity.x,0,actor.velocity.z)*.07
+		var arrival := 1.
+		var normal := Vector3.ZERO
 		var rim := .0
-		if actor.hooked:
-			# A sideways swing can brush the lip with the side of the
-			# capsule without its centre ever passing over the surface.
-			var travel := global_basis.inverse()*lead
-			if absf(travel.x)>maxf(.3,absf(travel.z)):
-				rim = signf(travel.z)
-				lead += global_basis.z*.44*rim
-		_probe.from = feet+lead+UP*(.57 if actor.hooked else .25)
-		_probe.to = _probe.from-UP*2.3
-		var hit := get_world_3d().direct_space_state.intersect_ray(_probe)
-		if hit and hit.normal.y>.55:
-			var arrival: float = (feet.y-hit.position.y)/maxf(1.,-actor.velocity.y)
-			amount = 1-smoothstep(.01,.18,arrival)
+		if _primary and not actor.hooked:
+			# Brace for the first surface along the flight. A trailing
+			# boot needs time to come down even when only the capsule's
+			# leading edge reaches the boards, or a wall catches the dive.
+			var player := actor as Climber
+			var travel := player.velocity
+			var contact := player.test_move(player.global_transform,travel*.32,_arrival)
+			if not contact and player.diving:
+				# The speed cap can shorten a fast dive just enough to
+				# catch the far edge of a platform.
+				travel = player.drift()
+				contact = player.test_move(player.global_transform,travel*.32,_arrival)
+			if contact:
+				arrival = _arrival.get_travel().length()/travel.length()
+				normal = _arrival.get_normal()
+		else:
+			var feet := actor.global_position
+			var lead := Vector3(actor.velocity.x,0,actor.velocity.z)*.07
+			if actor.hooked:
+				# A sideways swing can brush the lip with the side of the
+				# capsule without its centre ever passing over the surface.
+				var travel := global_basis.inverse()*lead
+				if absf(travel.x)>maxf(.3,absf(travel.z)):
+					rim = signf(travel.z)
+					lead += global_basis.z*.44*rim
+			_probe.from = feet+lead+UP*(.57 if actor.hooked else .25)
+			_probe.to = _probe.from-UP*2.3
+			var hit := get_world_3d().direct_space_state.intersect_ray(_probe)
+			if hit:
+				arrival = (feet.y-hit.position.y)/maxf(1.,-actor.velocity.y)
+				normal = hit.normal
+		approach = 1.-smoothstep(.09,.32,arrival)
+		if normal.y>.55:
+			amount = 1.-smoothstep(.01,.18,arrival)
 			if actor.hooked and amount>.0 and _arc.landing==.0:
-				_arc.rim = rim if hit.normal.y<.9 else .0
+				_arc.rim = rim if normal.y<.9 else .0
 	_arc.landing = move_toward(_arc.landing,amount if actor.hooked else .0,dt*12.)
 	if not actor.grounded and _arc.landing==.0:
 		_arc.rim = .0
 	_preplant = move_toward(_preplant,.0 if actor.hooked else amount,dt*(7.5 if actor.grounded else 11.0))
 	var load := maxf(.41*_preplant,smoothstep(.025,.144,-_land))
 	_brace = lerpf(_brace,load,1.-exp(-21*dt))
+	return maxf(approach,_preplant)
 
 
 func _gestures(dt: float):
@@ -550,6 +582,7 @@ func _reset_motion():
 	_first = true
 	_strike.reset()
 	_leap.reset()
+	_air.reset()
 	_dive.reset()
 	_pivot.reset()
 	for foot in _plant:
@@ -567,6 +600,7 @@ func _reset_motion():
 	_grip = 0
 	_fall = 0
 	_burst = 0
+	_extend = .0
 	_land = 0
 	_land_rate = 0
 	_impact_time = 1
@@ -641,6 +675,7 @@ func _locomotion(speed: float, dt: float):
 	shift.x += .029*_menu-.037*_style*settle
 	shift += _strike.pelvis+_pivot.shift+_dive.shift
 	shift += _leap.shift()
+	shift += Vector3(.023,.041,-.053)*_extend
 	shift += Vector3(-.023,.024,-.052)*cast
 	shift.y += .027*_arc.kick-.021*_arc.load
 	if actor.grounded and _impact_time>.29 and not tracking and run>.0:
@@ -665,6 +700,9 @@ func _locomotion(speed: float, dt: float):
 	hip.y += .29*_strike.weight*_strike.knee*_strike.side-.174*_style*settle
 	hip.y += .12*lead*sink
 	hip.x -= .09*brake
+	# The hips trail the grip on the downswing and lead the kick at the bottom.
+	var swing_pitch := (.19*_arc.kick-.23*_arc.load+.084*_arc.rise)*(1.-_burst)
+	hip.x += swing_pitch-.076*_extend
 	hip.y += .084*lead*float_step
 	hip.y -= .114*cast
 	hip.z += .084*cast
@@ -680,6 +718,9 @@ func _locomotion(speed: float, dt: float):
 	if _climb.weight>0:
 		shift = shift.lerp(_climb.shift,_climb.weight)
 		hip = hip.lerp(_climb.hip,_climb.weight)
+	var soaring := _air.weight*(1.-_strike.weight)
+	hip = hip.lerp(_air.hip,soaring)
+	shift.y += .09*soaring*_air.dive
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
 	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
 	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
@@ -700,7 +741,7 @@ func _locomotion(speed: float, dt: float):
 		fold = move_toward(_landing_fold,.0,dt*12.)
 	_landing_fold = fold
 	lean -= fold+.065*_preplant
-	lean -= .134*cast
+	lean -= .134*cast+.105*_extend+.34*swing_pitch
 	tilt += .079*cast
 	lean += hang*clampf(.14+tug.z*.29-.19*reach+.08*_tension,-.39,.37)-_flight*.13*lift
 	lean -= incline.z*.139+.065*_ground.effort
@@ -708,7 +749,7 @@ func _locomotion(speed: float, dt: float):
 	var counter := .295*drive+twist-(.095+tug.x*.39)*hang-.095*settle-.15*_cheer
 	counter -= .224*lead*sink
 	counter -= lead*.213*float_step+.127*_gait.arm_ahead*brake
-	counter += .43*cast
+	counter += .43*cast+.186*_extend
 	tilt += .083*lead*sink
 	counter += _pivot.twist-.31*_pivot.lag-.15*_pivot.guard
 	lean -= .086*_pivot.ready+.11*_pivot.guard
@@ -728,6 +769,9 @@ func _locomotion(speed: float, dt: float):
 	lean += launch.x
 	counter += launch.y
 	tilt += launch.z
+	lean = lerpf(lean,_air.shoulders.x,soaring)
+	counter = lerpf(counter,_air.shoulders.y,soaring)
+	tilt = lerpf(tilt,_air.shoulders.z,soaring)
 	if _wall.weight>0:
 		lean = lerpf(lean,.215+.04*breath,_wall.weight)
 		counter = lerpf(counter,-.48*tug.x+.055*_wall.side,_wall.weight)
@@ -736,7 +780,7 @@ func _locomotion(speed: float, dt: float):
 	if _climb.weight>0:
 		lean = lerpf(lean,_climb.lean,_climb.weight)
 		counter = lerpf(counter,_climb.twist,_climb.weight)
-		tilt *= 1.-_climb.weight
+		tilt = lerpf(tilt,_climb.roll,_climb.weight)
 	_angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt-.065*hang*(1.-_support_load)+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
@@ -800,6 +844,8 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.x += .15*_leap.drive-.17*_leap.tuck-.23*_leap.shock
 	look.z -= .108*_leap.drive*_leap.side
 	look.z += .084*_arc.kick-.055*_arc.rise
+	look.x = lerpf(look.x,-.22-1.43*_air.dive,_air.weight)
+	look.z += .19*_air.bank*_air.weight
 	look = look.lerp(_strike.gaze,.95*_strike.weight)
 	look.y = _pivot.watch(look.y)
 	look = look.lerp(_climb.look,_climb.weight)
@@ -839,6 +885,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var dazed := maxf(_stagger,maxf(_recover*.83,smoothstep(.12,.60,_fall)))
 	dazed *= 1-_alarm
 	var effort := maxf(maxf(_burst,.76*_warning),.38*hang)
+	effort = maxf(effort,.71*_air.dive*_air.weight)
 	effort = maxf(effort,_strike.weight)
 	effort = maxf(effort,_climb.weight*(.36+.49*sin(PI*_climb.mantle)))
 	var joy := .024*hang+.36*_arc.rise
@@ -907,10 +954,12 @@ func _secondary(wind: float, hang: float, dt: float):
 	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
 	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
 	turn -= .22*_arc.cast
+	turn += _air.weight*(.43*(_lead*2.-1.)+.12*sway-.18*_air.bank)
 	if _climb.weight>.0:
 		turn -= 2.65*_climb.balance*_climb.weight
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
-	var root := _tail.follow(Vector3(clampf(pitch,-.11,.15),turn,.04*wave-.25*flare),17,dt)
+	pitch = clampf(pitch,-.11,.15)+.69*_air.weight*_air.dive
+	var root := _tail.follow(Vector3(pitch,turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)
 	_angles("Brush",bend)
@@ -964,7 +1013,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	var ground_step := ankle
 	var ground_angles := angles
 	var leading := i==_lead
-	var air := IK.released_foot(s,leading,_lead,_release_time,_air_time,_alarm,_drop)
+	var air := IK.released_foot(s,leading,_lead,_release_time,_air_time,
+			.0 if _primary else _alarm,.0 if _primary else _drop)
 	if hang>0:
 		var swing := IK.suspended_foot(s,leading,_hold_time,_style,_flair,_descent,_tension,_through)
 		air = air.lerp(swing,hang)
@@ -975,6 +1025,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	var trail := Vector3(-.225,.383+.178*strike_time,.661-.051*strike_time)
 	air = _dive.boot(i,air)
 	air = air.lerp(drive if i==1 else trail,_burst)
+	if _air.weight>.0:
+		air = air.lerp(_air.ankle(s),_air.weight)
 	var low_strike := _strike.weight*_strike.knee
 	air = air.lerp(_strike.foot(s),low_strike)
 	if _strike.parry:
@@ -992,6 +1044,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	flex = _leap.pitch(flex,s)
 	flex = lerpf(flex,-.52 if i==1 else -1.11,_dive.weight)
 	flex = lerpf(flex,-.64+.71*strike_time if i==1 else -.85,_burst)
+	if _air.weight>.0:
+		flex = lerpf(flex,_air.pitch(s),_air.weight)
 	flex = lerpf(flex,-.27 if s==_strike.side else -.96,low_strike)
 	angles = angles.lerp(Vector3(flex,-.28*s,.11*s),lifted)
 	if _wall.weight>0:
@@ -1029,6 +1083,8 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 	ankle = _ground.place(i,ankle,self,actor.grounded,dt,_first or _impact_time<.002)
 	var offset := ankle-hip
 	var pole := (FORWARD+RIGHT*s*.24).rotated(UP,_pivot.foot[i]*.66)
+	if _air.weight>.0:
+		pole = pole.rotated(RIGHT,-2.12*_air.dive*_air.weight)
 	pole = _wall.knee(s,pole)
 	if _climb.weight>0:
 		offset = _climb.foot(i,ankle)-hip
@@ -1063,6 +1119,9 @@ func _leg(i: int, pelvis: Transform3D, speed: float, hang: float, dt: float):
 			boot = _solve_leg(label,pelvis,stance-hip,pole,desired,true)
 		elif not actor.grounded and (hang>.0 or _release_time>.0 or _arc.brace>.0):
 			var weight := maxf(1.-smoothstep(.73,1.,_burst),_arc.landing if stepping else .0)
+			# On a diving recast, wait for the hips to roll under the
+			# shoulders before pulling the heels into the swing.
+			weight *= 1.-_air.weight*_air.dive
 			var shape := ankle.lerp(_arc.ankle(ankle,s,leading,_tension),weight)
 			if not _first:
 				shape = previous.move_toward(shape,14.*dt)
@@ -1117,7 +1176,7 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	var sway := .017*sin(_clock*2.61-.3*s)
 	var load := hang if i==1 else hang*assist
 	var shoulders := _frames[_bones[&"Chest"]].basis
-	var shoulder_lift := .041*_arc.cast*i
+	var shoulder_lift := (.041*_arc.cast+.031*_extend)*i
 	if celebrating:
 		shoulder_lift = .012*_portrait.breath-.017*_portrait.exhale
 		shoulder_lift += .026*_portrait.reach if i==1 else -.008*_cheer
@@ -1170,18 +1229,22 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 		upper.x -= .28*_arc.cast
 		elbow.x += .39*_arc.cast
 	if _release_time>0:
-		# Windmill briefly on a missed catch.
+		# Open the hands and shoulders when the line lets go.
 		var lift := smoothstep(.025,.19,_release_time)*(1-smoothstep(.20,.54,_release_time))
 		upper = upper.lerp(Vector3(-.48+.33*s,-.18*s,s*(1.43+.19*s)),lift)
-		var beat := _release_time*9.1+s*1.4
-		upper = upper.lerp(Vector3(.61*sin(beat),-.16*s,s*(1.74+.39*sin(beat))),_alarm)
-		elbow = elbow.lerp(Vector3(.67+.26*cos(beat),0,-.09*s),_alarm)
+		if not _primary:
+			var beat := _release_time*9.1+s*1.4
+			upper = upper.lerp(Vector3(.61*sin(beat),-.16*s,s*(1.74+.39*sin(beat))),_alarm)
+			elbow = elbow.lerp(Vector3(.67+.26*cos(beat),0,-.09*s),_alarm)
 		upper = upper.lerp(Vector3(.51-.14*s,-.08*s,1.03*s),_wall.release)
 		elbow = elbow.lerp(Vector3(1.08,.1*s,-.19*s),_wall.release)
-	if _drop>0:
+	if _drop>0 and not _primary:
 		var beat := _air_time*8.8+s*1.58
 		upper = upper.lerp(Vector3(.58*sin(beat),-.16*s,s*(1.91+.43*cos(beat))),_drop)
 		elbow = elbow.lerp(Vector3(.56+.3*cos(beat),0,-.074*s),_drop)
+	if _air.weight>.0:
+		upper = upper.lerp(_air.upper(s),_air.weight)
+		elbow = elbow.lerp(_air.elbow(s),_air.weight)
 	if _leap.weight>.0:
 		upper = _leap.upper(upper,s)
 		elbow = _leap.forearm(elbow,s)
@@ -1197,6 +1260,9 @@ func _arm(i: int, run: float, hang: float, dt: float, physical := false):
 	elbow = elbow.lerp(Vector3(1.75-.40*s,0,-.19*s),_warning)
 	upper = upper.lerp(Vector3(-.94+.36*s,-s*.10,.72*s),_burst)
 	elbow.x = lerpf(elbow.x,.58,_burst)
+	if i==0:
+		upper.z += .24*_extend
+		elbow.x += .38*_extend
 	upper = upper.lerp(Vector3(.42+.17*s,-.21*s,1.08*s),_stagger)
 	elbow.x = lerpf(elbow.x,1.05,_stagger)
 	if not physical and i==0 and hang>.0 and _support_load>.0:

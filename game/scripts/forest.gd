@@ -41,11 +41,13 @@ func _update_light():
 	_incident = dir
 	_tint = tint
 	for surface in _lit_materials:
+		if surface.shader==LEAVES:
+			continue
 		surface.set_shader_parameter("incident", dir)
 		surface.set_shader_parameter("solar_color", Vector3(tint.r, tint.g, tint.b))
 
 
-func build(anchors: Array[Vector3], seed_value: int):
+func build(anchors: Array[Vector3], seed_value: int) -> Plants:
 	var materials := {
 		"plants": Plants.new(),
 		"contact": Contact.new(),
@@ -79,6 +81,7 @@ func build(anchors: Array[Vector3], seed_value: int):
 		tree.build(i, seed_value + i * 4357, materials, anchors)
 		add_child(tree)
 	materials.timber.set_shader_parameter("root_mask", materials.contact.finish())
+	return materials.plants
 
 
 static func material(shader: Shader, textures: Dictionary) -> ShaderMaterial:

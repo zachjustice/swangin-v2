@@ -1,6 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-#include "res://shaders/sunlit.gdshaderinc"
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 uniform sampler2D sprays : source_color, filter_linear_mipmap, repeat_disable;
 uniform float wind = 1.;
 varying flat float leaf;
@@ -21,6 +21,7 @@ void fragment() {
 	vec2 uv = clamp(UV-vec2(2.,.0),vec2(.0),vec2(1.));
 	vec4 needles = texture(sprays,uv);
 	float cutoff = mix(.33,.214,smoothstep(51.,127.,length(VERTEX)));
+	surface_detail(leaf>.5 ? MOSS_MAP : BARK_MAP,UV,VERTEX,.48,-.1*leaf,NORMAL,ROUGHNESS);
 	if (leaf>.5 && needles.a<cutoff) {
 		discard;
 	}

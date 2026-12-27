@@ -56,6 +56,7 @@ suite() {
     check decks tests/forest_collision 'Forest  '
     check cast tests/explorer_review 'Explorer passed'
     check poses tests/swing_poses 'Swing poses  0 failures' -- --no-save
+    check animations tests/animation_viewer 'Animation viewer passed' -- --no-save --raw-render
     check motion tests/motion_poses 'Motion lab  ' -- --no-save
     check motion-pads tests/motion_input 'Motion lab  ' -- --no-save --drill=footwork
     check_at 90 motion-90 tests/motion_poses 'Motion lab  ' -- --no-save
@@ -77,6 +78,7 @@ suite() {
     check view tests/view 'Three Oaks camera passed'
     check sightlines tests/sightlines 'Low approaches passed' -- --no-save
     check arena tests/gameplay 'Canopy Adventure  '
+    check canyon tests/canyon 'High Canyon  ' -- --canyon --no-save
     check shared tests/classic_gameplay 'Gameplay passed'
     check recovery tests/replay 'Recorder collected'
     check match tests/replay 'Recorder collected' -- --demo

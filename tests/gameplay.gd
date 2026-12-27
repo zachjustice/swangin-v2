@@ -58,12 +58,13 @@ func menu():
 		expect(line_up.size()==4,"distinct cast for "+animal)
 		pad.press(KEY_RIGHT)
 	expect(shapes.size()==5 and world.rigs[0].species=="raccoon","cycle five distinct animals")
-	pad.press(KEY_DOWN)
+	for i in world.hud._items.find("guide"):
+		pad.press(KEY_DOWN)
 	pad.press(KEY_ENTER)
 	expect(world.hud.page==Page.GUIDE,"control guide")
 	pad.press(KEY_ESCAPE)
-	pad.press(KEY_DOWN)
-	pad.press(KEY_DOWN)
+	for i in world.hud._items.find("options"):
+		pad.press(KEY_DOWN)
 	pad.press(KEY_ENTER)
 	expect(world.hud.page==Page.OPTIONS,"title settings")
 	expect(Duel.ROUND_TARGETS[world.book.goal]==100,"testing rounds default to 100 KOs")
@@ -573,12 +574,13 @@ func preferences():
 
 func display_profiles():
 	var size := 2940*1846
-	var retina := Display.buffer(size,Display.Profile.AUTOMATIC)
-	expect(absf(retina.x*retina.x*size-Display.RETINA_PIXELS)<8.,"Retina scene pixel budget")
-	expect(Display.buffer(1920*1080,Display.Profile.AUTOMATIC)==Vector2(1.,1.),"native 1080p with 2x MSAA")
-	expect(Display.buffer(1280*720,Display.Profile.AUTOMATIC)==Vector2(1.,2.),"native 720p with 4x MSAA")
-	expect(Display.buffer(size,Display.Profile.NATIVE)==Vector2(1.,2.),"full quality overrides budget")
-	expect(Display.buffer(size,Display.Profile.PERFORMANCE).x<retina.x,"manual lower fill rate")
+	var retina := Display.scene_scale(size,Display.Profile.AUTOMATIC)
+	expect(absf(retina*retina*size-Display.AUTO_PIXELS)<8.,"Retina scene pixel budget")
+	var hd := Display.scene_scale(1920*1080,Display.Profile.AUTOMATIC)
+	expect(absf(hd*hd*1920*1080-Display.AUTO_PIXELS)<8.,"1080p scene pixel budget")
+	expect(Display.scene_scale(1280*720,Display.Profile.AUTOMATIC)==1.,"native 720p")
+	expect(Display.scene_scale(size,Display.Profile.NATIVE)==1.,"full quality overrides budget")
+	expect(Display.scene_scale(size,Display.Profile.PERFORMANCE)<retina,"manual lower fill rate")
 	world._action("quality")
 	expect(world.book.quality==Display.Profile.PERFORMANCE and world.display.profile==world.book.quality,"graphics setting applied")
 
@@ -925,6 +927,31 @@ func combat():
 	expect(run.state==Duel.READY and world.hud.page==Page.TITLE,"return to menu")
 
 
+func practice():
+	var saved := world.book.snapshot().encode_to_text()
+	pad.press(KEY_DOWN)
+	pad.press(KEY_ENTER)
+	await ticks(32)
+	expect(world.arena is Canopy.Canyon and run.target==0 and run.state==Duel.ACTIVE,"select High Canyon")
+	expect(run.player.position.distance_to(Canopy.Canyon.LAUNCH)<.04,"start at the canyon crossing")
+	expect(not world.book.active and world.book.snapshot().encode_to_text()==saved,"copy current settings into practice")
+	run._eliminate(run.actors[1],run.player)
+	pad.press(KEY_M)
+	expect(run.scores[0]==1 and world.book.snapshot().encode_to_text()!=saved,"score and mute in practice")
+	pad.press(KEY_ESCAPE)
+	for i in world.hud._items.find("home"):
+		pad.press(KEY_DOWN)
+	pad.press(KEY_ENTER)
+	await ticks(12)
+	expect(not paused and world.hud.page==Page.TITLE and not world.arena.practice,"return to Three Oaks")
+	expect(world.book.snapshot().encode_to_text()==saved and AudioServer.is_bus_mute(0)==world.book.muted,
+			"discard practice points and settings")
+	expect(run.bindings==world.book.bindings and world.hud.book==world.book,"restore arena bindings and settings")
+	pad.press(KEY_ENTER)
+	await ticks(60)
+	expect(run.target==Duel.ROUND_TARGETS[world.book.goal] and run.can_grapple,"play a match after practice")
+
+
 func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -959,5 +986,6 @@ func play():
 	recoil_after_wait()
 	await knockback_camera()
 	await combat()
+	await practice()
 	print("Canopy Adventure  ",checks," checks  ",failures," failures")
 	world.shutdown(1 if failures else 0)

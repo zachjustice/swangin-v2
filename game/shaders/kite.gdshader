@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, cull_disabled, specular_disabled;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 
 // Wrists trail the downstroke. Feathers open on recovery. Glide with zero fold. Model
 // span is 1.98 m.
@@ -46,6 +47,6 @@ void fragment() {
 	vec3 plumage = clamp(COLOR.rgb,vec3(.0),vec3(.93));
 	float grain = sin(coords.x*499.+coords.z*86.)*sin(coords.y*317.+coords.x*23.);
 	ALBEDO = plumage*(1.+.089*grain);
-	ROUGHNESS = .84;
+	surface_detail(WEAR_MAP,coords.xz*2.4,VERTEX,.59,.1,NORMAL,ROUGHNESS);
 	EMISSION = plumage*mix(.14,.056,body);
 }

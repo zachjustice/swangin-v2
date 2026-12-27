@@ -69,6 +69,8 @@ func bindings():
 	expect(keys.brake==Keys.DEFAULT_CAST,"free look swaps with the new brake")
 	select("brake")
 	controls.press(KEY_G)
+	select("dive")
+	controls.press(KEY_H)
 	var cfg := ConfigFile.new()
 	expect(cfg.parse(world.book.snapshot().encode_to_text())==OK,"encode bindings")
 	var copy := Canopy.Logbook.new()
@@ -76,11 +78,18 @@ func bindings():
 	expect(copy.bindings.free_look.x==KEY_V and copy.bindings.quick_cast==Keys.DEFAULT_LOOK,
 			"persist both rebound keys")
 	expect(copy.bindings.brake.x==KEY_G,"persist the brake")
+	expect(copy.bindings.dive.x==KEY_H,"persist the dive")
+	cfg.erase_section_key("bindings","dive")
 	cfg.erase_section_key("bindings","brake")
 	var legacy := Canopy.Logbook.new()
 	legacy.restore(cfg)
 	expect(legacy.bindings.free_look.x==KEY_V and legacy.bindings.quick_cast==Keys.DEFAULT_LOOK
 			and legacy.bindings.brake==Keys.DEFAULT_CAST,"keep V assigned in an older save")
+	cfg.set_value("bindings","brake",Keys.DEFAULT_DIVE)
+	legacy = Canopy.Logbook.new()
+	legacy.restore(cfg)
+	expect(legacy.bindings.brake==Keys.DEFAULT_DIVE and legacy.bindings.dive==Keys.DEFAULT_CAST,
+			"keep old X binding and move dive to the spare key")
 	cfg.set_value("bindings","brake",Vector2i(KEY_V,KEY_LOCATION_UNSPECIFIED))
 	cfg.set_value("bindings","quick_cast","Ctrl")
 	cfg.set_value("bindings","free_look",Vector2i(KEY_R,0))

@@ -96,9 +96,11 @@ func _menu():
 	await process_frame
 	# Pick the requested round through Settings, leaving the default intact
 	# for long tests that should exercise a normal first launch.
-	for code in [KEY_DOWN,KEY_DOWN,KEY_ENTER]:
-		controls.press(code)
+	for step in scene.hud._items.find("options"):
+		controls.press(KEY_DOWN)
 		await process_frame
+	controls.press(KEY_ENTER)
+	await process_frame
 	for step in posmod(Duel.ROUND_TARGETS.find(goal)-scene.book.goal,Duel.ROUND_TARGETS.size()):
 		controls.press(KEY_ENTER)
 		await process_frame

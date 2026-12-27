@@ -108,7 +108,16 @@ func _choice(row: Array, holding: bool, hidden := false) -> PackedVector3Array:
 	var released := _release()
 	_check(world.trace.is_visible_in_tree()!=hidden,"path switch")
 	if not hidden:
-		_check(world.trace.hit_normal==held.normal and world.trace.segment_count==held.points.size()-1,"held path")
+		var end := world.trace.segment_count
+		_check(world.trace.hit_normal==held.normal,"held contact")
+		if route in ["low","release"]:
+			# Both openings reverse before the horizon. The replay below
+			# still follows the entire forecast, including the return leg.
+			_check(world.trace.returning and end>0 and end<held.points.size()-1
+					and held.points[end].z<=held.points[end-1].z and held.points[end].z<=held.points[end+1].z,
+					"held path ends at the farthest reach")
+		else:
+			_check(not world.trace.returning and end==held.points.size()-1,"held path to contact")
 	var show := preview and not hidden and released.contact_tick>0
 	_check(_marked()==show,"release cue at decision %d"%cut)
 	_check_mark(released)

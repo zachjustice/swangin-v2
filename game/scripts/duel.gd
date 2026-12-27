@@ -3,6 +3,7 @@ extends "res://scripts/match.gd"
 
 signal scored(winner: int, victim: int, at: Vector3)
 signal restored(index: int)
+signal practice_reset
 signal grappled(at: Vector3)
 signal shifted
 signal dashed(index: int)
@@ -76,6 +77,7 @@ var reel_input := .0
 var dash_direction := Vector3.ZERO
 var _local_move := Vector3.ZERO
 var _brake_held := false
+var _dive_held := false
 var _drop_requested := false
 var _jump_side := .0
 var _dash_move := Vector3.ZERO
@@ -124,6 +126,12 @@ func setup(arena, camera: Camera3D) -> void:
 		_brains.append(Brain.new())
 	deflected.connect(_bump)
 	present()
+
+
+func change_arena(arena: Grove):
+	# Match and Duel both look up spawn points during play.
+	_arena = arena
+	_grove = arena
 
 
 func present():
@@ -177,7 +185,7 @@ func _clear_round():
 	_next_intercept = 0.
 	_next_charge = .0
 	can_grapple = false
-	aim_point = Grove.STATIONS[2]
+	aim_point = _grove.spawn_points[2]
 	aiming_grip = -1
 	recentering = false
 	incoming = -1
@@ -209,6 +217,8 @@ func resume_inputs() -> void:
 	_clear_taps()
 	if not Input.is_physical_key_pressed(bindings.brake.x):
 		_brake_held = false
+	if not Input.is_physical_key_pressed(bindings.dive.x):
+		_dive_held = false
 	_quick_pending = KEY_NONE
 	if not Input.is_physical_key_pressed(bindings.free_look.x):
 		free_look = false
@@ -226,6 +236,7 @@ func release_inputs() -> void:
 	super()
 	if controller:
 		controller.brake_held = false
+		controller.dive_held = false
 	_local_move = Vector3.ZERO
 	_clear_taps()
 	if player:
@@ -250,6 +261,7 @@ func _clear_taps():
 
 func release_bindings() -> void:
 	_brake_held = false
+	_dive_held = false
 	free_look = false
 	_free_turn = .0
 	_release_quick()
@@ -297,6 +309,8 @@ func release_binding(key: Vector2i):
 		free_look = false
 	elif key==bindings.brake:
 		_brake_held = false
+	elif key==bindings.dive:
+		_dive_held = false
 	elif key==bindings.quick_cast:
 		_release_quick()
 		note_hook_release()
@@ -318,6 +332,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := ArenaKeys.physical(event)
 		if key==bindings.brake:
 			_brake_held = event.pressed
+			return
+		if key==bindings.dive:
+			_dive_held = event.pressed
 			return
 		if key==bindings.free_look or key==bindings.quick_cast:
 			if not event.pressed:
@@ -385,6 +402,13 @@ func _physics_process(dt: float) -> void:
 		var index := winner if state==WON else 0
 		actors[index].step(dt,Vector3.ZERO,false,Vector3.ZERO,0.)
 		return
+	if _grove.practice and _reset:
+		# Restart before Match samples chest positions. Never sweep a strike
+		# across the room on the way back to the launch pad.
+		begin(target,difficulty,aim_help,false)
+		practice_reset.emit()
+		restored.emit(0)
+		return
 	if state==SETTLE:
 		_round_end += dt
 		for runner in actors:
@@ -410,7 +434,7 @@ func _physics_process(dt: float) -> void:
 	if not player.dead:
 		peak_speed = maxf(peak_speed,player.velocity.length())
 		nearest_pad = _nearest(player.position)
-		if started and state==ACTIVE:
+		if started and state==ACTIVE and not _grove.practice:
 			_cross_grove()
 	_climb(dt)
 	if _break_lock>.0:
@@ -603,7 +627,7 @@ func best_opponent() -> int:
 # Short ropes and low footholds can leave a runner trapped below the main lanes.
 func _climb(dt: float):
 	var p := player as Climber
-	var floor_y := maxf(.0,Grove.STATIONS[nearest_pad].y)
+	var floor_y := .0 if _grove.practice else maxf(.0,_grove.spawn_points[nearest_pad].y)
 	var below := _high.perched(p,floor_y,dt)
 	if not below or not aim_help or p.velocity.length_squared()>.16:
 		grip_blocked = false
@@ -675,10 +699,12 @@ func recenter_goal() -> Vector3:
 		grip_blocked = player.grounded and not finding_grip()
 		if finding_grip():
 			return grip_goal()
-	var fork: Vector3 = Grove.STATIONS[2]
+	if _grove.practice:
+		return Vector3(0.,16.,-60. if player.position.z>=.0 else 60.)
+	var fork := _grove.spawn_points[2]
 	if (player.position-fork).slide(Vector3.UP).length()<6.:
 		# At the fork keep looking down the player's current lane.
-		return Grove.STATIONS[1 if _camera.basis.z.z>0. else 0]
+		return _grove.spawn_points[1 if _camera.basis.z.z>0. else 0]
 	return fork
 
 
@@ -935,6 +961,7 @@ func _control(delta: float) -> void:
 	if jump and absf(climb.x)<=Climber.SurfaceGrip.SHIMMY_INPUT:
 		climb.x = _jump_side
 	_jump_side = .0
+	hero.dive_held = _dive_held or (controller and controller.dive_held)
 	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
 	dash_direction = Vector3.ZERO
 	if intro<=.0 and hero.grip.mode==Climber.SurfaceGrip.Mode.FREE:
@@ -1279,7 +1306,7 @@ func _clear_to_dash(bot: Climber, heading: Vector3) -> bool:
 func _pilot(i: int, dt: float) -> void:
 	var bot := actors[i] as Climber
 	var brain := _brains[i]
-	if not _active or state!=ACTIVE:
+	if not _active or state!=ACTIVE or _grove.practice:
 		bot.step(dt,Vector3.ZERO,false,Vector3.ZERO,0.)
 		return
 	var wish := Vector3.ZERO

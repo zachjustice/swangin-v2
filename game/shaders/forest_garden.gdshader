@@ -1,6 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-#include "res://shaders/sunlit.gdshaderinc"
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 #include "res://shaders/forest_dapple.gdshaderinc"
 #include "res://shaders/clear_view.gdshaderinc"
 
@@ -34,10 +34,11 @@ void vertex() {
 }
 
 void fragment() {
+	vec3 n = normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz);
+	surface_detail(MOSS_MAP,UV,VERTEX,.42,finish<=2. ? -.18 : .0,NORMAL,ROUGHNESS);
 	if (finish<3.5 && PROJECTION_MATRIX[3][3]<.5 && covers_climber(VERTEX,FRAGCOORD.xy)) {
 		discard;
 	}
-	vec3 n = normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz);
 	vec3 plant = clamp(pigment,vec3(.004),vec3(.72,.62,.32));
 	if (finish <= 2.) {
 		plant = mix(vec3(.029,.15,.096),vec3(.34,.55,.175),smoothstep(.01,.28,plant.g));

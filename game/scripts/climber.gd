@@ -19,6 +19,7 @@ const TRANSFER_TUG := 1.5
 const SWING_TURN_RATE := TAU
 const AIR_TURN_GAIN := 1.25
 const AIR_REVERSE_GAIN := 1.5
+const DIVE_ACCEL := 25.
 const BRAKE_HOLD := .18
 const RIM_TURN := .47
 const SPRING_SPEED := 4.5
@@ -44,10 +45,16 @@ var air_time := 0.
 var _brake_capacity := tuning.brake_capacity
 var air_brake_left := _brake_capacity
 var air_braking := false
+var dive_held := false
+var diving: bool:
+	get:
+		return (dive_held and velocity.y<.0 and not (hooked or grounded or dead or air_braking)
+				and grip.mode==SurfaceGrip.Mode.FREE)
 var _jump_age := -1.
 var _jump_cut := INF
 var _spring_face := Vector3.ZERO
 var _air_jump := true
+var _sweep_velocity := Vector3.ZERO
 var _impact_normal := Vector3.ZERO
 var _impact_wait := .0
 var _exhausted := false
@@ -94,6 +101,7 @@ func spawn(at: Vector3) -> void:
 	air_time = 0.
 	_brake_capacity = tuning.brake_capacity
 	air_brake_left = _brake_capacity
+	dive_held = false
 	_air_jump = true
 	_exhausted = false
 	_impact_normal = Vector3.ZERO
@@ -249,6 +257,10 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 		else:
 			v.y = maxf(sink,v.y-GRAVITY*dt)
 	else:
+		# Tuck as the arc turns down. Keep the launch, steering and speed cap,
+		# and use the same acceleration in the live step and the flight path.
+		if dive_held and not attached:
+			v.y -= DIVE_ACCEL*smoothstep(.0,7.,-v.y)*dt
 		v.y -= GRAVITY*dt
 	if wish!=Vector3.ZERO:
 		if wish.length_squared()>.99:
@@ -453,9 +465,8 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 		elif jump:
 			launched.emit(Jump.WALL)
 		jump = false
-	var incoming := velocity
 	step(dt,wish,jump,dash,wind,wheeled)
-	grip.catch_contact(self,incoming,wish,dt)
+	grip.catch_contact(self,_sweep_velocity,wish,climb,dt)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		air_braking = false
 		_air_jump = true
@@ -607,7 +618,10 @@ func _tree_contact(dt: float, incoming: Vector3):
 # Score the approach along the strongest contact normal. A capsule can
 # touch several triangles on a single step, then keep sliding along them.
 func _sweep() -> void:
+	# Include this tick's jump, steering and rope forces before sliding strips
+	# the component into the wall. Both impact and grip need that speed.
 	var incoming := velocity
+	_sweep_velocity = incoming
 	var previous := get_real_velocity()
 	var start := global_position
 	super()

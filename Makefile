@@ -10,10 +10,16 @@ CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
 # Covered windows may skip presentation. Studio scripts draw each view explicitly.
 REVIEW = $(CAPTURE) --disable-render-loop
 
-.PHONY: run editor import check bundle benchmark profile record stills playtest motion-record rally interface review sheets assets explorers turntables soundtrack
+.PHONY: run animations canyon editor import check bundle benchmark profile record stills playtest motion-record rally interface review sheets assets lighting explorers turntables soundtrack
 
 run: import
 	"$(GODOT)" --path game
+
+animations: import
+	"$(GODOT)" --path game --script ../tools/animations.gd -- --no-save --raw-render
+
+canyon: import
+	"$(GODOT)" --path game -- --canyon --no-save
 
 editor:
 	"$(GODOT)" --path game --editor
@@ -91,6 +97,7 @@ interface: import
 	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/interface.gd -- $(ARGS)
 
 review: import
+	$(REVIEW) --resolution 854x480 --script ../tests/motion_blur.gd
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd -- --outpost
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd -- --lookouts
@@ -110,13 +117,17 @@ sheets: | build/home
 	$(HEADLESS) --script ../tests/album.gd
 
 # The generators overwrite the corresponding Blender sources and exported models.
-assets: | build/home
+assets: lighting | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py
 	$(GENERATE) blender/outpost.py
 	$(GENERATE) blender/lookouts.py
 	$(MAKE) explorers
+
+lighting: | build/home
+	$(GENERATE) blender/sky.py
+	$(HEADLESS) --script ../tools/surface_maps.gd
 
 explorers: | build/home
 	$(GENERATE) blender/explorer.py

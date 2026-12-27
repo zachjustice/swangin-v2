@@ -142,6 +142,15 @@ func _jump():
 			_expect(_hip.y-_low>.13 and hip.y>_low+.09,"missing landing compression or rebound")
 
 
+func _dash():
+	_follow([&"Head",&"BootL",&"BootR",&"KneeL",&"KneeR"],tick>15,.95)
+	var spine := _joint("Head").origin-_joint("Hip").origin
+	var lean := atan2(-spine.z,spine.y)
+	_lead = maxf(_lead,lean)
+	if tick==41:
+		_expect(_lead-lean>deg_to_rad(8),"shoulders did not drive and recover during the dash")
+
+
 func _release():
 	var elapsed := tick-(80 if drill=="relay" else 184)
 	var hand := _joint(&"HandR")
@@ -241,8 +250,11 @@ func _sample_pose(draw: bool):
 		_footwork()
 	if drill=="stride":
 		_stride()
+	var dashing := drill=="dash" and tick>=15 and tick<51
+	if dashing:
+		_dash()
 	if drill in ["swing","dash","relay","yellow","blue"]:
-		_follow([&"HandL",&"HandR"],hero.hooked,.8)
+		_follow([&"HandL",&"HandR"],hero.hooked or dashing,.8)
 	if drill in ["swing","relay"]:
 		_release()
 	if drill in ["swing","blue"]:

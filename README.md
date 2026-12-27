@@ -4,13 +4,35 @@ Swing through **Three Oaks** against Bram, Ash and Iris. Two wooden porches face
 
 [![A raccoon ranger swinging over the gorge at sunset](docs/swing.jpg)](docs/review/explorer-match.mp4)
 
-[Watch a five-KO match](docs/review/explorer-match.mp4) · [Meet the five rangers](docs/review/explorer-cast.jpg) · [See the grove from above](docs/three-oaks/above.jpg) · [See the crossing from the side](docs/three-oaks/crossing.jpg)
+[Watch a five-KO match](docs/review/explorer-match.mp4) · [Meet the five rangers](docs/review/explorer-cast.jpg)
 
 ## Play
 
 On macOS, open **Canopy Adventure.app** in `build/delivery/` after building the game. With Godot 4.8 installed, double-click **Play Canopy Adventure.command**, run `make run`, or open `game/project.godot` and press F5.
 
+Choose **Three Oaks · Arena** for a match or **High Canyon · Practice** to explore. Click a map or move up and down and press **Enter** or gamepad **A**. To switch maps, press **Esc** or the gamepad **Menu** button and select **Main Menu**.
+
 Choose a [ranger](docs/review/explorer-cast.jpg) on the title screen with **← / →**, **A / D**, the D-pad or the arrows below the portrait. The raccoon, panda, squirrel, bear and fox all wear your green outfit when you play them. If you pick a rival’s animal, the panda takes that spot in the rival’s usual outfit. Your choice carries over to the next game.
+
+## Animation viewer
+
+Run `make animations` to inspect the five player models and three bot outfits. Each launch imports current assets and records the same player movements at 60 Hz using the gameplay rig and physics. Relaunch after editing a pose or model.
+
+Choose a clip to play it, or click **Standing**, **Jumping**, **Falling** or **Grappling** to pause on that pose. Press **Space** to play or pause. Scrub the timeline or use **← / →** to step one frame at a time.
+
+Drag to orbit. Shift-drag or right-drag to pan. Point at a detail and use two-finger scrolling, a pinch or the mouse wheel to zoom. Double-click or press **F** to fit the whole character while keeping the angle. **Front**, **Side**, **Back** and **Top** reset the view. Toggle **Arena** to see the route and contact points in Three Oaks.
+
+## High Canyon movement room
+
+Choose **High Canyon · Practice** to start on a high platform with three stationary sparring partners. You keep your ranger and controls. Practice scores and setting changes stay in the room. Press **R** or hold **Y** on a gamepad to reset the room. Release the Quick Cast key first.
+
+To skip the menu and practice with default settings, double-click **Play Movement Room.command** on macOS, run `make canyon`, or use `godot --path game -- --canyon` after import. These shortcuts disable saving for the entire launch.
+
+- **Straight ahead** — Hold Left Option or Alt and tap **W**. Stay on the first line to ride the backswing, or tap **W** again when the next grip prompt turns mint on each rise. At the fifth block, hold **Space** for a beat when the jump cue turns amber. If you catch the wall or its rim, release Quick Cast and hold **W** to climb up.
+- **With a gamepad** — Hold **RT** to swing. Aim a little higher with the right stick. At each mint cue, let go of **RT** and squeeze it again. Hold **A** for a beat at the amber cue. Push forward to run up the wall if you come in low.
+- **Return trip** — Tap **C** or click the **right stick** on the far platform to turn around. You start two metres lower here. Let each swing rise a little longer before switching grips.
+- **Right** — Dash off the side, turn toward the first cube and run up its face. The staggered blocks lead toward the highest pillar.
+- **Left** — Run up the nearest pillar for a 39 m drop. Try a dash across the trail, then hold **X** to dive. Farther left, try a slow sideways catch on the oaks.
 
 ## First swing
 
@@ -21,7 +43,9 @@ At the yellow porch, **hold Left Alt (Left Option on Mac) and tap W**. Keep Alt 
 
 In the air, a **solid mint line** traces your jump, fall or swing. An open ring marks first contact with a surface you could stand on. You can still slide off the edge. A **red line** ending in an **×** warns of a steep face or obstacle. At a seam, the wood beside it can still catch you.
 
-The line looks 1.5 seconds ahead by default and ends at the first contact with the arena or its boundary. It assumes you keep steering, braking and reeling the same way. Moving rivals can change the outcome.
+Chevrons point the way about every **4 m** along the curve. A **U-turn arrow** ends the preview where the swing will come back. **Turn in** above the speedometer counts down the distance to that turn. **Rope** at the crosshair shows the length of your line.
+
+The preview looks 1.5 seconds ahead by default and stops at the first turn, surface or boundary. It assumes you keep steering, braking, diving and reeling the same way. Moving rivals can change the outcome.
 
 Brackets highlight reachable grapple points. Release and press the grapple button again to switch to the highlighted grip.
 
@@ -66,11 +90,13 @@ If you hit a branch mid-swing, jump off just after impact to spring clear, then 
 
 **Hold V** (gamepad **B**) to slow a swing or glide without using your jump. Holding the jump button after takeoff also eases you into a glide. The brake slows sideways drift. If you’re already falling faster than **5 m/s**, the brake eases you back toward that speed. The gauge above your head shows up to 30 seconds of braking. Release to recharge one second per second.
 
+**Hold X on the keyboard** or **press and hold the left stick in** to dive. The ranger finishes rising, then tucks into a faster descent. Release to open out, brake to slow down or cast to swing away. In an ordinary fall, the ranger spreads out and starts to scramble after about half a second of descent.
+
 Steer with **WASD** or the left stick while falling. Full input reaches the same **12 m/s** as running, even with the brake held. A fast swing or dash can carry you faster. After releasing the rope, steer across your flight to turn with speed, pull back to stop, or let go of the direction to coast.
 
 Keep running through a landing when there's room for the next stride. On narrow edges and very fast landings, your ranger slows down to find their footing. Let go to stop. Active dashes and taut swings keep their momentum. On a slow landing at a steep edge, release the direction to plant your feet. This also works with a slack rope.
 
-Let go of the rope and steer into wood as you fall to catch it. Use the left stick on a gamepad for the same movements.
+Off the rope, a slow brush against a trunk or branch (up to **5 m/s**) can catch it even with no movement input. Steer away to pass by. Run forward into an upright wall to climb. Keep holding forward to carry your stride over a clear rim, or ease off to hang.
 
 | Where you catch | Move | Leave |
 | --- | --- | --- |
@@ -84,10 +110,10 @@ You can cast a new rope from either hold. If a railing blocks a pull-up, shimmy 
 - **Move** — Face the camera’s heading. Use W to run forward, A/D to strafe, or S to back up. The left stick works too.
 - **Aim** — Look and steer a swing with the mouse or right stick. Press C or click the right stick to recenter or find high wood from a low branch.
 - **Manual swing** — Hold left mouse, F or RT. Reel in with Q or LB and let line out with E or RB. When using Alt to swing, adjust the line with the mouse wheel.
-- **Strike** — Hold right mouse or LT to track a rival. Dash with Shift or X.
+- **Strike** — Hold right mouse or LT to track a rival. Dash with Shift or the gamepad X button.
 - **Score** — Reach 10 m/s and hit a rival moving more than 0.5 m/s slower. Either player’s shield forces a bounce.
 
-**How to Play** lists the keyboard and gamepad controls. To change **Free Look**, **Quick Cast** or **Air Brake**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking another action’s key swaps the two. Press Esc to cancel. If you already used V for another action, check Air Brake here for the assigned key.
+**How to Play** lists the keyboard and gamepad controls. To change **Free Look**, **Quick Cast**, **Air Brake** or **Dive**, open **Settings → Keybindings**, select the action and press an unused letter, number, Ctrl or Alt. Picking another action’s key swaps the two. Press Esc to cancel. If V or X was already assigned, check here for the brake and dive keys.
 
 ## Tuning a round
 
@@ -100,11 +126,29 @@ Open **Settings → Movement & paths** from the title screen or the pause menu. 
 
 **Settings → Round target** offers 5, 10 or 100 KOs and endless play. The round target and rival difficulty take effect next round.
 
+### Render quality
+
+Choose **Settings → Render Quality** on the title screen or while paused. The HUD stays at the window resolution.
+
+- **Auto** renders up to 1.68 million 3D pixels, or 1728×972 in a 1080p window.
+- **Native** renders the full window with the same effects as Auto.
+- **Performance** caps the scene at 1.09 million pixels and skips motion blur, screen-space reflections and ambient occlusion. Sky reflections, temporal anti-aliasing and contact shadows remain active.
+
 ## Development
 
 Run `make import` once per worktree and again after changing assets. List checks with `tools/check.sh --list` and run a few by name, e.g. `tools/check.sh air swing release`. Use `make check` for the full suite. Each run writes `build/checks/results.tsv` and individual logs.
 
 Test the check runner and recording tools with `python3 -m unittest discover -s tests`.
+
+### Lighting and materials
+
+The arena and High Canyon use Godot 4.8 Forward+. Run `make lighting` with Blender 5.3, then `make import`, to regenerate just the lighting assets. The two linear EXR panoramas in `game/assets/sky/` supply ambient light and reflections. The directional light casts shadows and supplies the solar highlight. `aerie.gdshader` blends the panoramas as the sun moves and keeps the valley fixed on the horizon.
+
+`tools/surface_maps.gd` packs normal X and Y into red and green, and roughness into blue. Keep its layer order aligned with `game/shaders/surface.gdshaderinc`. The material shaders reconstruct the normal using the surface UVs, including on procedurally generated meshes without tangents. Screen-space reflections use the filtered sky when no scene hit is available.
+
+The camera applies a short, depth-aware blur using the opaque scene's motion vectors. Godot draws transparent effects and the swing guide afterward so moving scenery cannot smear the guide. Camera cuts skip the blur for one frame.
+
+`make review` checks motion blur on a moving surface, camera pans, cuts, transparent cues and depth edges. `make interface` clicks through all three presets. To compare real-time cost at full resolution, run `make profile ARGS="--native --match --no-save"`.
 
 ### Gameplay evidence
 
@@ -130,8 +174,8 @@ For an uninterrupted match, `make rally` records a five-KO round with simulated 
 
 `make record` saves `build/gauntlet/bout.avi` and `make stills` writes to `build/gauntlet/match/`. For live timings, `make profile` (stress) and `make profile ARGS=--match` each replace `build/gauntlet/frames.csv`.
 
-See the [Three Oaks traversal report](docs/three-oaks/morning.md) for the changes, [matched replays](docs/three-oaks/traversal.md) and remaining playtests. To compare the optional [release marker](docs/three-oaks/release.md) with the usual path, run `godot --path game -- --no-save --release-preview`.
+To compare the optional release marker with the usual path, run `godot --path game -- --no-save --release-preview`.
 
-The [project guide](AGENTS.md) covers testing and visual review. See the [movement playtest](docs/three-oaks/timberline.md) for the camera comparison, landing checks and recovery drills, and the [Three Oaks playtests](docs/three-oaks/integration.md) for earlier results. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
+The [project guide](AGENTS.md) covers testing and visual review. On macOS, `make bundle` uses Godot 4.8 export templates to create a locally signed app and ZIP in `build/delivery/`.
 
 `make check` uses a short five-KO round for the recorded match. To play through the full default target with simulated input after import, run `godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16 --target=100 --no-save`.
