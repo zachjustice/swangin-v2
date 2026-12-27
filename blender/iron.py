@@ -1,7 +1,3 @@
-"""Grapple hardware in metres, +Z outward. U selects the finish.
-V controls paint or deformation.
-"""
-
 import math
 import random
 import sys
@@ -69,7 +65,6 @@ def loop():
     for a in [1.32*pi,1.32*pi+.069,.16,.22]:
         m.hoop(rosette(a,radius),rosette(a+pi/2),.082,.0087,'be8758',BRONZE,14,6)
     hitch(m, Y*radius,.078,1.84)
-    # Knotted, wind-torn cloth identifier.
     knot = rosette(pi+.12,radius)
     for i in range(4):
         m.hoop(knot+Y*(i-1.5)*.038,Y+X*(.27-.07*i),
@@ -80,7 +75,6 @@ def loop():
 
 
 def streamer(m, knot, scale):
-    # Taper cloth at the knot. Weight frayed threads like the adjacent cut edge.
     for j in range(2):
         def scarf(u,v):
             r = v + v**4*(-.063*sin(19*u)-.048*sin(53.*u+.33)+.042*cos(4.*u))
@@ -117,7 +111,6 @@ def bolt(m, center, d, radius, length, kind=IRON):
 
 
 def band(m, n, radius, half, length, count, kind=IRON):
-    # Bent flat bar with a chamfered cross-section and hexagonal rivets.
     a,b = axis_frame(n)
     def radial(u):
         return a*cos(u*tau)+b*sin(u*tau)

@@ -1,6 +1,3 @@
-"""Red kite in metres, -Z forward. In kite.gdshader, U selects rigid body,
-wings or tail. V weights tail motion.
-"""
 from pathlib import Path
 from math import pi, tau, cos, sin, sqrt
 import random
@@ -123,7 +120,6 @@ def arm(s,t):
 
 
 def wing(m,s):
-    # The airfoil is continuous from the upper arm out to the carpal joint.
     def foil(u,v):
         a = u*pi*2.
         w = (.111-.058*v**1.68)
@@ -135,7 +131,6 @@ def wing(m,s):
             return blend(BROWN,RED,crest*.85)
         return blend(DARK,BROWN,crest)
     m.grid(12,12,foil,lining,ARM,loop_u=True,flip=s<0)
-    # Slotted primaries with a pale interior window and dark finger tips.
     primaries = [(.868,-.206),(.979,-.188),(1.012,-.141),(1.021,-.076),
                  (1.009,-.007),(.974,.052),(.913,.099),(.847,.131),
                  (.769,.157),(.71,.151)]

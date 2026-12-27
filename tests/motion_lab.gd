@@ -1,8 +1,4 @@
 extends SceneTree
-## Repeatable 60 Hz movement drills. Only setup places actors. Each scored
-## tick goes through the real viewport, controller, arena, rig and camera.
-## --drill=name for one, --side for an inspection camera, --csv=absolute/path.
-## --observe prints differences without asserting new behavior on old builds.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const InputShield := preload("./capture_input.gd")
@@ -56,7 +52,6 @@ func _expect(ok: bool, reason: String):
 
 
 func _axis(axis: JoyAxis, value: float):
-	# Covered movie windows can report focus loss before the first input.
 	if not world.controller._focused:
 		world.controller.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	var event := InputEventJoypadMotion.new()
@@ -72,7 +67,6 @@ func _key(key: Key, down: int, up: int):
 
 
 func _start():
-	# The viewport shield can't block discovery in controller.setup() or hotplug.
 	var controller := world.controller
 	if Input.joy_connection_changed.is_connected(controller._connection):
 		Input.joy_connection_changed.disconnect(controller._connection)
@@ -81,7 +75,6 @@ func _start():
 	var session := world.session
 	session.bot_random.seed = 16
 	world.start(false)
-	# Leave contacts active. Park the opponents off the drill route.
 	for brain in session._brains:
 		brain.wait = 100.
 	session.actors[2].spawn(Canopy.Grove.STATIONS[5])
@@ -108,7 +101,6 @@ func _start():
 			hero.spawn(Vector3(3.576882,-2.578618,-25.79234))
 			hero._coyote_time = .0
 			hero.velocity = Vector3(-20.60052,4.291822,-7.425464)
-			# Sweep from open air. A stationary capsule can start inside one-sided bark.
 			var approach := hero.velocity.normalized()*18.
 			var prior := hero.global_transform
 			prior.origin -= approach
@@ -116,7 +108,6 @@ func _start():
 					and not hero.test_move(hero.global_transform,Vector3.ZERO,null,.001,true),"clear blue approach")
 			offset = Vector3(3.78,-.98,-1.68)
 		"underpass":
-			# A shallow dive from open air reaches the yellow truss.
 			hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
 			hero.velocity = Vector3(4.334986,2.50915,-14.93324)
 			offset = Vector3(-3.52,-1.1,2.66)
@@ -159,7 +150,6 @@ func _start():
 func _drive():
 	match drill:
 		"footwork":
-			# Focus loss clears the simulated stick and requires neutral first.
 			if tick>=5 and tick<36 and world.controller.move==Vector3.ZERO:
 				_axis(JOY_AXIS_LEFT_X,.0)
 				_axis(JOY_AXIS_LEFT_X,.41)
@@ -180,7 +170,6 @@ func _drive():
 			_key(KEY_ALT,48,97)
 			_key(KEY_W,48,54)
 			_key(KEY_S,60,66)
-			# A covered window can clear a brake held between these ticks.
 			if tick>=68 and tick<=77: pad.key(KEY_V,tick<77)
 		"swing":
 			_key(KEY_ALT,7,184)
@@ -301,8 +290,6 @@ func _sample():
 	var cam := world.camera
 	var rig := world.rigs[0]
 	highest = maxf(highest,hero.position.y)
-	# Only the first sample crosses the setup cut. Measure every move
-	# of the gameplay camera after that, even in the side view.
 	if tick>0:
 		longest_step = maxf(longest_step,cam.position.distance_to(last_view.origin))
 		var turn := last_view.basis.get_rotation_quaternion().angle_to(cam.quaternion)
@@ -328,7 +315,6 @@ func _run():
 	var only := ""
 	var output := ""
 	quiet = "--observe" in args
-	# A bad drill name must not truncate the previous take.
 	for arg in args:
 		if arg.begins_with("--drill="):
 			only = arg.trim_prefix("--drill=")
@@ -353,7 +339,6 @@ func _run():
 			for axis in ["x","y","z"]:
 				header += ","+name+"_"+axis
 		log_file.store_line(header+",fov")
-	# Godot's square headless placeholder changes camera framing and gaze.
 	if DisplayServer.get_name()=="headless" and root.size==Vector2i(64,64):
 		root.size = root.content_scale_size
 	seed(47)

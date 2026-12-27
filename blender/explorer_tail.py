@@ -1,4 +1,3 @@
-"""Skin a continuous brush to the same three pivots on every outfit."""
 from math import pi, sin
 
 from explorer_face import CREAM, FUR, INK
@@ -13,8 +12,6 @@ def joints():
     ]
 
 
-# Centre, half-width and half-depth along the curve. The long tails turn
-# slightly right, leaving the scarf and the pack visible in the chase camera.
 ROOT = [(0, -.090, .949, .036, .033), (.009, -.181, .932, .052, .047)]
 
 
@@ -63,7 +60,6 @@ def _profile():
             (.583, -.392, 1.406, .016, .020),
             (.581, -.390, 1.380, .004, .004),
         ], {}
-    # A panda's short white tail is fuller than the bear's cinnamon bob.
     size = 1. if SPECIES == 'panda' else .84
     return [(0, y, z, r*size, r*size*.95) for y,z,r in [
         (-.095, .943, .028), (-.148, .932, .049), (-.183, .929, .070),
@@ -74,7 +70,6 @@ def _profile():
 
 def _binding(distance):
     if distance < .20:
-        # Keep the root seated in the opening until it clears the cloth.
         return weights('Hip', 'Tail', ease(.037, .18, distance))
     if distance < .54:
         return weights('Tail', 'Brush', ease(.20, .51, distance))
@@ -100,8 +95,6 @@ def tail(parts):
         ring = center, u*width, v*depth
         distance += (center-previous).length
         if i % steps == 0 and i//steps in bands:
-            # A narrow shared strip gives a crisp dye boundary with continuous
-            # normals. Interpolate the frame as well to avoid folding the curl.
             seam = tuple(a.lerp(b, .93) for a,b in zip(rings[-1], ring))
             rings.append(seam)
             colors.append(color)
@@ -114,7 +107,6 @@ def tail(parts):
     piece.loft([(p,u,v,1.) for p,u,v in rings], sides, colors)
     piece.binding = [links for links in bindings for _ in range(sides)]
     if SPECIES == 'squirrel':
-        # A warm underside traces the inside of the curl all the way around.
         for i in range(len(rings)):
             t = i/(len(rings)-1)
             light = .52*ease(.13, .48, t)*ease(.975, .75, t)

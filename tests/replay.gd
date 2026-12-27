@@ -41,8 +41,6 @@ func check_arms(rig: Explorer, frame: int):
 	if rig.actor.dead:
 		last_palm.fill(Vector3.INF)
 		return
-	# Check the live pose through the entire cast, including the crossing
-	# strike and the reverse swing between saved frames.
 	var head := rig._frames[rig._bones.Head]*Vector3(0,.14,-.004)
 	for i in 2:
 		var side: String = Explorer.LABEL[i]
@@ -89,8 +87,6 @@ func play():
 		await process_frame
 		if demo:
 			input.demo(f)
-			# Sample every tick. A one-frame pull-in during the final dash
-			# past the fork can fall between the saved stills.
 			var eye: Vector3 = world.camera.position
 			if run.started and run.state==Duel.ACTIVE:
 				var step := eye.distance_to(last_eye)

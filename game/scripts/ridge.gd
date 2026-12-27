@@ -1,5 +1,4 @@
 extends Node3D
-## Model review and gameplay share landmark and tree meshes, materials and placement.
 
 const ROCK := preload("res://assets/models/watch_rock.glb")
 const FALL := preload("res://assets/models/cascade.glb")
@@ -54,7 +53,6 @@ func build():
 	basin.name = "Basin"
 	add_child(basin)
 	basin.build()
-	# Leave the waterfall visible to the right of the blue perch from the fork.
 	outcrop(WATCH,-.32,1.06)
 	for mount in MOUNTS:
 		bluff(mount[0],mount[1],mount[2])
@@ -106,8 +104,6 @@ func _grove(rock: MeshInstance3D, positions: Array, open_summit := false):
 		var turn := Basis(Vector3.UP,pose.z).scaled(Vector3.ONE*pose.w)
 		var target := mature if pose.w>.8 else young
 		target.append(rock.transform*Transform3D(turn,spot))
-	# Turf caps radiate inward to one repeated summit point. Use matching
-	# GLB coordinates so the roots meet the rocks for every scale and yaw.
 	var arrays := rock.mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -116,7 +112,6 @@ func _grove(rock: MeshInstance3D, positions: Array, open_summit := false):
 		var p := verts[j]
 		if coords[j].x<2.5 or p.y>-.8 or p.y< -36.:
 			continue
-		# Anchor hand-placed trees to the ledge mesh so roots stay flush on slopes.
 		if coords[j].x>3.5:
 			var height := rng.randf_range(2.2,5.54)
 			var summit := open_summit and p.y> -4.

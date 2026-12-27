@@ -1,6 +1,4 @@
 extends RefCounted
-## Branching plans in arena metres. The two porches come first, followed by the
-## fork, its eastern spur and two low footholds. The middle oak owns both spurs.
 enum Site { WEST, EAST, FORK }
 
 const ROOT_DROP := 180.
@@ -11,7 +9,6 @@ const STATIONS := [
 	Vector3(2,-4,16), Vector3(0,-4,-16)
 ]
 
-# Stem centres and radii. The crown leans away from the sunlit route.
 const STEMS := [
 	[
 		Vector4(-18,-72,39,10.6), Vector4(-12,-34,39,8.6), Vector4(-10,-17,32,6.3),
@@ -31,9 +28,6 @@ const STEMS := [
 	]
 ]
 
-# Each bough is a row of (x, moss height, z, half-width) followed by the
-# indices of the knots that make good catches on the underside. Position
-# grips directly on the swept hull so moving a limb also moves its targets.
 const LIMBS := [
 	[
 		[[
@@ -84,8 +78,6 @@ const LIMBS := [
 			Vector4(0,-4,-16,1.83), Vector4(.4,-3.4,-12.61,1.16),
 			Vector4(-.13,-2.66,-11,.12)
 		], [3,4]],
-		# Catch long flights beyond the bell without drawing a quick cast
-		# away from the high limbs. Leave room to jump back to the porch.
 		[[
 			Vector4(-9,-1.32,-28.2,3.13), Vector4(-6.4,.21,-31.07,2.8),
 			Vector4(-3.21,1.06,-31.85,2.53), Vector4(-.32,1.56,-31.49,2.58),

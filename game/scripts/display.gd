@@ -1,22 +1,29 @@
 extends Node
-## Scale only the 3D buffer so the HUD stays sharp.
 
 enum Profile { AUTOMATIC, PERFORMANCE, NATIVE }
+const MotionBlur := preload("res://scripts/motion_blur.gd")
 const LABELS := ["Auto", "Performance", "Native"]
-const FULL_HD := 1920 * 1080
-const RETINA_PIXELS := 1560000.
+const AUTO_PIXELS := 1728. * 972.
 const FAST_PIXELS := 1090000.
 var profile := Profile.AUTOMATIC
 var _resize := .0
 var _window: Window
+var environment: Environment
+var _blur: MotionBlur
 
 
-func setup(interactive: bool, fullscreen: bool):
+func setup(interactive: bool, fullscreen: bool, camera: Camera3D):
 	if DisplayServer.get_name()=="headless" or "--raw-render" in OS.get_cmdline_user_args():
 		return
 	_window = get_window()
+	if RenderingServer.get_current_rendering_method()=="forward_plus":
+		_blur = MotionBlur.new()
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [_blur]
+		_window.msaa_3d = Viewport.MSAA_DISABLED
+		_window.use_taa = true
+		_window.use_debanding = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# The default 720p window occupies only a quarter of a Retina panel.
 	var args := OS.get_cmdline_args()
 	if interactive and not fullscreen and not args.has("--resolution") and not args.has("--fullscreen"):
 		var usable := DisplayServer.screen_get_usable_rect(_window.current_screen)
@@ -29,7 +36,6 @@ func setup(interactive: bool, fullscreen: bool):
 
 
 func _on_resize():
-	# Debounce window drags to avoid reallocating multisampled buffers on every step.
 	_resize = .135
 	set_process(true)
 
@@ -40,18 +46,16 @@ func _process(dt: float):
 		apply(profile)
 
 
-static func buffer(pixels: int, mode: Profile) -> Vector2:
-	var scale := 1.
-	var aa := Viewport.MSAA_4X
-	if mode == Profile.PERFORMANCE:
-		scale = sqrt(FAST_PIXELS/maxi(1,pixels))
-		aa = Viewport.MSAA_2X
-	elif mode == Profile.AUTOMATIC:
-		if pixels>FULL_HD:
-			scale = sqrt(RETINA_PIXELS/pixels)
-		if pixels>1180000:
-			aa = Viewport.MSAA_2X
-	return Vector2(clampf(scale,.25,1.),aa)
+func camera_cut():
+	if _blur:
+		_blur.reset()
+
+
+static func scene_scale(pixels: int, mode: Profile) -> float:
+	if mode == Profile.NATIVE:
+		return 1.
+	var budget := FAST_PIXELS if mode == Profile.PERFORMANCE else AUTO_PIXELS
+	return clampf(sqrt(budget/maxi(1,pixels)),.25,1.)
 
 
 func apply(mode: Profile):
@@ -59,9 +63,14 @@ func apply(mode: Profile):
 	if not _window:
 		return
 	set_process(false)
-	var result := buffer(_window.size.x*_window.size.y,profile)
-	var upscaler := Viewport.SCALING_3D_MODE_FSR if result.x<.999 else Viewport.SCALING_3D_MODE_BILINEAR
+	var scale := scene_scale(_window.size.x*_window.size.y,profile)
+	var upscaler := Viewport.SCALING_3D_MODE_FSR if scale<.999 else Viewport.SCALING_3D_MODE_BILINEAR
 	_window.fsr_sharpness = 1.55
-	_window.msaa_3d = int(result.y)
 	_window.scaling_3d_mode = upscaler
-	_window.scaling_3d_scale = result.x
+	_window.scaling_3d_scale = scale
+	var full := mode!=Profile.PERFORMANCE and RenderingServer.get_current_rendering_method()=="forward_plus"
+	environment.ssr_enabled = full
+	environment.ssao_enabled = full
+	if _blur and _blur.enabled!=full:
+		_blur.reset()
+		_blur.enabled = full

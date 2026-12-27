@@ -1,13 +1,3 @@
-"""Preview the ranger in build/explorer/ without overwriting the .blend or .glb.
-
-blender -b --factory-startup --python-exit-code 1 -P blender/explorer.py -- --preview --render
-
-The default is the raccoon. Use --panda for the second ranger, --hunter for
-Ash the squirrel, --scout for Bram the bear or --iris for Iris the fox.
---head previews faces only. --quick reduces resolution and samples.
---turntable limits full-body renders to four angles. --publish saves
-ranger views or a rival portrait to docs/review/.
-"""
 from collections import defaultdict
 from pathlib import Path
 from math import radians, sin, cos, pi, sqrt
@@ -41,7 +31,6 @@ scene.unit_settings.system = 'METRIC'
 
 
 def skeleton():
-    """Local +Y follows Blender +Z, yielding identity joint rest axes in Godot."""
     data = bpy.data.armatures.new('Windrunner')
     obj = bpy.data.objects.new('Windrunner', data)
     scene.collection.objects.link(obj)
@@ -101,7 +90,6 @@ def material():
     dyes = tree.nodes.new('ShaderNodeVertexColor')
     dyes.layer_name = 'Paint'
     dyes.location = (-390,270)
-    # Sample the same cloth and leather mask that the game applies.
     cloth = tree.nodes.new('ShaderNodeTexImage')
     cloth.location = (-1520,-240)
     cloth.image = bpy.data.images.load(str(explorer_fabric.PATH))
@@ -115,7 +103,6 @@ def material():
     art.inputs[0].default_value = 1.
     tree.links.new(dyes.outputs['Color'],art.inputs[1])
     tree.links.new(art.outputs['Color'],bsdf.inputs['Base Color'])
-    # Match Godot’s finish codes. Vertex alpha selects wear and specularity.
     def finish(code, y):
         test = tree.nodes.new('ShaderNodeMath')
         test.location = (-650,y)
@@ -206,7 +193,6 @@ def bind(piece, arm, mat):
 
 
 def contact_tones(garments):
-    """Bake short-range occlusion into vertex colours to avoid permanent limb shadows."""
     verts, faces = [], []
     for obj in garments:
         off = len(verts)
@@ -222,7 +208,6 @@ def contact_tones(garments):
             finish = int(color[3]*16)
             if finish in [7,8]:
                 continue
-            # Keep contact light around cheeks and eyelids. Darken cloth seams more.
             organic = finish in (SKIN, NECK_FUR, ARM_FUR, PAW_FUR)
             radius = .027 if organic else .048
             contrast = .41 if organic else .72
@@ -296,7 +281,6 @@ def view(degrees,head=False,pitch=3):
 
 
 def pose(rig):
-    # Lower preview hips as the stance widens. Export the straight rest pose.
     stance = cut(6,4,8,5)
     rig.pose.bones['Hip'].location.y = -.843*(1.-cos(radians(stance)))
     for s,lab in SIDES:
@@ -337,15 +321,11 @@ def join(parts, name):
 
 
 def export(rig, anatomy, outfit, coat):
-    # Keep editable parts in the source. In game a single animal mesh and its
-    # expressions fit all four outfits thanks to shared head and tail pivots.
     animal = join([obj for obj in anatomy if not obj.data.shape_keys], 'Animal')
     body = join(outfit, 'Explorer')
     animal['species'] = SPECIES
     for finish, label in ((NECK_FUR, 'neck'), (ARM_FUR, 'arms'), (PAW_FUR, 'paws')):
         animal[label] = list(coat[finish][:3])
-    # Store local occlusion on the exposed fur. Its colour follows the animal
-    # when the player changes species without changing the outfit.
     paint = body.data.color_attributes['Paint'].data
     for vertex in paint:
         color = vertex.color
@@ -362,7 +342,6 @@ def export(rig, anatomy, outfit, coat):
     if 'FINISHED' not in result:
         raise RuntimeError('Explorer export failed')
     if '--render' in sys.argv:
-        # A combined export/render still uses the full palette in Cycles.
         for vertex in paint:
             color = vertex.color
             finish = int(color[3]*16)

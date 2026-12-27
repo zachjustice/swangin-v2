@@ -8,7 +8,6 @@ void vertex() {
 }
 
 void fragment() {
-	// Small moulded dimples. Fade out before the spacing gets subpixel.
 	vec2 tile = deck * 4.0;
 	vec2 footprint = fwidth(tile);
 	float fade = 1.0 - smoothstep(0.12, 0.34, max(footprint.x, footprint.y));

@@ -1,5 +1,4 @@
 extends SceneTree
-## Exercise the actual arena, input stack, pause menu, rig and scores at 60Hz.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Controls := preload("res://scripts/playback.gd")
@@ -32,7 +31,6 @@ func ticks(n: int):
 
 
 func stand():
-	# Isolate input and contact cases from opportunistic aerial attacks.
 	for brain in run._brains:
 		brain.wait = 100.
 
@@ -58,12 +56,13 @@ func menu():
 		expect(line_up.size()==4,"distinct cast for "+animal)
 		pad.press(KEY_RIGHT)
 	expect(shapes.size()==5 and world.rigs[0].species=="raccoon","cycle five distinct animals")
-	pad.press(KEY_DOWN)
+	for i in world.hud._items.find("guide"):
+		pad.press(KEY_DOWN)
 	pad.press(KEY_ENTER)
 	expect(world.hud.page==Page.GUIDE,"control guide")
 	pad.press(KEY_ESCAPE)
-	pad.press(KEY_DOWN)
-	pad.press(KEY_DOWN)
+	for i in world.hud._items.find("options"):
+		pad.press(KEY_DOWN)
 	pad.press(KEY_ENTER)
 	expect(world.hud.page==Page.OPTIONS,"title settings")
 	expect(Duel.ROUND_TARGETS[world.book.goal]==100,"testing rounds default to 100 KOs")
@@ -158,7 +157,6 @@ func swinging():
 	expect(p.protection<=.0,"spawn shield expires")
 
 
-# From a cold start, an ordinary mouse cast must also work before the title dolly completes.
 func opening():
 	world.book.goal = 0
 	world.book.challenge = 1
@@ -176,8 +174,6 @@ func opening():
 
 
 func full_crossing():
-	# Keep the runway clear. Both ropes must be cast through the viewport,
-	# and a fighter on the fork would absorb part of the launch velocity.
 	world.start(false)
 	stand()
 	var p := run.player
@@ -216,15 +212,12 @@ func full_crossing():
 	pad.key(KEY_W,false)
 	await ticks(3)
 	expect(not p.hooked and p.velocity.length()>8.,"coast out of the second arc")
-	# Changing banks via recall is not a crossing.
 	run._respawn(0)
 	await ticks(14)
 	expect(shifts==1,"no sky change on a respawn")
 
 
 func handoffs():
-	# The line changes immediately. The arm should sweep across the body
-	# during the cast and the visual cable must stay in the hand.
 	var hero := run.player
 	var arm := world.rigs[0]
 	var line := world.lines[0]
@@ -243,7 +236,6 @@ func handoffs():
 		var slip := .0
 		pad.press(key)
 		for f in 14:
-			# Sample after the cable has followed this frame's rendered pose.
 			await create_timer(0.).timeout
 			var reach := arm.hand-hero.chest()
 			step = maxf(step,previous.distance_to(reach))
@@ -318,7 +310,6 @@ func overhead_cast():
 	pad.move(Vector2(0.,-960.))
 	await ticks(18)
 	expect(p.grounded and -lens.basis.z.y>.9999,"actual sightline reaches the zenith on a deck")
-	# Look down the line to the first exposed bough without magnetic aim.
 	var target := Vector3(0,12.5,10)
 	var line := p.chest().direction_to(target)
 	run.aim_help = false
@@ -367,14 +358,12 @@ func tree_contact():
 				p.step(dt,Vector3.LEFT,false,Vector3.ZERO,.0)
 			p.step(dt,Vector3.ZERO,true,Vector3.ZERO,.0)
 			expect(p.velocity.y>9. and p.velocity.dot(outward)>6.,"jump away from the trunk after the plant")
-			# Return to the same trunk before landing. Another jump cannot multiply the lift.
 			p.velocity = Vector3(-12.,-5.,.0)
 			for tick in 10:
 				p.step(dt,Vector3.LEFT,true,Vector3.ZERO,.0)
 				if p.is_on_wall():
 					break
 			expect(p.is_on_wall() and p.velocity.y< -4.,"only one plant before landing")
-	# Touch the deck skirt and the truss while steering against them.
 	for speed: float in [14.,18.]:
 		p.spawn(Vector3(5.,-.86,22.7))
 		p.velocity = Vector3(-speed,-4.,.0)
@@ -402,7 +391,6 @@ func buildings():
 		pad.key(KEY_W,false)
 		var local := hut.to_local(p.position)
 		expect(local.z<.407 and local.z>-.451 and p.grounded,"clear path through door "+str(local))
-		# Attack reach spans the thin back wall even when the capsules are on opposite sides.
 		var other := run.actors[1]
 		p.spawn(hut.to_global(Vector3(.65,.02,-.377)))
 		other.spawn(hut.to_global(Vector3(.65,.02,-1.367)))
@@ -434,8 +422,6 @@ func shelter_camera():
 		posts.track_player(far+Vector3.UP*6.,far)
 		expect(posts.cutaway==null,"distant shelters retain their roofs at high pitch")
 		expect(posts.doorway(hut.to_global(Vector3(.83,-1.45,.34)))==.0,"passing under the floor leaves the swing camera wide")
-		# Rise inside the open half of the lean-to, facing the arena.
-		# The back wall should only obstruct physical contact.
 		for x in [.62,1.14,.83]:
 			p.spawn(hut.to_global(Vector3(x,.027,.34)))
 			lens.recenter()
@@ -480,7 +466,6 @@ func close_pass():
 		expect(posts.pole_fade>.94,"cut persists over the interpolation frame")
 		posts.track_player(a+post.basis.x*3.,b+post.basis.x*3.)
 		expect(posts.faded_post==null and posts.pole_fade==.0,"the spar returns after the pass")
-	# Banner contact and damping use actual heading, even underneath a porch.
 
 
 	var banner := posts.banners[1]
@@ -573,12 +558,13 @@ func preferences():
 
 func display_profiles():
 	var size := 2940*1846
-	var retina := Display.buffer(size,Display.Profile.AUTOMATIC)
-	expect(absf(retina.x*retina.x*size-Display.RETINA_PIXELS)<8.,"Retina scene pixel budget")
-	expect(Display.buffer(1920*1080,Display.Profile.AUTOMATIC)==Vector2(1.,1.),"native 1080p with 2x MSAA")
-	expect(Display.buffer(1280*720,Display.Profile.AUTOMATIC)==Vector2(1.,2.),"native 720p with 4x MSAA")
-	expect(Display.buffer(size,Display.Profile.NATIVE)==Vector2(1.,2.),"full quality overrides budget")
-	expect(Display.buffer(size,Display.Profile.PERFORMANCE).x<retina.x,"manual lower fill rate")
+	var retina := Display.scene_scale(size,Display.Profile.AUTOMATIC)
+	expect(absf(retina*retina*size-Display.AUTO_PIXELS)<8.,"Retina scene pixel budget")
+	var hd := Display.scene_scale(1920*1080,Display.Profile.AUTOMATIC)
+	expect(absf(hd*hd*1920*1080-Display.AUTO_PIXELS)<8.,"1080p scene pixel budget")
+	expect(Display.scene_scale(1280*720,Display.Profile.AUTOMATIC)==1.,"native 720p")
+	expect(Display.scene_scale(size,Display.Profile.NATIVE)==1.,"full quality overrides budget")
+	expect(Display.scene_scale(size,Display.Profile.PERFORMANCE)<retina,"manual lower fill rate")
 	world._action("quality")
 	expect(world.book.quality==Display.Profile.PERFORMANCE and world.display.profile==world.book.quality,"graphics setting applied")
 
@@ -696,7 +682,6 @@ func crossings():
 		run._anticipate()
 	expect(run.threat(1)==.0 and cues==[1],"shielded pass has no early warning")
 	p.protection = .0
-	# A drive aimed at a third party can cross our path.
 	brain.target = 2
 	brain.next_cue = .0
 	brain.goal = p.position
@@ -775,7 +760,6 @@ func aerial_attack():
 			expect(run.last_speeds.x>=Duel.LETHAL_SPEED and run.last_speeds.y<.1,"loss recap contains speeds before knockback")
 
 
-# Test both a clean arc and a deflection in the west gap.
 func passing_oak():
 	_throw(Vector3(1.,.12,22.),Vector3(8.,10.,-14.),
 			Vector3(1.,2.7,27.),Vector3(-.013,0.,.006))
@@ -861,7 +845,6 @@ func combat():
 	await faceoff(5,3.)
 	pad.key(KEY_D,true)
 	pad.key(KEY_SHIFT,true)
-	# Sample after impact but before the runner meets the porch railing.
 	await ticks(7)
 	expect(p.dash_cooldown>0. and p.velocity.x>14.,"dash translates motion")
 	expect(foe.dead and foe.velocity.y>0. and foe.ragdoll_active,"KO transfers impulse into the body")
@@ -925,6 +908,31 @@ func combat():
 	expect(run.state==Duel.READY and world.hud.page==Page.TITLE,"return to menu")
 
 
+func practice():
+	var saved := world.book.snapshot().encode_to_text()
+	pad.press(KEY_DOWN)
+	pad.press(KEY_ENTER)
+	await ticks(32)
+	expect(world.arena is Canopy.Canyon and run.target==0 and run.state==Duel.ACTIVE,"select High Canyon")
+	expect(run.player.position.distance_to(Canopy.Canyon.LAUNCH)<.04,"start at the canyon crossing")
+	expect(not world.book.active and world.book.snapshot().encode_to_text()==saved,"copy current settings into practice")
+	run._eliminate(run.actors[1],run.player)
+	pad.press(KEY_M)
+	expect(run.scores[0]==1 and world.book.snapshot().encode_to_text()!=saved,"score and mute in practice")
+	pad.press(KEY_ESCAPE)
+	for i in world.hud._items.find("home"):
+		pad.press(KEY_DOWN)
+	pad.press(KEY_ENTER)
+	await ticks(12)
+	expect(not paused and world.hud.page==Page.TITLE and not world.arena.practice,"return to Three Oaks")
+	expect(world.book.snapshot().encode_to_text()==saved and AudioServer.is_bus_mute(0)==world.book.muted,
+			"discard practice points and settings")
+	expect(run.bindings==world.book.bindings and world.hud.book==world.book,"restore arena bindings and settings")
+	pad.press(KEY_ENTER)
+	await ticks(60)
+	expect(run.target==Duel.ROUND_TARGETS[world.book.goal] and run.can_grapple,"play a match after practice")
+
+
 func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -959,5 +967,6 @@ func play():
 	recoil_after_wait()
 	await knockback_camera()
 	await combat()
+	await practice()
 	print("Canopy Adventure  ",checks," checks  ",failures," failures")
 	world.shutdown(1 if failures else 0)

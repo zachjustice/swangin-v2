@@ -1,5 +1,4 @@
 extends Node
-## Keep pad state separate so releasing one binding preserves the others.
 
 const Grip := preload("res://scripts/surface_grip.gd")
 const MOVE_DEADZONE := .18
@@ -23,6 +22,7 @@ const BUTTONS := [
 	JOY_BUTTON_Y,
 	JOY_BUTTON_LEFT_SHOULDER,
 	JOY_BUTTON_RIGHT_SHOULDER,
+	JOY_BUTTON_LEFT_STICK,
 	JOY_BUTTON_RIGHT_STICK,
 	JOY_BUTTON_START,
 	JOY_BUTTON_BACK,
@@ -31,6 +31,7 @@ const BUTTONS := [
 var move := Vector3.ZERO
 var jump_held := false
 var brake_held := false
+var dive_held := false
 var swing := false
 var track := false
 var wind := .0
@@ -72,6 +73,7 @@ func setup(run, camera, hud):
 	_camera = camera
 	_hud = hud
 	_run.controller = self
+	_run.practice_reset.connect(_clear)
 	_hud.controller = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = -10
@@ -88,11 +90,10 @@ func _connection(id: int, connected: bool):
 			_device = id
 			_sample_device()
 		return
-	# Ignore late input from a removed device until it reconnects.
 	_removed[id] = true
 	if id != _device:
 		return
-	var engaged := using_pad or jump_held or brake_held or swing or track or move != Vector3.ZERO or wind != .0
+	var engaged := using_pad or jump_held or brake_held or dive_held or swing or track or move != Vector3.ZERO or wind != .0
 	var pause_game: bool = engaged and _hud.page == _hud.Page.PLAY and not get_tree().paused
 	_device = -1
 	using_pad = false
@@ -108,7 +109,6 @@ func _connection(id: int, connected: bool):
 
 
 func _sample_device():
-	# Held controls must return to neutral after reconnecting or regaining focus.
 	if _device in Input.get_connected_joypads():
 		_buttons.clear()
 		for key in BUTTONS + DIRECTIONS.keys():
@@ -129,9 +129,9 @@ func _notification(what: int):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focused = false
 		_resume_grip = false
-		# A release outside the game never reaches the paused input handler.
 		_run._pressed.erase(KEY_SPACE)
 		_run._brake_held = false
+		_run._dive_held = false
 		_clear()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_focused = true
@@ -142,6 +142,7 @@ func _clear():
 	move = Vector3.ZERO
 	jump_held = false
 	brake_held = false
+	dive_held = false
 	swing = false
 	track = false
 	scores = false
@@ -161,8 +162,6 @@ func _clear():
 
 
 func release_swing():
-	# After jumping off, even a noisy held trigger must cross neutral
-	# before it can fire another rope.
 	swing = false
 	_resume_grip = false
 	_block_rt = _rt > TRIGGER_OFF
@@ -178,16 +177,16 @@ func _sync():
 	)
 	if _page == _hud.page and playing == _playing:
 		return
-	# A menu confirmation or a fresh round must never start a jump. Preserve
-	# only an uninterrupted hold that the climber has already started timing.
 	var keep_jump: bool = jump_held and (playing or get_tree().paused) and _run.player._jump_age >= .0
 	var keep_brake := brake_held and (playing or get_tree().paused)
+	var keep_dive := dive_held and (playing or get_tree().paused)
 	if _playing and get_tree().paused:
 		_resume_grip = swing and _run.player.hooked
 	var keep_scores: bool = scores and _page == _hud.page
 	_clear()
 	jump_held = keep_jump
 	brake_held = keep_brake
+	dive_held = keep_dive
 	scores = keep_scores
 	_playing = playing
 	_page = _hud.page
@@ -212,14 +211,11 @@ func _input(event: InputEvent):
 	if not _hud or not _focused:
 		return
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
-		# The paused duel misses releases. Space may be pressed again to
-		# select Resume, so its physical state alone can't prove continuity.
 		if event is InputEventKey and not event.pressed and get_tree().paused:
 			var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
 			_run.release_binding(_run.ArenaKeys.physical(event))
 			if code == KEY_SPACE:
 				_run._pressed.erase(KEY_SPACE)
-		# Pause and resume can both arrive before the next physics frame.
 		if _device >= 0 and not event is InputEventMouseMotion:
 			_sync()
 		if (
@@ -260,8 +256,6 @@ func _axis(axis: JoyAxis, value: float):
 				using_pad = using_pad or move != Vector3.ZERO
 			elif _page != _hud.Page.PLAY:
 				var vertical := absf(_left.y) >= absf(_left.x)
-				# A noisy diagonal must not alternate between choosing a
-				# different slider and editing it during one stick tilt.
 				if _nav_source == NAV_STICK:
 					vertical = _nav_key in [KEY_UP, KEY_DOWN]
 				var dir := _left.y if vertical else _left.x
@@ -315,6 +309,8 @@ func _button(button: JoyButton, down: bool):
 		_menu_key(KEY_ENTER if _page == _hud.Page.TITLE else KEY_ESCAPE)
 		return
 	if _page != _hud.Page.PLAY:
+		if button == JOY_BUTTON_LEFT_STICK and not down:
+			dive_held = false
 		if button == JOY_BUTTON_B and not down:
 			brake_held = false
 		if button == JOY_BUTTON_A and not down:
@@ -340,6 +336,8 @@ func _button(button: JoyButton, down: bool):
 			jump_held = down
 		JOY_BUTTON_B:
 			brake_held = down
+		JOY_BUTTON_LEFT_STICK:
+			dive_held = down
 		JOY_BUTTON_X:
 			if down:
 				_run.note_dash()
@@ -366,7 +364,6 @@ func _navigate(source: int, key: Key):
 
 
 func _menu_key(code: Key):
-	# Reuse menu navigation without sending key events to gameplay.
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.pressed = true
@@ -379,7 +376,6 @@ static func _stick(raw: Vector2, deadzone: float) -> Vector2:
 	return raw.normalized() * strength
 
 
-# The path can reuse sustained aim without replaying the last mouse motion.
 func look_delta(dt: float) -> Vector2:
 	if _device < 0 or not _focused or not _playing or _block_right or _right.length() <= LOOK_DEADZONE:
 		return Vector2.ZERO

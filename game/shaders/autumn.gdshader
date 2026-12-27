@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, vertex_lighting, diffuse_lambert_wrap, specular_disabled;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 
 uniform float time = 0.;
 varying flat float mote;
@@ -32,6 +33,7 @@ void vertex() {
 		NORMAL = vec3(.0,1.,.0);
 		hue = vec3(.71,.58,.34)*life;
 	} else {
+		UV = VERTEX.xz*vec2(9.,5.);
 		mat2 a = spin(t*1.9+sin(phase*3.2));
 		mat2 b = spin(t*.82+sin(t*.93));
 		VERTEX.xy = a*VERTEX.xy;
@@ -46,5 +48,5 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = clamp(hue,vec3(.0),vec3(.69));
-	ROUGHNESS = .76;
+	surface_detail(MOSS_MAP,UV,VERTEX,.33,-.09,NORMAL,ROUGHNESS);
 }

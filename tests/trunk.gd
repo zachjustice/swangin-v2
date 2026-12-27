@@ -1,5 +1,4 @@
 extends "./traversal.gd"
-## A later sideways dash and high catch brush a shoot on the inside of the turn.
 
 var previous_turn := Quaternion.IDENTITY
 var previous_center := Vector2.ZERO

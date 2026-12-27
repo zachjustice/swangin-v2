@@ -1,10 +1,8 @@
 extends SceneTree
-## Collect notices from the installed engine and bundled fonts without the editor cache.
 
 const FONTS := {
 	"Barlow Medium": "barlow-OFL.txt",
 	"Barlow Condensed Semibold": "barlowcondensed-OFL.txt",
-	"Cinzel": "cinzel-OFL.txt",
 	"Lilita One": "Lilita-OFL.txt"
 }
 

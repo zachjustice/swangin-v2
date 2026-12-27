@@ -1,11 +1,8 @@
 extends SceneTree
 
-## Run after import with a display attached.
-## godot --path game --script ../tests/arena_review.gd --no-focus --resolution 1280x720
 
 const OUTPUT := "res://../build/review/arena"
 const MODELS := [
-	# file, vertical framing in meters, center height
 	["launch", 19.0, -2.35],
 	["anchor", 10.0, 0.0],
 	["balloon", 11.5, -0.4],

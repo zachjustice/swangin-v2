@@ -1,5 +1,4 @@
 extends CharacterBody3D
-## Center-of-mass controller for a runner. The visual joints ride this capsule.
 
 const GRAVITY := 21.0
 const JUMP_SPEED := 10.5
@@ -69,12 +68,10 @@ class Launch:
 	var pending_pull := 0.0
 
 
-# Compute the line and impulse before the climber applies any extra pull.
 func _launch(offset: Vector3, incoming: Vector3) -> Launch:
 	var line := Launch.new()
 	line.rope_length = clampf(offset.length(), MIN_ROPE, MAX_ROPE)
 	line.take_up = maxf(line.rope_length * 0.48, 2.0)
-	# Give a stationary runner lift without slowing a moving one.
 	var pull := offset.normalized()
 	line.velocity = incoming + pull * clampf(12.5 - incoming.dot(pull), 0.0, 11.5)
 	line.lifted = grounded and pull.y > -0.2
@@ -165,13 +162,11 @@ func _jump_from_ground() -> void:
 	_jump_buffer = 0.0
 
 
-# A taut rope changes the sweep velocity just before contact.
 func _sweep() -> void:
 	move_and_slide()
 
 
 func _air_velocity(v: Vector3, wish: Vector3, delta: float) -> Vector3:
-	# Preserve momentum perpendicular to air steering.
 	var extra := run_speed + 2.0 - wish.dot(v)
 	v += wish * clampf(extra, 0.0, 20.0 * delta)
 	v.y -= GRAVITY * delta
@@ -179,10 +174,8 @@ func _air_velocity(v: Vector3, wish: Vector3, delta: float) -> Vector3:
 
 
 func _constrain_rope(delta: float) -> void:
-	# Limit extension before the capsule sweep so reeling cannot bypass obstacles.
 	var offset := chest() - anchor
 	var predicted := offset + velocity * delta
-	# Auto-reel takes up slack until the runner swings away. Manual input takes priority.
 	if _take_up > 0.0:
 		if predicted.length() < offset.length() and rope_length > _take_up:
 			rope_length = minf(rope_length, maxf(_take_up, predicted.length()))
@@ -199,11 +192,9 @@ func _constrain_rope(delta: float) -> void:
 	velocity = ((radial * radius - offset) / delta).limit_length(SPEED_LIMIT)
 	_sweep()
 	if get_slide_collision_count() == 0:
-		# Rotate tangential speed along the arc to avoid losing energy each tick.
 		var angular := velocity.slide(radial).normalized() * tangent.length()
 		velocity = angular + radial * minf(0.0, (radius - offset.length()) / delta)
 	else:
-		# Pay out slack when blocked. Resume reeling in a slide without adding tangential speed.
 		rope_length = clampf(chest().distance_to(anchor), rope_length, MAX_ROPE)
 		velocity = velocity.limit_length(maxf(entry_speed, REEL_SPEED))
 	velocity = velocity.limit_length(SPEED_LIMIT)

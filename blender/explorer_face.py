@@ -1,4 +1,3 @@
-"""Woodland portraits. Sculpt measurements are mm above the chin, +Y forward."""
 from bisect import bisect_left
 from functools import lru_cache
 from math import asin, cos, degrees, exp, pi, radians, sin, sqrt
@@ -28,14 +27,11 @@ MOUTH = fur('321f26')
 
 
 def point(x, y, z):
-    # Set the jaw down into the collar and round the nape over the neck.
     chin = 26*ease(165,0,z)
     nape = 12*ease(150,15,z)*ease(40,-85,y)
     return V((.001*x, .001*y, 1.550+.001*(z-chin-nape)))
 
 
-# Height, half-span, face depth, back, cheek corner depth, muzzle lift and breadth.
-# A single shell carries both the slope up the snout and the turn around the cheeks.
 SKULL = {
     'raccoon': [
         (0,5,54,43,49,0,36), (5,64,98,-5,39,10,43), (16,125,134,-56,24,38,51),
@@ -78,7 +74,6 @@ SKULL = {
 
 
 def sections(profile):
-    """Interpolate the same spline for the shell and all its animated features."""
     path = spline(profile, 4)
     heights = [row[0] for row in path]
 
@@ -106,7 +101,6 @@ def cranium(a, h):
 
 
 def fitted(x, h, depth=0):
-    """Keep eye, brow and mouth strokes on the changing slope of the face."""
     p = cranium(asin(x/skull(h)[0]), h)
     p.y += depth*.001
     return p
@@ -117,7 +111,6 @@ def mirror(path):
 
 
 def markings():
-    """Closed fur boundaries in longitude and height, including the sideburns."""
     if SPECIES=='raccoon':
         mask = mirror([(0,291),(3,284),(5,260),(7,230),(11,214),(19,209),
                        (31,206),(42,187),(48,163),(49,135),(44,114),(35,102),
@@ -164,8 +157,6 @@ def brow(s):
 
 
 def temples(x,y,z):
-    # Move the painted brow with the skull underneath. Blend to zero at the
-    # eye corners so a raised brow never pulls on the lid.
     if y<0:
         return 'Head'
     u = abs(x)-.076
@@ -181,8 +172,6 @@ def temples(x,y,z):
 
 
 def shell(part, surface, heights, radii, panels, coat, skin=None, flip=False, tip=None):
-    """Weld a painted wrap. Constrain triangles to the marking outlines so the
-    colour edges and silhouette remain seated on one continuous surface."""
     radius, step = radii
     grid = [(radians(a)*radius,h) for h in heights for a in range(-180,181,step)]
     loops, edges = [], []
@@ -198,8 +187,6 @@ def shell(part, surface, heights, radii, panels, coat, skin=None, flip=False, ti
             points.reverse()
         loops.append(list(range(len(grid),len(grid)+len(points))))
         grid.extend(points)
-        # One narrow transition just outside the marking keeps a hard painted
-        # edge with shared vertex normals and a single material.
         outer = len(grid)
         for i,p in enumerate(points):
             tangent = (points[(i+1)%len(points)]-points[i-1]).normalized()
@@ -232,7 +219,6 @@ def shell(part, surface, heights, radii, panels, coat, skin=None, flip=False, ti
         part.faces.append(tuple(i for _,i in sorted(end,reverse=(h==heights[-1])!=flip)))
 
 
-# Ear sections list height, lateral center, width, setback and half-depth.
 EARS = {
     'raccoon': [
         (212,82,64,-14,48),(267,89,63,-12,52),(309,101,52,-10,48),
@@ -317,9 +303,6 @@ def nose(part):
 
 
 def eye(part, side, label, blink, joy, effort, alarm, dazed, gaze):
-    """Continuous painted lens. The entire eye narrows to a dark crease,
-    including the limbal ring and glint, without stacked translucent layers.
-    """
     part.joint = 'Lid'+label
     cx,h,rx,rz,rake,lid,slope,iris = {
         'raccoon': (73,163,28,31,.00,.62,.46,.68), 'panda': (75,165,27,30,-.04,1.,.08,.79),
@@ -337,15 +320,12 @@ def eye(part, side, label, blink, joy, effort, alarm, dazed, gaze):
     dz = .022+gaze[1]*.057
     gx,gz = dx-.14*side,dz+.19
 
-    # Arc between the canthi. The pigmented rings compress to one line in
-    # space so they stay hidden even in profile and mid-smile.
     inner = fitted(side*(cx-width),h-1.7,3.4)
     outer = fitted(side*(cx+width),h+1.7,3.4)
 
     def lens(u,v,rim=False):
         scale = 1.070 if rim else 1.
         x = side*(cx+width*u*scale)
-        # The upper lid flattens into a diagonal as the brow lowers.
         arch = sqrt(max(.0001,1-u*u))
         delta = arch-aperture-slope*u
         crop = .5*(delta+sqrt(delta*delta+.016))
@@ -366,8 +346,6 @@ def eye(part, side, label, blink, joy, effort, alarm, dazed, gaze):
         p.z += .0045*joy*(.45-u*scale)
         return p
 
-    # Keep each colour boundary in the mesh. All gaze keys shift the inner
-    # rings together while the white of the eye stretches to the fixed rim.
     rings = [
         (gx, gz, .15, .18, SHINE), (gx, gz, .17, .20, DARK),
         ((gx+dx)*.5, (gz+dz)*.5, .5*iris+.085, .51*iris+.10, DARK),
@@ -414,7 +392,6 @@ def smile(part, joy, effort, alarm, dazed):
         z = top+bend*t*t+(1+7*dazed)*t-gap*(1-v)*max(.007,1-t*t)**.66
         return fitted(t*width,z,depth)
 
-    # The pink edge opens with the smile on the same surface as the mouth.
     def interior(u,v):
         t = 2*u-1
         rise = .42*(joy+alarm)*sqrt(max(0,1-(t/.49)**2))

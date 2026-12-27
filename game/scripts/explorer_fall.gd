@@ -1,5 +1,4 @@
 extends Node3D
-## Inherit live poses and velocities. Apply only ragdoll rotations to prevent stretching.
 
 const Actor := preload("res://scripts/actor.gd")
 const SIDES := ["L", "R"]
@@ -38,8 +37,6 @@ func release(frame: Transform3D, ids: Dictionary, pose: Array[Transform3D],
 	for key: StringName in ids:
 		_pose[key] = frame*pose[ids[key]]
 		_previous[key] = frame*previous[ids[key]]
-	# Start the tumble in the last visible pose without applying its
-	# extra shoulder clearance or leg drive to the simulated velocities.
 	for key in [&"Head",&"ArmL",&"ArmR",&"ElbowL",&"ElbowR",
 			&"ThighL",&"ThighR",&"KneeL",&"KneeR",&"BootL",&"BootR"]:
 		var i: int = ids[key]
@@ -147,11 +144,8 @@ func _cone(a: StringName, b: StringName, swing: float, twist: float):
 	var side := 1. if String(b).ends_with("R") else -1.
 	var near := side*_roll_side
 	if link.flexion:
-		# On a glancing hit, fold the near leg and opposite forearm. Let the other
-		# limbs follow through.
 		link.relaxed = (.92+.52*near) if swing>0 else (.89-.67*near)
 	elif a==&"Hip" and b!=&"Waist":
-		# Close the leap into a fall, leading with one knee and rolling the opposite hip.
 		link.neutral = Basis.from_euler(Vector3(.36-.45*near,-.11*side,.17*side))
 		link.softness = .27
 	elif a==&"Waist" and b!=&"Head":
@@ -164,7 +158,6 @@ func _hinge(a: StringName, b: StringName, minimum: float, maximum: float):
 	_cone(a,b,minimum if minimum<0 else maximum,-1.)
 
 
-# Pins hold segments together. Limit motor torque and soften the spring within range.
 func _damp(link: Joint):
 	var a := link.a
 	var b := link.b

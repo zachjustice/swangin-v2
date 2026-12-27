@@ -1,5 +1,4 @@
 extends RefCounted
-## Plants bend from the root. Vertex alpha sets flexibility and integer U selects finish.
 
 const Batch := preload("res://scripts/forest_mesh.gd")
 const LEAF := 0
@@ -57,7 +56,6 @@ func _stem(
 		side = axis.cross(Vector3.FORWARD)
 	side = side.normalized()
 	var front := axis.cross(side)
-	# Crossed ribbons keep stems visible edge-on without the cost of tubes.
 	for plane in [side, front]:
 		var normal: Vector3 = plane.cross(axis)
 		for row in 2:
@@ -69,7 +67,6 @@ func _stem(
 
 
 func _fern():
-	# Leaflets weigh down the stem and fan farther forward toward the tip.
 	for j in 5:
 		var angle := (j - 2) * .59 + rng.randf_range(-.23, .21)
 		var outward := Vector3.BACK.rotated(Vector3.UP, angle)
@@ -189,7 +186,6 @@ func _rosette():
 
 
 func _grass():
-	# Twisted bent strips, with lower ends in cool shelter and dry ochre tips.
 	for i in 29:
 		var angle := rng.randf() * TAU
 		var out := Vector3.BACK.rotated(Vector3.UP, angle)
@@ -215,7 +211,6 @@ func _grass():
 
 
 func _reed():
-	# Small ripe spikelets on wiry stems catch the late, low backlight.
 	for i in 7:
 		var out := Vector3.BACK.rotated(Vector3.UP, i * 2.4)
 		var root := out * rng.randf_range(.0, .13)
@@ -262,7 +257,6 @@ func _earth():
 
 
 func _leaves():
-	# Dry, dropped oak leaves collect where foot traffic brushes them aside.
 	for i in 8:
 		var turn := TAU * rng.randf()
 		var along := Vector3.RIGHT.rotated(Vector3.UP, turn)

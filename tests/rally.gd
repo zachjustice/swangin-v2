@@ -1,6 +1,4 @@
 extends SceneTree
-## A single first-to-five from the title screen. Three live rivals, no resets.
-## Use the same inputs on the original game with --observe to inspect divergence.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const InputShield := preload("./capture_input.gd")
@@ -27,8 +25,6 @@ func _initialize():
 
 
 func _drive():
-	# A desktop focus change clears the brake. Reassert the scripted hold
-	# without repeating edge-triggered actions such as jumps or casts.
 	if tick>=218 and tick<=246: controls.key(KEY_V,tick<246)
 	for interval in HOLDS:
 		if tick==interval[1] or tick==interval[2]:
@@ -50,8 +46,6 @@ func _expect(ok: bool, action: String):
 		else: push_error(message)
 
 
-# Check the visible joints in body space. A strike can change targets,
-# leave a grip or take a second KO before the first pose has unwound.
 func _follow_pose(rig: Canopy.Explorer):
 	for label: StringName in [&"HandL",&"HandR",&"BootL",&"BootR",&"KneeL",&"KneeR"]:
 		var pose := rig.skeleton.get_bone_global_pose(rig.skeleton.find_bone(label))
@@ -62,8 +56,6 @@ func _follow_pose(rig: Canopy.Explorer):
 		last_pose[label] = pose
 
 
-# The collision hull sits outside the visible timber. Follow the rendered
-# pose through the handoff from the loaded glove to the uphill toe.
 func _sample_pose(draw: bool, game: Canopy):
 	if game.session.state!=game.session.ACTIVE:
 		return
@@ -109,8 +101,6 @@ func _sample_pose(draw: bool, game: Canopy):
 		palm = at
 
 
-# Keep the menu out of the standard recording. The body stops at its latest
-# physics position but the display clock continues sampling subframes.
 func _pause_climb(game: Canopy):
 	game.pause(true)
 	_expect(paused,"pause on bark")
@@ -123,7 +113,6 @@ func _pause_climb(game: Canopy):
 
 
 func _run():
-	# Godot's square headless placeholder changes camera framing and gaze.
 	if DisplayServer.get_name()=="headless" and root.size==Vector2i(64,64):
 		root.size = root.content_scale_size
 	seed(47)

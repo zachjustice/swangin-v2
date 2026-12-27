@@ -1,6 +1,4 @@
 extends SceneTree
-## Drive the real viewport, menu, chase camera and duel with a synthetic pad.
-## Run with --headless --path game --fixed-fps 60 --script ../tests/controller.gd.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Pad := preload("res://scripts/controller.gd")
@@ -57,7 +55,6 @@ func tap(number: JoyButton):
 
 
 func physical(code: Key, down: bool):
-	# Resume checks the physical key state, which viewport events alone omit.
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.physical_keycode = code
@@ -93,17 +90,26 @@ func menus_and_intro():
 	expect(not pad.using_pad and hud._selected == 0, "noise does not claim UI focus")
 	tap(JOY_BUTTON_DPAD_LEFT)
 	expect(world.rigs[0].species == "fox" and hud._selected == 0, "previous ranger wraps")
+	select("canyon")
+	await ticks(28)
+	expect(world.arena.practice and hud.page == PAGE.PLAY and not run.started, "pad opens High Canyon without jumping")
+	expect(world.rigs[0].species == "fox" and world.book.species == "fox", "keep the chosen ranger in practice")
+	tap(JOY_BUTTON_START)
+	select("home")
+	await ticks(10)
+	expect(not world.arena.practice and hud.page == PAGE.TITLE and not paused, "leave practice for the main menu")
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	expect(world.rigs[0].species == "raccoon" and hud._selected == 0, "next ranger wraps")
-	tap(JOY_BUTTON_DPAD_DOWN)
-	tap(JOY_BUTTON_A)
+	select("guide")
 	expect(hud.page == PAGE.GUIDE and pad.using_pad, "guide")
 	tap(JOY_BUTTON_B)
 	expect(hud.page == PAGE.TITLE, "back from guide")
 	axis(JOY_AXIS_LEFT_Y, .71)
 	axis(JOY_AXIS_LEFT_Y, .52)
 	axis(JOY_AXIS_LEFT_Y, .81)
-	expect(hud._selected == 1, "one step per stick tilt")
+	expect(hud._selected == 1 and hud._items[1] == "canyon", "one step per stick tilt")
+	axis(JOY_AXIS_LEFT_Y, .0)
+	axis(JOY_AXIS_LEFT_Y, .94)
 	axis(JOY_AXIS_LEFT_Y, .0)
 	axis(JOY_AXIS_LEFT_Y, .94)
 	tap(JOY_BUTTON_A)
@@ -285,7 +291,6 @@ func brake_and_pause():
 			and is_equal_approx(hero.air_brake_left, charge - 20. / 60.),
 			"holding B through pause continues the glide without jumping")
 
-	# Overlap the two bindings, then release one while the menu is open.
 	physical(KEY_V, true)
 	tap(JOY_BUTTON_START)
 	button(JOY_BUTTON_B, false)
@@ -301,7 +306,6 @@ func brake_and_pause():
 	button(JOY_BUTTON_B, false)
 	await ticks(2)
 
-	# Choosing Resume must never trigger a jump, even after a short brake.
 	for use_pad in [false, true]:
 		hero.spawn(Vector3(30., 50., 1.))
 		await ticks(8)
@@ -368,6 +372,54 @@ func brake_and_pause():
 		else: physical(KEY_V,false)
 
 
+func hold_dive(use_pad: bool, down: bool):
+	if use_pad:
+		button(JOY_BUTTON_LEFT_STICK, down)
+	else:
+		physical(KEY_X, down)
+
+
+func dive_and_pause():
+	await restart()
+	var hero := run.player as Canopy.Duel.Climber
+	for use_pad in [false, true]:
+		var key := "Left Stick" if use_pad else "X"
+		hero.spawn(Vector3(30., 50., 1.))
+		hero.velocity = Vector3.UP * 2.
+		hold_dive(use_pad, true)
+		await ticks(2)
+		expect(hero.velocity.y > .0 and not hero.diving, key + " waits for descent")
+		await ticks(8)
+		expect(hero.velocity.y < .0 and hero.diving, key + " dives on descent")
+
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		expect(not paused and hero.diving, key + " held across pause continues the dive")
+		tap(JOY_BUTTON_START)
+		hold_dive(use_pad, false)
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		expect(not hero.diving, key + " released while paused ends the dive")
+
+		tap(JOY_BUTTON_START)
+		hold_dive(use_pad, true)
+		expect(paused and hud.page == PAGE.PAUSE and not world.quitting,
+				key + " leaves the pause menu open")
+		tap(JOY_BUTTON_START)
+		await ticks(2)
+		expect(not paused and hero.velocity.y < .0 and not hero.diving,
+				key + " pressed in the menu cannot start a dive on resume")
+		hold_dive(use_pad, false)
+		hold_dive(use_pad, true)
+		await ticks(2)
+		expect(hero.diving, key + " starts a fresh dive")
+		hold_dive(use_pad, false)
+		await ticks(1)
+		expect(not hero.diving, key + " release ends the dive immediately")
+
+
 func paused_rope_jump():
 	var hero := run.player as Canopy.Duel.Climber
 	for use_pad in [false,true]:
@@ -424,8 +476,6 @@ func steer_swing():
 	await ticks(4)
 	expect(not hero.hooked and hero.velocity.y>10. and not pad.swing, "A jumps clear of a held trigger")
 	button(JOY_BUTTON_A, false)
-	# Sweep back from open sky. Crossing a valid target while RT is
-	# still held after jumping must not take the player out of the air.
 	axis(JOY_AXIS_RIGHT_X, -1.)
 	for i in 20:
 		await ticks(1)
@@ -607,7 +657,6 @@ func hotplug():
 	Input.joy_connection_changed.emit(DEVICE, false)
 	expect(paused and not pad.using_pad, "active disconnect pauses")
 	expect(not pad.scores and not pad.swing and pad.move == Vector3.ZERO, "clean disconnect")
-	# The OS may still deliver release events from the removed device.
 	axis(JOY_AXIS_LEFT_X, .0)
 	button(JOY_BUTTON_BACK, false)
 	Input.joy_connection_changed.emit(REPLACEMENT, true)
@@ -631,7 +680,6 @@ func hotplug():
 
 func interruptions():
 	await restart()
-	# A menu round-trip entirely between physics ticks must discard presses.
 	tap(JOY_BUTTON_A)
 	tap(JOY_BUTTON_X)
 	keyboard.press(KEY_ESCAPE)
@@ -699,7 +747,6 @@ func ledge_exits():
 		for drop in [false,true]:
 			await shimmy(use_pad,10)
 			var out := hero.grip.normal
-			# Both the tap and the steering release fit inside one tick.
 			if use_pad:
 				if drop:
 					axis(JOY_AXIS_LEFT_Y,1.)
@@ -725,7 +772,6 @@ func ledge_exits():
 			else: keyboard.press(KEY_SPACE)
 			await ticks(1)
 			expect(not hero._air_jump and hero.velocity.y>9.,"jump again after leaving the rim")
-		# A thumb can leave the stick a couple of ticks before jump.
 		for strength: float in ([1.,.38,.45,.52,-.45] if use_pad else [1.]):
 			for gap in [0,1,2,3,6]:
 				await shimmy(use_pad,7 if strength==1. else 12,strength)
@@ -760,8 +806,6 @@ func ledge_exits():
 func partial_stick():
 	var hero := run.player as Canopy.Duel.Climber
 	var grip := hero.grip
-	# A light sideways press moves the ranger. The hint and jump must
-	# follow that motion even if the thumb releases just before A.
 	for strength: float in [.20,.25,-.32]:
 		await catch_rim()
 		var start := hero.position
@@ -781,7 +825,6 @@ func partial_stick():
 		else:
 			expect(grip.mode==grip.Mode.MANTLE,"small stick drift keeps the resting pull-up")
 		axis(JOY_AXIS_LEFT_X,.0)
-	# The same diagonal input should drop whether a tick sees it held or released.
 	for held in [false,true]:
 		await shimmy(true,8,.75)
 		axis(JOY_AXIS_LEFT_Y,.32)
@@ -892,6 +935,7 @@ func play():
 	await menus_and_intro()
 	await sticks_and_actions()
 	await brake_and_pause()
+	await dive_and_pause()
 	await paused_rope_jump()
 	await steer_swing()
 	await grapple_and_pause()

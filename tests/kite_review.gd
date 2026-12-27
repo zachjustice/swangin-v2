@@ -1,5 +1,4 @@
 extends SceneTree
-## Inspect the deformation shader and the imported raptor together.
 
 const SOURCE := preload("res://assets/models/red_kite.glb")
 const DIR := "res://../build/gauntlet/kite"

@@ -1,8 +1,3 @@
-"""Build Cloud Circuit props with editable parts and joined GLBs.
-
-blender -b --factory-startup -P blender/arena.py
-Blender (x, y, z) maps to Godot (x, z, -y). Launch origin is deck centre.
-"""
 from math import cos, sin, pi, tau
 from pathlib import Path
 import bpy
@@ -175,7 +170,6 @@ def build_anchor():
 
 def build_balloon():
     start("Balloon")
-    # Ripstop gores, inflated at the center of each strip.
     profile = [(.68,-2.9),(.72,-2.48),(1.23,-1.8),(1.93,-1.04),(2.56,-.16),
                (2.91,.78),(3.0,1.68),(2.9,2.52),(2.53,3.28),(1.9,3.97),
                (1.1,4.38),(.25,4.58),(0,4.61)]
@@ -209,8 +203,6 @@ def build_balloon():
 
 
 def export(group):
-    # Keep bevels and parts editable in Blender. Merge evaluated copies on export, one
-    # surface per material.
     bpy.ops.object.select_all(action='DESELECT')
     deps = bpy.context.evaluated_depsgraph_get()
     copies = []

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 uniform sampler2D ripple : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 light;
 varying vec3 p;
@@ -23,6 +24,6 @@ void fragment() {
 	float shade = 1.-light.y*.87;
 	EMISSION = stream*shade*.26+vec3(.048,.078,.093)*ring;
 	NORMAL = (VIEW_MATRIX*vec4(normal,.0)).xyz;
-	ROUGHNESS = .28+.152*light.y;
-	SPECULAR = .48-.31*light.y;
+	surface_detail(WATER_MAP,uv-vec2(.0,flow),VERTEX,.87,.18*bubbles,NORMAL,ROUGHNESS);
+	SPECULAR = .35;
 }

@@ -1,6 +1,4 @@
 extends Node
-## Real-time input replay. GPU timestamps arrive asynchronously.
-## Use --short for one stress pass, --passes=N to repeat, or --match for a full bout.
 
 const Controls := preload("res://scripts/playback.gd")
 const Duel := preload("res://scripts/duel.gd")
@@ -107,7 +105,6 @@ func bout(pad: Controls):
 
 
 func canopy(pad: Controls):
-	# Stress the canopy from below, then orbit a horizontal grapple.
 	phase = "ramp"
 	world.start(false)
 	for f in 476:
@@ -177,7 +174,10 @@ func profile():
 	get_tree().process_frame.connect(observe)
 	for i in 120:
 		await get_tree().physics_frame
-	print("Resolution ",root.size," 3D ",Vector2i(Vector2(root.size)*root.scaling_3d_scale)," scale ",root.scaling_3d_scale," samples ",1<<root.msaa_3d," sync ", DisplayServer.window_get_vsync_mode(), " device ",RenderingServer.get_video_adapter_name())
+	print("Resolution ",root.size," 3D ",Vector2i(Vector2(root.size)*root.scaling_3d_scale),
+		" scale ",root.scaling_3d_scale," samples ",1<<root.msaa_3d," TAA ",root.use_taa,
+		" quality ",world.Display.LABELS[world.display.profile],
+		" sync ",DisplayServer.window_get_vsync_mode()," device ",RenderingServer.get_video_adapter_name())
 	phase = "title"
 	sample = true
 	wall_start = Time.get_ticks_usec()

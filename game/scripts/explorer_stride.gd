@@ -1,6 +1,4 @@
 extends RefCounted
-## The sole travels backwards at ground speed during support. A walk
-## rolls heel to toe. At speed the heel folds up into a longer flight.
 
 var phase := .15
 var pace := .0
@@ -30,8 +28,6 @@ func reset():
 func follow(frame: Basis, travel: Vector3, grounded: bool, locked: bool, flight: float, dt: float):
 	travel.y = .0
 	var speed := travel.length()
-	# Transfer weight into the extended leg on a sudden stop. Keep the
-	# opposite arm ahead until the shoulders have settled over the feet.
 	var check := smoothstep(.51,5.2,_speed-speed)*smoothstep(2.1,8.,_speed)
 	if check>_brake and grounded and flight<.1:
 		if _brake<.05:
@@ -43,7 +39,6 @@ func follow(frame: Basis, travel: Vector3, grounded: bool, locked: bool, flight:
 	if grounded and speed>.1:
 		var heading := -frame.z if locked else travel/speed
 		if pace<.01:
-			# Roll through the boot already ahead in the relaxed stance.
 			var local := frame.inverse()*heading
 			phase = .064 if local.x<-.5 or local.z>.5 else .564
 			_heading = heading
@@ -80,8 +75,6 @@ func boot(i: int, tilt: float, warning: float) -> Vector4:
 			Vector3(.128*s,.107+.081*heel,-.5*span),t)
 		pitch = lerpf(-roll,heel,t)-(.226+.766*sprint)*sin(TAU*.72*t)*sin(PI*t)
 	if toward.z>-.999:
-		# Keep the feet on their own sides during cuts. In reverse the
-		# toes catch the deck first and the chest stays more upright.
 		var side := absf(toward.x)
 		var back := maxf(.0,toward.z)
 		path.x += .035*s*side-s*clampf(.81*toward.x*s*path.z,-.175,.093)

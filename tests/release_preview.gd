@@ -1,10 +1,6 @@
 extends "./traversal.gd"
-## Stop immediately before each decision. Repeat the same opening for
-## hold and ordinary release. --paired also repeats with Flight Path off.
 
 const Path := Canopy.SwingTrace.SwingPath
-# First contact tick for hold and release. Negative means blocked, zero
-# means no contact in the next 1.5 seconds. A top touch can still slip.
 const CUTS := [
 	["low",67,0,-91], ["low",70,0,-91],
 	["release",81,0,105], ["release",87,0,120],
@@ -77,7 +73,6 @@ func _compare(path: Path.Forecast, holding: bool, brake_tick := 0) -> PackedVect
 			_check(hero.hooked==holding and (holding or not _marked()),"take the selected action immediately")
 		if tick<=brake_tick:
 			_check(hero.air_braking==(tick==brake_tick),"first brake on tick +%d"%brake_tick)
-		# The forecast stops being testable when a rival changes velocity.
 		if interrupted:
 			_check(live,"unexpected contact with a parked bot")
 			if hero.tuning.current_path:
@@ -108,7 +103,14 @@ func _choice(row: Array, holding: bool, hidden := false) -> PackedVector3Array:
 	var released := _release()
 	_check(world.trace.is_visible_in_tree()!=hidden,"path switch")
 	if not hidden:
-		_check(world.trace.hit_normal==held.normal and world.trace.segment_count==held.points.size()-1,"held path")
+		var end := world.trace.segment_count
+		_check(world.trace.hit_normal==held.normal,"held contact")
+		if route in ["low","release"]:
+			_check(world.trace.returning and end>0 and end<held.points.size()-1
+					and held.points[end].z<=held.points[end-1].z and held.points[end].z<=held.points[end+1].z,
+					"held path ends at the farthest reach")
+		else:
+			_check(not world.trace.returning and end==held.points.size()-1,"held path to contact")
 	var show := preview and not hidden and released.contact_tick>0
 	_check(_marked()==show,"release cue at decision %d"%cut)
 	_check_mark(released)
@@ -204,8 +206,6 @@ func _back_tap(side: Key, cut: int, release := false):
 	_check(not hero.air_braking,"a held S continues as steering")
 
 
-# On the fork, try an immediate release during the W tap, then seven
-# releases around the rise at tick 49 with the direction already up.
 func _sweep():
 	route = "outer"
 	var counts := {"clear":0,"walkable":0,"blocked":0}
@@ -264,8 +264,6 @@ func _camera_steering():
 	pad.mouse(MOUSE_BUTTON_RIGHT,false)
 	await physics_frame
 	_check(world.camera.tracking_rival() and not _marked(),"lock still easing out")
-	# A steep cast gives auto-pan control early enough to turn a held
-	# W away from its straight launch axis within the first 1.5 s.
 	route = "blue"
 	await _prepare()
 	world.camera.auto_pan = true
@@ -283,8 +281,6 @@ func _camera_steering():
 
 
 func _transitions():
-	# Let the supporting hand cross the predicted contact without
-	# flashing a diamond through the cable on frame 75.
 	await _arrive("release",65)
 	for frame in range(65,87):
 		await physics_frame
@@ -377,7 +373,6 @@ func _play():
 		root.size = Vector2i(1280,720)
 	var shown := await _choices(false)
 	if "--paired" in args:
-		# Start from the same fresh physics world for bitwise comparison.
 		world.free()
 		await process_frame
 		var hidden := await _choices(true)
@@ -390,7 +385,6 @@ func _play():
 	for braking in [false,true]:
 		await _brake(false,braking)
 		await _brake(true,braking)
-	# Turning and moving together used to show a false top and a false wall.
 	await _stick_turn(77,Vector2(.61,0),.45,false,false,29)
 	await _stick_turn(67,Vector2.RIGHT,.45,false,false,0)
 	await _stick_turn(67,Vector2.ZERO,-.45,true)

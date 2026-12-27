@@ -1,7 +1,4 @@
 extends "./quick_cast.gd"
-## Matched 60 Hz arena sweeps for #5. Run with --no-save and optionally --live.
-## Lane launches start aligned to the requested heading. Switches carry in
-## the actual swing and dash. Angles are in degrees, time in physics ticks.
 
 
 func _lane(site: int, angle: int, speed: float, hold: int):
@@ -110,7 +107,6 @@ func _play():
 	run = world.session
 	hero = run.player
 	pad = Playback.new(root,world)
-	# Same approach and launch for each triple. Fixed around the first rise.
 	for pair in [[12.,65],[18.,52],[25.,41]]:
 		for offset in [-6,0,12]:
 			await _let_go(pair[0],pair[1]+offset)
@@ -124,8 +120,6 @@ func _play():
 			for angle in ANGLES+[-90,-45,45,90]:
 				for moment in [21,24,38,52,65,81,96]:
 					await _switch(site,angle,moment,moment==21)
-			# Direction changes near the end of the initial pull can snap
-			# several ticks later. Check through both the tap and held arcs.
 			for angle in [-90,90]:
 				for moment in [25,28,31]:
 					for hold in [7,40]:

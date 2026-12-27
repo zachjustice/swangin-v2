@@ -1,5 +1,4 @@
 extends SceneTree
-## Deterministic input playback for visual inspection, driven at 60 physics Hz.
 var world
 var out := ""
 var failed := false
@@ -52,7 +51,6 @@ func start():
 	var a = world.session.player
 	for f in 840:
 		await physics_frame
-		# Line up the orb, pendulum past it, then dash across the far lip.
 		if f <= 100:
 			world.pitch = lerpf(-0.094, 0.13, smoothstep(58, 100, f))
 		elif f <= 290:

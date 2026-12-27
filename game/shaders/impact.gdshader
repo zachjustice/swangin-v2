@@ -1,8 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
 
-// One fixed mesh holds sprite seeds. Integrate from spawn time to keep trajectories
-// independent of frame rate.
 uniform sampler2D flecks : filter_linear_mipmap, repeat_enable;
 instance uniform vec2 turn = vec2(1.,.0);
 instance uniform float age = 2.;
@@ -26,7 +24,6 @@ void vertex() {
 	drive.y += .23+.13*haze;
 	drive *= mix(8.1,1.72,haze);
 	if (dust>.5) {
-		// The dust skims the boards. Heavier flecks kick away from the surface.
 		drive = lateral*(3.36+5.86*COLOR.g);
 		drive += impulse*mix(1.3+2.9*COLOR.r,.24+.83*COLOR.g,haze);
 	}
@@ -57,7 +54,6 @@ void fragment() {
 	float edge = mix(.31,.03,opacity.y);
 	float mist = 1.-smoothstep(edge,1.,d);
 	if (opacity.y>.5) {
-		// Frayed wisps drift with the impact. The centre remains translucent.
 		vec2 uv = UV*.53+vec2(opacity.z,opacity.z*1.27+.19*age);
 		float ash = texture(flecks,uv).r;
 		mist *= .53+.51*ash;

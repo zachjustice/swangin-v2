@@ -1,6 +1,3 @@
-"""Bell, vane and windlass in Godot metres. Match the waylight's lamp,
-post, arm and foot positions. Keep one painted surface per object.
-"""
 import sys
 from math import cos, pi, sin, tau
 from pathlib import Path
@@ -21,13 +18,11 @@ rng = Random(8024)
 
 
 def bolt(m, p, normal, r=.031):
-    """A hammered head with a little brass showing through."""
     m.lathe(p, [(r, -.011), (r, .006), (.68*r, .48*r), (.12*r, .53*r)],
             lambda u, v: blend(STEEL, BRIGHT, v*v), IRON, 7, normal)
 
 
 def stroke(m, a, b, normal, width):
-    """Thin uneven stripes of ochre. Fade the paint along the cut edges."""
     side = normal.cross(b-a).normalized()
     def paint(u, v):
         uneven = .86+.15*cos(v*15.1+u*2.8+a.x*11.)
@@ -38,7 +33,6 @@ def stroke(m, a, b, normal, width):
 
 
 def stain(m):
-    """Rain splash and tannin collecting around the foot of each object."""
     for i, (x,z,y) in enumerate(m.points):
         if y < .248:
             wet = max(0.,min(1.,y*4.03+.053*cos(z*37.)+.046*sin(x*21.-z*15.)))
@@ -47,7 +41,6 @@ def stain(m):
 
 
 def sprig(m, foot, normal, height):
-    """Carpenter's mark shared by the bell tower and weather post."""
     side = Y.cross(normal)
     stroke(m, foot, foot+Y*height, normal, height*.07)
     for i in range(3):
@@ -58,7 +51,6 @@ def sprig(m, foot, normal, height):
 
 
 def upright(m):
-    """Keep one face flat for the painted mark. Fit iron sleeves separately."""
     rows = [.137,.409,.49,.723,1.15,1.54,1.89,2.154,2.331,2.647]
     profile = [(1.,.79),(1.,-.79),(.98,-.89),(.92,-.97)]
     for i in range(3):
@@ -101,7 +93,6 @@ def post(m, alarm):
 
 
 def belfry(m):
-    """Overlap three rows of copper shingles per slope and vary the patina."""
     for sign in SIDES:
         beam(m, (.936*sign,2.37,.0), (.996*sign,2.37,.0), .199,.217,STEEL,IRON)
         beam(m, (.817*sign,2.494,-.424), (.817*sign,2.494,.424), .127,.117, WET)
@@ -141,7 +132,6 @@ def belfry(m):
                 if i>0:
                     beam(m, slope(top,u,h+.022), slope(end,u,h+.022),
                          .021,.015,'497365',IRON,low=True)
-    # Weather cap folded over the joint, pinned through the gable ends.
     beam(m, (.0,3.147,-.482), (.0,3.147,.482), .135,.104,'87734c',IRON, bevel=.028)
     for sign in SIDES:
         bolt(m, Z*(.48*sign)+Y*3.148,Z*sign,.045)
@@ -152,7 +142,6 @@ def bell():
     post(m, True)
     belfry(m)
     base = V((-.686,1.46,.0))
-    # Extend the clapper and line into the recessed lip for views from below.
     profile = [(.071,.494),(.169,.443),(.202,.31),(.214,.204),(.254,.092),
                (.315,.008),(.356,-.009),(.374,-.004),(.374,.019),
                (.361,.046),(.302,.095),(.271,.158),(.232,.369),
@@ -168,7 +157,6 @@ def bell():
     for y, r, w in [(.063,.337,.012), (.116,.296,.009), (.15,.273,.008),
                     (.393,.231,.009), (.421,.232,.01), (.514,.164,.006)]:
         m.hoop(base+Y*y, Y,r,w,BRIGHT,IRON,24,4)
-    # An interlacing band, in relief just proud of the bell's waist.
     for sign in SIDES:
         def emboss(u,v):
             h = .271+.073*sign*cos(8*tau*u)+.015*(v-.5)
@@ -183,7 +171,6 @@ def bell():
     m.hoop(base+Y*.77, X, .079,.021,STEEL,IRON,14,6)
     m.lathe(base,[(.019,-.115),(.061,-.071),(.074,-.036),(.039,.021),(.037,.39)],
             STEEL,IRON,10)
-    # A frayed bell-pull with a stopper knot.
     end = base+V((-.024,-.782,.061))
     path = [base.lerp(end,i/29)+X*.009*sin(i*.32) for i in range(30)]
     string(m,path,.026,.139)
@@ -198,7 +185,6 @@ def bell():
 
 
 def weathercock(m):
-    """Point the vane into the valley breeze independently of the lamp arm."""
     m.lathe(Y*2.565,[(.177,.0),(.187,.006),(.187,.099),(.164,.119),(.103,.16),
                      (.063,.203),(.052,.296),(.043,.486),(.013,.665)],STEEL,IRON,8)
     for y,r in [(2.615,.183),(2.682,.164),(2.828,.064),(3.151,.055)]:
@@ -217,7 +203,6 @@ def weathercock(m):
     def point(x,y,z):
         return p+axis*x+Y*y+normal*z
     for s in SIDES:
-        # Each fin is folded down the spine to catch a moving highlight.
         tip = point(-1.098,.0,.0)
         corner = point(-.566,.188*s,.0)
         for side in SIDES:
@@ -228,7 +213,6 @@ def weathercock(m):
                 return BRIGHT if v==1. else blend('825125','534739',u)
             m.grid(2,5,head,brass,IRON,flip=s*side<0)
         beam(m,tip,corner,.016,.014,BRIGHT,IRON,normal,low=True)
-        # Overlap red copper plates like fletching and edge the fin in worn gold.
         for k in range(3):
             start = .322+.15*k
             shade = blend('7b2c16','ae522b',.16+.25*k)
@@ -245,7 +229,6 @@ def vane():
     m = Form('wind_vane',(LENS,))
     post(m,False)
     weathercock(m)
-    # Slip a few turns on the forged peg to give the coil an uneven bottom.
     peg = V((-.136,1.433,.011))
     m.lathe(peg,[(.062,-.018),(.052,.016),(.029,.024),(.025,.185),
                  (.054,.196),(.042,.223),(.0,.223)],STEEL,IRON,9,-X)
@@ -261,7 +244,6 @@ def vane():
     string(m,path,.031,.199)
     string(m,[path[-1],V((-.349,1.409,.063)),V((-.369,1.315,.101)),
               V((-.365,1.217,.127)),V((-.371,1.132,.102))],.029)
-    # Lash the joint and brace together. Wrap the end grain separately at the lamp hook.
     def bend(q):
         return abs(q)**.49*(1 if q>0 else -1)
     for k in range(3):
@@ -286,7 +268,6 @@ def vane():
 
 
 def ratchet(m,hub):
-    """Six forged spokes, a directional toothed rim and a keeper pawl."""
     axis = -X
     center = hub+axis*.482
     m.lathe(center,[(.145,-.022),(.169,-.022),(.178,-.017),(.178,.013),
@@ -301,7 +282,6 @@ def ratchet(m,hub):
         d = Y*cos(angle)+Z*sin(angle)
         t = X.cross(d)
         beam(m,center+d*.174,center+d*.202+t*.008,.029,.036,'916845',IRON,X,low=True)
-    # Stopper lands between teeth on a short pivot through the back stay.
     beam(m,center+V((.0,-.164,-.193)),center+V((.0,-.042,-.176)),
          .042,.048,STEEL,IRON,X,low=True)
     m.lathe(center-Y*.144-Z*.19,[(.018,-.125),(.018,.023),(.024,.034),(.0,.036)],GOLD,IRON,7,axis)
@@ -309,7 +289,6 @@ def ratchet(m,hub):
                     (.03,.081),(.015,.094)],STEEL,IRON,12,axis)
     for h in [.012,.068]:
         m.hoop(center+axis*h,axis,.058 if h==.012 else .039,.007,BRIGHT,IRON,12,4)
-    # The free-spinning grip and the axle are both held with brass caps.
     start = center+axis*.071
     hand = start+V((.0,-.149,.153))
     beam(m,start,hand,.062,.044,'77543b',IRON,X)
@@ -321,7 +300,6 @@ def ratchet(m,hub):
 
 
 def rope_drum(m,hub):
-    """Wind one helix around the drum and secure the end to the front cleat."""
     m.lathe(hub,[(.052,-.488),(.059,-.344),(.193,-.317),(.202,-.257),(.202,.257),
                  (.193,.317),(.059,.344),(.059,.483),(.046,.497),(.0,.501)],
             WET,ACROSS,22,X)
@@ -336,7 +314,6 @@ def rope_drum(m,hub):
                  (.023,.494),(.0,.495)],STEEL,IRON,8,X)
     bolt(m,hub+X*.482,X,.033)
     m.hoop(hub+X*.454,X,.062,.009,BRONZE,IRON,14,4)
-    # Adjacent strands nest in one another. Darken the occluded roots.
     def turn(u,v):
         a = tau*12*v+1.52
         d = Y*cos(a)+Z*sin(a)
@@ -351,7 +328,6 @@ def rope_drum(m,hub):
         light = .26+.68*sin(u*pi)+.27*cos(tau*(1.05*u+v*124))
         return tint(ROPE,max(.12,light*wear*rng.uniform(.89,1.18)))
     m.grid(5,480,turn,flax,HEMP)
-    # Belaying cleat with two through-bolts on the front stretcher.
     for s in SIDES:
         m.lathe((s*.077,.16,.398),[(.025,.0),(.022,.083),(.019,.105)],
                 TARNISH,IRON,7,Z)
@@ -370,7 +346,6 @@ def rope_drum(m,hub):
 def winch():
     m = Form('rope_winch',())
     hub = V((.0,.574,-.031))
-    # Fit both A-frames and hardwood skids to the existing supply box footprint.
     for side in SIDES:
         x = side*.366
         beam(m,(x,.065,-.443),(x,.065,.443),.165,.135,'98704f',bevel=.019)

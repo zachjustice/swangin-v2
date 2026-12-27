@@ -1,30 +1,7 @@
 # GitHub Issues
 
-Use `gh` in this repo. Before the first issue creation each session, run
-`gh repo view --json nameWithOwner`. If the target differs from
-`zachjustice/swangin-v2`, confirm it with the user before filing.
+File requests as issues, never PRs. Before filing each session, run `gh repo view --json nameWithOwner`. Confirm any target other than `zachjustice/swangin-v2`. Explain closures in a comment first.
 
-- Publish issues and specs with `gh issue create --title "..." --body-file -`.
-- Fetch a ticket with `gh issue view <n> --json number,title,body,labels,comments`.
-- List open issues with `gh issue list --state open`. Filter with `--label`.
-- Change labels with `gh issue edit <n> --add-label ...` or `--remove-label ...`.
-- Explain a closure with `gh issue comment <n> --body "..."` before `gh issue close <n>`.
+Use native sub-issues and blockers or prefix child bodies with `Part of #<parent>` and `Blocked by: #<blocker>`. Wait for all blockers to close.
 
-**PRs as a request surface: no.**
-
-## Relationships
-
-Use `gh issue edit <parent> --add-sub-issue <child>` and
-`gh issue edit <child> --add-blocked-by <blocker>`. If unavailable, put
-`Part of #<parent>` and `Blocked by: #<blocker>` at the top of the child body.
-Work can start once every blocker is closed. Check native open blockers with
-`gh api repos/{owner}/{repo}/issues/<n> --jq .issue_dependencies_summary.blocked_by`.
-
-## Wayfinder
-
-Keep one `wayfinder:map` issue with notes, decisions and open questions.
-Link child issues in map order and label each `wayfinder:<type>` using
-`research`, `prototype`, `grilling` or `task`. If sub-issues are unavailable,
-keep a task list on the map. Claim the first open, unassigned, unblocked
-child in map order with `gh issue edit <n> --add-assignee @me`.
-Comment with the answer, close the child and add a summary and link to the map.
+For Wayfinder, keep notes, decisions, questions and ordered child links on one `wayfinder:map` issue. Fall back to a task list. Label children `wayfinder:<type>` (research, prototype, grilling, task). Claim the first open, unassigned, unblocked child in map order. Comment with the answer, close and link a summary on the map.

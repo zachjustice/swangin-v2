@@ -1,5 +1,4 @@
 extends RefCounted
-## Turn the rig separately from the capsule. Hold each planted boot’s world yaw.
 
 const Actor := preload("res://scripts/actor.gd")
 
@@ -95,7 +94,6 @@ func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
 		var transfer := lift.x-lift.y
 		shift = Vector3(.065*transfer,-.034-.057*guard-.035*absf(transfer),-.025*guard)*ready
 		turn = angle_difference(facing,heading)/dt
-		# Through a momentary stop, spot the shoulder already opening into the turn.
 		if is_finite(_ahead) and absf(gap)>1.98 and absf(turn)>.5:
 			_ahead = .73*signf(turn)
 		lag = .0
@@ -106,15 +104,12 @@ func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
 	twist = lerpf(twist,.0,1.-exp(-15.*dt))
 	foot = foot.move_toward(Vector2.ZERO,dt*7.)
 	lift = lift.move_toward(Vector2.ZERO,dt*10.)
-	# On reverse jumps, keep the feet facing takeoff while the capsule turns.
 	var goal := cap
 	if _release>.0:
 		if speed>.76:
 			goal = lerp_angle(cap,atan2(-velocity.x,-velocity.z),smoothstep(.0,.56,_release))
 		_release = move_toward(_release,.0,dt*2.58)
 	elif running and speed>.76:
-		# Open the hips into lateral travel without changing the aim or
-		# turning a backpedal into a full reversal.
 		var side := actor.global_basis.x.dot(velocity)/speed
 		var reverse := actor.global_basis.z.dot(velocity)/speed
 		var angle := lerpf(1.16,1.32,smoothstep(3.,9.,speed))
@@ -126,7 +121,6 @@ func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
 	var yaw_gap := angle_difference(facing,goal)
 	turn = clampf(yaw_gap*(1.-exp(-damping*dt))/dt,-17.,17.)
 	lag = clampf(turn*dt-yaw_gap,-1.38,1.38)
-	# A reversing runner spots the exit before the hips square up.
 	if running and speed>.76 and (is_finite(_ahead) or absf(turn)>14.):
 		var travel := atan2(-velocity.x,-velocity.z)
 		var gap := angle_difference(facing+turn*dt,travel)
@@ -141,7 +135,6 @@ func _pivot(aim: float, locked: bool, dt: float) -> float:
 	var gap := angle_difference(heading,aim)
 	lift = Vector2.ZERO
 	if _moving<0:
-		# Step into the turn and shift weight before lifting the trailing boot.
 		var spread := _boot.x-_boot.y
 		var threshold := .23 if locked else .53
 		if absf(gap)>threshold or absf(spread)>.22:
@@ -166,7 +159,6 @@ func _pivot(aim: float, locked: bool, dt: float) -> float:
 	return heading
 
 
-# Idle rivals can spot a dash and guard without turning their capsule.
 func _notice(actor: Actor, nearby: Array[Actor]) -> Vector3:
 	var gap := 28.
 	var seen := Vector3.INF
@@ -192,7 +184,6 @@ func _relax(dt: float):
 	_strafe = .0
 
 
-# Glance over the shoulder at speed. Face the locked rival at a sidestep.
 func _track(actor: Actor, facing: float, goal: float, line: Vector3,
 		speed: float, locked: bool, dt: float) -> float:
 	var launch := actor.dash_cooldown>Actor.DASH_PERIOD-.25
@@ -204,12 +195,10 @@ func _track(actor: Actor, facing: float, goal: float, line: Vector3,
 	var gap := angle_difference(facing,bearing)
 	var magnitude := absf(gap)
 	var travel := atan2(-actor.velocity.x,-actor.velocity.z)
-	# A dodge away from the locked target must still read as an escape.
 	var escaping := launch and absf(angle_difference(travel,bearing))>1.12
 	if escaping or (_side==0. and magnitude<.88):
 		_relax(dt)
 		return goal
-	# Keep the chosen shoulder near a half turn, where the shorter path can flip.
 	if _side==0. or magnitude<2.19:
 		_side = signf(gap)
 	if magnitude>2.19:
@@ -221,7 +210,6 @@ func _track(actor: Actor, facing: float, goal: float, line: Vector3,
 	_spot = gap
 	_height = clampf(atan2(line.y-Actor.CHEST_OFFSET.y,Vector2(line.x,line.z).length()),-.33,.46)
 	if launch:
-		# Turn the trailing boot into the dash as the capsule catches up.
 		_strafe = .0
 		var arc := angle_difference(facing,travel)
 		if absf(arc)>2.52:

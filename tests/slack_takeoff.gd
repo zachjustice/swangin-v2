@@ -1,6 +1,4 @@
 extends "./swing_poses.gd"
-## crossing --late-return jumps with Space. Use --after-release for a later
-## jump, --recast for Alt+E or --dash for Shift.
 
 const TOE := Vector3(0,-.097,-.182)
 var takeoff := 540 if "--after-release" in args else 520
@@ -36,7 +34,6 @@ func _observe(f: int):
 					and hero.anchor==held_anchor,"grip changed at %d"%f)
 		elif f==takeoff:
 			_expect(hero.velocity.y>8.,"missed Space jump")
-	# Shift pushes off the bark one tick after the dash signal.
 	if f==takeoff+int(dash):
 		_expect(not hero.grounded,"missed takeoff")
 	_rope(f)

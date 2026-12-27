@@ -1,5 +1,4 @@
 extends "./motion_lab.gd"
-## Measure the visible joints on the same 60 Hz inputs as the gameplay reel.
 
 const PoseWatch := preload("./pose_watch.gd")
 
@@ -26,8 +25,6 @@ func _start():
 	_held = Vector3.INF
 
 
-# Each of these surfaces holds the same contact over consecutive ticks.
-# At high refresh rates a hand or foot could slide back between two solves.
 func _planted():
 	var point: Vector3
 	if drill=="trunk" and tick>=52 and tick<=54:
@@ -89,8 +86,6 @@ func _climbing():
 			_reach[label] = Vector2(minf(span.x,point.y),maxf(span.y,point.y))
 	_steady += int(smallest<.025)
 	if drill=="trunk" and tick>=55:
-		# The trunk slopes away sharply above a bough. Keep a hold in
-		# reach and the raccoon's nose outside the visible triangles.
 		var nose := rig.to_global(_joint(&"Head")*Vector3(0,.065,-.249))
 		var clearance := _bark_gap(nose)
 		_expect(closest<.11 and clearance>.0 and is_finite(clearance),"lost contact or clipped face above the bough")
@@ -142,6 +137,15 @@ func _jump():
 			_expect(_hip.y-_low>.13 and hip.y>_low+.09,"missing landing compression or rebound")
 
 
+func _dash():
+	_follow([&"Head",&"BootL",&"BootR",&"KneeL",&"KneeR"],tick>15,.95)
+	var spine := _joint("Head").origin-_joint("Hip").origin
+	var lean := atan2(-spine.z,spine.y)
+	_lead = maxf(_lead,lean)
+	if tick==41:
+		_expect(_lead-lean>deg_to_rad(8),"shoulders did not drive and recover during the dash")
+
+
 func _release():
 	var elapsed := tick-(80 if drill=="relay" else 184)
 	var hand := _joint(&"HandR")
@@ -180,7 +184,6 @@ func _collision():
 
 
 func _footwork():
-	# This section is on level boards. Check the visible heel and ball of each boot.
 	if tick>=8 and tick<=35:
 		var gap := INF
 		for key: StringName in [&"BootL",&"BootR"]:
@@ -210,7 +213,6 @@ func _stride():
 		_expect(_joint(&"Hip").origin.y-_low>.055,"abrupt stop without weight transfer")
 
 
-# Use body space so a fast swing cannot hide a skipped joint pose.
 func _follow(labels: Array, check: bool, turn_limit: float):
 	for label: StringName in labels:
 		var limb := _joint(label)
@@ -241,12 +243,14 @@ func _sample_pose(draw: bool):
 		_footwork()
 	if drill=="stride":
 		_stride()
+	var dashing := drill=="dash" and tick>=15 and tick<51
+	if dashing:
+		_dash()
 	if drill in ["swing","dash","relay","yellow","blue"]:
-		_follow([&"HandL",&"HandR"],hero.hooked,.8)
+		_follow([&"HandL",&"HandR"],hero.hooked or dashing,.8)
 	if drill in ["swing","relay"]:
 		_release()
 	if drill in ["swing","blue"]:
-		# Follow toe-off from the fork and the low kick on rope release.
 		_follow([&"BootL",&"BootR",&"KneeL",&"KneeR"],true,.95)
 	if (drill=="trunk" and tick>=32 and tick<=86) or (drill=="mantle" and tick>=22 and tick<=85):
 		_climbing()

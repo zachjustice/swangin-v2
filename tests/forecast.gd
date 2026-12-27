@@ -1,6 +1,4 @@
 extends SceneTree
-## Compare the current flight with the real capsule at the same held input. The
-## match stays frozen so a bot or a camera turn cannot change that input.
 
 const Duel := preload("res://scripts/duel.gd")
 const Trace := preload("res://scripts/swing_trace.gd")
@@ -100,14 +98,10 @@ func _fall():
 	var obstacle := _compare("bare trunk")
 	_expect(obstacle.normal.y<cos(hero.floor_max_angle) and hero.grip.mode==Mode.WALL,
 			"unhooked fall ends at the trunk before the wall grab")
-	# The upward path clips the underside between two samples. A single
-	# long sweep per segment would forecast a landing past the branch.
 	hero.spawn(Vector3(-16.4917,5.7766,-7.3874)-Vector3.UP*.03)
 	hero.velocity = Vector3(5.4556,10.0519,1.8948)
 	var branch := _compare("glancing underside")
 	_expect(branch.normal.y<-.8,"stop at the underside of a limb before a landing")
-	# The engine can separate the capsule from a sloping limb without
-	# registering a slide collision on that tick.
 	hero.spawn(Vector3(-9.849936,11.53236,25.90339)-Vector3.UP*.03)
 	hero.velocity = Vector3(-5.238806,-6.572597,15.4902)
 	_compare("glancing separation")
@@ -128,8 +122,6 @@ func _fall():
 
 
 func _casts():
-	# A fast start reaches the fork before a long rope can turn the fall.
-	# The same bearing also has a shorter grip with an unobstructed dip.
 	for assist in [false,true]:
 		hero.spawn(Duel.Grove.STATIONS[0]-Vector3.UP*.03)
 		hero.grounded = true
@@ -235,6 +227,110 @@ func _momentum():
 	_compare("holding forward against the pull of an offset grip")
 
 
+func _turnaround():
+	hero.spawn(Vector3(74,26,11))
+	hero.launch_hook(hero.chest()+Vector3.UP*9.)
+	hero.velocity = Vector3.FORWARD*14.
+	hero.tuning.path_time = .5
+	trace.update_path(run)
+	_expect(not trace.returning and trace.segment_count==10,"no return beyond the selected horizon")
+	hero.tuning.path_time = 3.
+	var flight := Path.predict(hero)
+	trace.update_path(run)
+	var tip := trace.segment_count
+	_expect(trace.returning and not trace.blocked and trace.hit_normal==Vector3.ZERO,
+			"a turn leaves the contact marker clear")
+	_expect(tip>1 and tip<flight.points.size()-1,"stop drawing before the return leg")
+	var ink := trace.material_override as ShaderMaterial
+	var marks: PackedFloat32Array = ink.get_shader_parameter("marks")
+	var distance := .0
+	var count := 0
+	var worst := .0
+	for i in range(1,tip+1):
+		var length := flight.points[i-1].distance_to(flight.points[i])
+		if marks[count]>.0 and marks[count]<=i+.5:
+			var along := distance+length*(marks[count]-i+.5)
+			count += 1
+			worst = maxf(worst,absf(along-4.*count))
+		distance += length
+	_expect(count>=2 and count==floori(distance/4.) and marks[count]==.0 and worst<.01,
+			"chevrons every four metres along the curved leg, including as speed falls")
+	var farthest := hero.chest()
+	for tick in flight.steps*Path.TICKS:
+		_step()
+		if hero.chest().z>farthest.z:
+			break
+		farthest = hero.chest()
+	_expect(farthest.distance_to(flight.points[tip])<.01,"displayed tip within 1 cm of the actual turnaround")
+	trace.update_path(run)
+	_expect(trace.segment_count>1,"draw the new leg after the turnaround")
+	hero.spawn(Vector3(74,26,11))
+	hero.launch_hook(hero.chest()+Vector3(.6,9,0))
+	hero.velocity = Vector3.FORWARD*14.
+	trace.update_path(run)
+	_expect(trace.returning and absi(trace.segment_count-tip)<=1,"a little sideways drift still shows the return")
+	hero.velocity = Vector3.FORWARD*19.45
+	var steep := Path.predict(hero)
+	trace.update_path(run)
+	_expect(trace.returning and absf(steep.points[trace.segment_count].y-hero.anchor.y)<.1,
+			"keep the almost vertical reversal even while drifting sideways")
+	hero.spawn(Vector3(74,26,11))
+	hero.launch_hook(hero.chest()+Vector3.UP*1.5)
+	hero.velocity = Vector3.FORWARD*18.
+	trace.update_path(run)
+	_expect(not trace.returning and trace.segment_count==Path.MAX_STEPS,
+			"a fast pass over the top keeps the full loop")
+	hero.tuning.reset()
+
+
+func _steady_return(offset: Vector3, speed: float):
+	hero.spawn(Vector3(74,26,11))
+	hero._coyote_time = .0
+	hero.launch_hook(hero.chest()+offset)
+	hero.velocity = Vector3.FORWARD*speed
+	hero.tuning.path_time = 1.5
+	var arrival := 0
+	for tick in 60:
+		trace.update_path(run)
+		var when := tick+trace.segment_count*Path.TICKS
+		if tick==0:
+			arrival = when
+		_expect(trace.returning and absi(when-arrival)<Path.TICKS,
+				"lost the return at %s, tick %d"%[offset,tick])
+		if arrival-tick<=12:
+			break
+		_step()
+	hero.tuning.reset()
+
+
+func _launch_crest():
+	var from := OAK+Vector3.UP*5.
+	var point: Vector3 = run._ray(from,from+Vector3.LEFT*6.).position
+	hero.spawn(point+Vector3(5,-6,0)-hero.CHEST_OFFSET)
+	hero._coyote_time = .0
+	hero.velocity = Vector3(2,11,0)
+	hero.launch_hook(point)
+	hero.tuning.path_time = 1.5
+	trace.update_path(run)
+	var flight := _compare("launch crest before the trunk")
+	_expect(flight.contact_tick>60 and flight.normal.x>.9,"the launch reaches the oak after descending")
+	_expect(not trace.returning and trace.blocked and trace.hit_normal==flight.normal
+			and trace.segment_count==flight.points.size()-1,"keep the trunk warning past a forward crest")
+	hero.spawn(Vector3(74,26,11))
+	hero._coyote_time = .0
+	hero.velocity = Vector3(.6,17,0)
+	hero.launch_hook(hero.chest()+Vector3(0,16,-10))
+	trace.update_path(run)
+	_expect(not trace.returning and trace.segment_count==30,"a sideways launch still has to load the line")
+	hero.spawn(Vector3(74,26,11))
+	hero._coyote_time = .0
+	hero.velocity = Vector3(0,6,-1)
+	hero.launch_hook(hero.chest()+Vector3(0,6,-11))
+	var take_up := Path.predict(hero,.0,-INF,Vector3.BACK)
+	_expect(take_up.first_return()==0,"a brief check during take-up is not a return")
+	hero.tuning.reset()
+
+
 func _paths():
 	hero.spawn(Vector3(20,-20,0))
 	hero.velocity = Vector3.DOWN*2.
@@ -298,6 +394,11 @@ func _test():
 	_fall()
 	_casts()
 	_momentum()
+	_turnaround()
+	_steady_return(Vector3(1.2,9,0),14.)
+	_steady_return(Vector3(.1,4,0),13.)
+	_steady_return(Vector3(.6,9,0),5.)
+	_launch_crest()
 	_paths()
 	print("Trajectory  ",checks," checks  ",failures," failures")
 	quit(1 if failures else 0)

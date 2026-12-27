@@ -1,5 +1,4 @@
 extends SceneTree
-## Continuous camera and rope checks at 60 Hz using the live Three Oaks collision mesh.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Controls := preload("res://scripts/playback.gd")
@@ -121,8 +120,6 @@ func railing():
 	check_pass("Rail orbit",sweep,2.85,.86,5.)
 
 
-# At the back of the blue porch a clear view of the player used to pin the
-# reticle to the same side of the oak through most of a manual turn.
 func manual_orbit():
 	ready()
 	var p := run.player
@@ -155,8 +152,6 @@ func manual_orbit():
 	for tick in 30:
 		await process_frame
 	expect(lens.distance>4.6 and lens.hero_visible,"return to third person in clear space")
-	# Check a faster reversal in Free Look while tracking a visible opponent.
-	# The reticle should follow the mouse even when the boom has to shorten.
 	pad.mouse(MOUSE_BUTTON_RIGHT,true)
 	for tick in 12:
 		await process_frame
@@ -193,8 +188,6 @@ func post():
 	expect(site.faded_post==null and site.pole_fade==.0,"bell returns after passing")
 
 
-# Hold the capsule in open air so the lens sees the same speed and clearance
-# on a left turn, a right turn and a straight run.
 func swing_framing():
 	ready()
 	run.set_physics_process(false)
@@ -269,8 +262,6 @@ func swing_framing():
 	run.set_physics_process(true)
 
 
-# Aim back over the boards on the way down. A rescue cast from the lip
-# used to inherit the near-vertical arm of the eye-level fallback.
 func porch_rescue():
 	ready()
 	for tick in 40:
@@ -300,8 +291,6 @@ func porch_rescue():
 	check_pass("Porch rescue",sweep,2.36,1.1,6.)
 
 
-# On a descent past the lip, the boom padding can catch timber while
-# the eye and near plane still have room to interpolate.
 func ledge_clearance():
 	var eye := Vector3(10.01,5.27,9.23)
 	var step := Vector3(.13,-.23,.64)
@@ -310,8 +299,6 @@ func ledge_clearance():
 	expect(lens._crosses_timber(eye+Vector3.DOWN*.19,step),"guard the near plane against a closer graze")
 
 
-# A straight drop past the porch can leave both views clear while the
-# interpolated eye crosses the boards between physics ticks.
 func porch_drop(z: float, speed: float) -> Sweep:
 	ready()
 	run.set_physics_process(false)
@@ -340,7 +327,6 @@ func porch_drop(z: float, speed: float) -> Sweep:
 	return sweep
 
 
-# Holding the brake brings the boom past the porch below the usual forecast speed.
 func braked_drop():
 	ready()
 	var p := run.player as Canopy.Duel.Climber
@@ -364,7 +350,6 @@ func braked_drop():
 	check_pass("Braked porch drop",sweep,2.,1.,.1)
 
 
-# Holding jump also brakes the descent, but the starting deck catches the feet.
 func held_jump():
 	ready()
 	var p := run.player as Canopy.Duel.Climber
@@ -386,8 +371,6 @@ func held_jump():
 	expect(pull<=2.,"held jump pulls the camera in %.2f m over six ticks"%pull)
 
 
-# Reel up from the tip and base of the low limb looking back towards the grove.
-# The boom has to round the porch before the runner reaches the deck.
 func climb():
 	for start in [Vector3(.4,-3.,-20.4),Vector3(.0,-3.9,-16.)]:
 		ready()
@@ -411,8 +394,6 @@ func climb():
 		expect(p.position.y> -1.,"recover to porch height")
 
 
-# Jump six ticks after the line takes the climber into the low bough.
-# A late correction lets them glide past the side shoots and under the rim.
 func glide(delay: int, span: int, degrees: float, frames: int, live := false, speed := 10.) -> Sweep:
 	if live:
 		run.bot_random.seed = 16
@@ -458,8 +439,6 @@ func bough_drop(delay: int, span: int, degrees := .0, speed := 10.):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 	expect(not p.hooked and not p.dead and p.position.y< -6.,"glide below the low branch")
 	check_pass("Bough drop %.0f° +%d for %d"%[degrees,delay,span],sweep,2.4,1.,6.)
-	# On the long glide the boom is free before the reticle has caught up.
-	# A new turn should always start from the current frame.
 	for turn: float in [.075,-.075]:
 		var yaw := lens.rotation.y-turn
 		pad.move(Vector2(turn/Canopy.Controller.RADIANS_PER_PIXEL,.0))
@@ -467,8 +446,6 @@ func bough_drop(delay: int, span: int, degrees := .0, speed := 10.):
 		expect(absf(angle_difference(yaw,lens.rotation.y))<.001,"take over from the visible heading")
 
 
-# The reticle follows a one-pixel nudge immediately. Both the nudge and
-# a fresh cast should let the boom finish easing out of the detour.
 func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := false):
 	var sweep := await glide(delay,span,.0,tick)
 	if turning:
@@ -502,8 +479,6 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 	check_pass("Takeover %dx%d +%d %s"%[delay,span,tick,action],sweep,2.4,1.1,6.)
 
 
-# A small nudge during the glide can push the climber below the frame
-# several ticks later if the camera keeps climbing above the branch.
 func drifting_turn(delay: int, span: int, tick: int, speed := 10.):
 	var sweep := await glide(delay,span,.0,tick,true,speed)
 	var yaw := lens.rotation.y-Canopy.Controller.RADIANS_PER_PIXEL
@@ -518,8 +493,6 @@ func drifting_turn(delay: int, span: int, tick: int, speed := 10.):
 	check_pass("Gliding nudge +%d"%tick,sweep,1.4,1.1,6.)
 
 
-# Reverse the camera through a fresh catch. The chest alone can be on
-# screen even when the top edge has cropped the face and the rope hand.
 func turning_catch(tick: int, direction := 1., let_go := false):
 	var sweep := await glide(2,23,.0,tick-2,true)
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
@@ -554,8 +527,6 @@ func turning_catch(tick: int, direction := 1., let_go := false):
 	check_pass(label,sweep,1.4,1.1,6.)
 
 
-# Paths where the camera previously caught a narrow bough or a porch lip
-# between predicted poses. Cast from a standstill and switch on the upswing.
 func side_pass(station: int,key: Key):
 	ready()
 	var p := run.player
@@ -584,8 +555,6 @@ func side_pass(station: int,key: Key):
 	check_pass("Side pass %d %s"%[station,OS.get_keycode_string(key)],sweep,2.85,1.,6.5)
 
 
-# A low swing moves beneath the center while looking down over the player's shoulder.
-# Drive the actual lens directly to separate framing from shoves and aim selection.
 func under_fork():
 	ready()
 	var p := run.player
@@ -635,7 +604,6 @@ func inspect():
 	await swing_framing()
 	await porch_rescue()
 	await porch_drop(19.9,16.)
-	# Farther from the lip, there is room to keep the full climber in view.
 	var open_drop := await porch_drop(-16.5,24.)
 	check_pass("Open porch drop",open_drop,3.,1.,.1)
 	await braked_drop()

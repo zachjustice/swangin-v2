@@ -1,8 +1,3 @@
-"""Build Cloud Circuit's runner. Keep parts editable in the .blend.
-The GLB joins meshes per joint. Append -- --render for turntables.
-
-blender -b --factory-startup -P blender/runner.py
-"""
 from pathlib import Path
 from math import pi, sin, cos, copysign, radians
 import sys
@@ -84,7 +79,6 @@ def spow(x, n):
 
 
 def round_path(samples):
-    """Catmull–Rom midpoints on a list of cross-section parameters."""
     curve = []
     for i in range(len(samples) - 1):
         curve.append(samples[i])
@@ -95,7 +89,6 @@ def round_path(samples):
 
 
 def loft(part, name, rings, mats):
-    """Closed sweep. Each ring is center, two radius vectors, and roundness."""
     points, faces, indices = [], [], []
     n = rings[0][4]
     if not isinstance(mats, list):
@@ -116,7 +109,6 @@ def loft(part, name, rings, mats):
 
 
 def puff(part, name, p, radii, mat, shape=1., n=20, rows=12, rotation=0):
-    """Smooth superellipsoid. Local Y-axis rotation is in degrees."""
     transform = Matrix.Rotation(radians(rotation), 3, 'Y')
     rx, ry, rz = radii
     rings = []
@@ -146,7 +138,6 @@ def tube(part, name, path, rad, mat, n=10):
 
 
 def badge(part, name, shape, y, height, mat, bevel=.006):
-    """A bevelled raised graphic in the XZ plane facing backward."""
     shape = list(reversed(shape))
     pts = [(x, dy, z) for dy in (y, y - height) for x, z in shape]
     n = len(shape)
@@ -161,7 +152,6 @@ def badge(part, name, shape, y, height, mat, bevel=.006):
 
 body = joint('Body', (0, 0, .47))
 head = joint('Head', (0, 0, 1.095))
-# A pear silhouette. The shoulder and thigh joints articulate inside the suit.
 stack(body, 'Jumpsuit', [
     (0, 0, .30, .045, .06), (0, 0, .312, .15, .15),
     (0, 0, .368, .286, .239), (0, 0, .44, .353, .284),
@@ -179,7 +169,6 @@ tube(body, 'Jacket tape', [(0, .30, .5), (0, .321, .595),
     (0, .32, .70), (0, .302, .82), (0, .269, .95), (0, .27, .97)], .018, ink)
 puff(body, 'Zip', (0, .301, .899), (.036, .027, .064), gold, .55, 12, 8)
 
-# A little mailbag with a high-contrast enamel relay badge, legible from behind.
 puff(body, 'Pack welt', (0, -.316, .742), (.263, .114, .233), ink, .47, 24)
 puff(body, 'Pack', (0, -.362, .742), (.236, .116, .211), gold, .48, 24)
 puff(body, 'Patch', (0, -.468, .742), (.158, .023, .158), ink, 1, 28)
@@ -187,7 +176,6 @@ badge(body, 'Flash', [(-.031, .861), (.078, .861), (.022, .767),
     (.106, .767), (-.061, .610), (-.025, .715), (-.105, .715)], -.483, .025, white)
 puff(body, 'Pom', (0, -.329, .419), (.122, .124, .113), white, 1, 20, 10)
 
-# Swept helmet, sculpted seam and rounded face panel with one continuous skin.
 stations = [
     (-.403, .028, .023), (-.398, .107, .09), (-.379, .208, .173),
     (-.335, .327, .272), (-.274, .416, .351), (-.184, .477, .404),
@@ -203,7 +191,6 @@ loft(head, 'Bonnet', [((0, y, zc), (rx, 0, 0), (0, 0, -rz), .84, 40)
                       for y, rx, rz in stations],
      [suit] * 24 + [ink] * 2 + [face] * 6)
 
-# Twin sport stripes follow the bonnet surface around the crown and nape.
 for sign, label in ((-1, 'L'), (1, 'R')):
     verts, faces = [], []
     for i, (y, rx, rz) in enumerate(stations[:25]):
@@ -218,7 +205,6 @@ for sign, label in ((-1, 'L'), (1, 'R')):
     mod = stripe.modifiers.new('Flush fit', 'SOLIDIFY')
     mod.thickness = .005
 
-    # Playful floppy ears, with movable roots and a cream tip.
     ear = joint('Ear'+label, (sign * .385, -.028, 1.642), head)
     rings = []
     path = [
@@ -287,7 +273,6 @@ for sign, label in ((-1, 'L'), (1, 'R')):
     for j in range(5, 8):
         for k in range(2, 10):
             shoe.data.polygons[j * 24 + k].material_index = 1
-    # Pull the corner of the toe cap around the side of the trainer.
     for j, height in ((6, .123), (7, .144), (8, .168)):
         for k in (2, 10):
             shoe.data.vertices[j * 24 + k].co.z = height - parts[leg].z
@@ -299,7 +284,6 @@ puff(head, 'Button nose', (0, .47, 1.421), (.042, .031, .030), dark, .91, 16, 10
 
 
 def studio():
-    """Keep a studio in the editable source, outside the export selection."""
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 10
     scene.cycles.use_denoising = True
@@ -342,7 +326,6 @@ def view(deg, height=1.78):
 
 
 def validate(obj):
-    """Closed, outward-facing islands are important with backface culling."""
     bm = bmesh.new()
     try:
         bm.from_mesh(obj.data)
@@ -379,7 +362,6 @@ def export():
 
 
 def action_pose():
-    """Test joint coverage at the extremes of a swing, after the rest export."""
     for name, angles in {
         'Head': (12, -7, -12), 'ArmR': (117, -8, 0),
         'ArmL': (-30, 54, 0), 'LegL': (-62, 15, 0),

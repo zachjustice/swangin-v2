@@ -1,6 +1,4 @@
 extends SceneTree
-## Use the live viewport so key capture, mouse motion and stick input reach the
-## same camera and physics steps as a real round.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Controls := preload("res://scripts/playback.gd")
@@ -69,6 +67,8 @@ func bindings():
 	expect(keys.brake==Keys.DEFAULT_CAST,"free look swaps with the new brake")
 	select("brake")
 	controls.press(KEY_G)
+	select("dive")
+	controls.press(KEY_H)
 	var cfg := ConfigFile.new()
 	expect(cfg.parse(world.book.snapshot().encode_to_text())==OK,"encode bindings")
 	var copy := Canopy.Logbook.new()
@@ -76,11 +76,18 @@ func bindings():
 	expect(copy.bindings.free_look.x==KEY_V and copy.bindings.quick_cast==Keys.DEFAULT_LOOK,
 			"persist both rebound keys")
 	expect(copy.bindings.brake.x==KEY_G,"persist the brake")
+	expect(copy.bindings.dive.x==KEY_H,"persist the dive")
+	cfg.erase_section_key("bindings","dive")
 	cfg.erase_section_key("bindings","brake")
 	var legacy := Canopy.Logbook.new()
 	legacy.restore(cfg)
 	expect(legacy.bindings.free_look.x==KEY_V and legacy.bindings.quick_cast==Keys.DEFAULT_LOOK
 			and legacy.bindings.brake==Keys.DEFAULT_CAST,"keep V assigned in an older save")
+	cfg.set_value("bindings","brake",Keys.DEFAULT_DIVE)
+	legacy = Canopy.Logbook.new()
+	legacy.restore(cfg)
+	expect(legacy.bindings.brake==Keys.DEFAULT_DIVE and legacy.bindings.dive==Keys.DEFAULT_CAST,
+			"keep old X binding and move dive to the spare key")
 	cfg.set_value("bindings","brake",Vector2i(KEY_V,KEY_LOCATION_UNSPECIFIED))
 	cfg.set_value("bindings","quick_cast","Ctrl")
 	cfg.set_value("bindings","free_look",Vector2i(KEY_R,0))
@@ -225,8 +232,6 @@ func _stick(value: Vector2):
 		root.push_input(event)
 
 
-# After a fast release, a firmer five-degree correction should never
-# slow the player more. Check either side of the full-stick threshold.
 func dash_trim():
 	lens.auto_pan = false
 	var speed := .0
@@ -261,7 +266,6 @@ func dash_trim():
 
 func camera_modes():
 	lens.auto_pan = false
-	# The chord wins over a rebound digit. A digit on its own still works.
 	run.bindings.assign("free_look",Vector2i(KEY_2,KEY_LOCATION_UNSPECIFIED))
 	var reference := Vector3.ZERO
 	var speed := Vector3.ZERO

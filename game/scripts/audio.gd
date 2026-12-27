@@ -1,5 +1,4 @@
 extends Node
-## Short procedural sounds, cached once at launch. No external samples.
 const RATE := 24000
 var bank := {}
 var actor

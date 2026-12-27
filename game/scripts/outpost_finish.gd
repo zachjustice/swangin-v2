@@ -1,5 +1,4 @@
 extends ShaderMaterial
-## One draw surface per structure. The flag dye and motion phase are per instance.
 
 const MARKS := [
 	["compass","d65732"],

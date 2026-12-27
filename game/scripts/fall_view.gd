@@ -1,5 +1,4 @@
 extends RefCounted
-## Orbit a downed climber. Scout with rays and sweep the lens along the chosen path.
 
 const OFFSETS := [.0,.48,-.48,.96,-.96,1.52,-1.52,2.06,-2.06,2.59,-2.59,PI]
 const UP := Vector3.UP
@@ -30,7 +29,6 @@ func follow(space: PhysicsDirectSpaceState3D,eye: Vector3,goal: Vector3,body: Ve
 	var speed := velocity.limit_length(23.)
 	var drift := speed*.37
 	var future := body+drift*_room(space,body,drift)
-	# Rise over landings. Follow a wall’s outer face to keep the rebound in view.
 	var face := Vector3.ZERO
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(body,body+speed*.53,1))
 	if hit:
@@ -41,7 +39,6 @@ func follow(space: PhysicsDirectSpaceState3D,eye: Vector3,goal: Vector3,body: Ve
 			face = normal.slide(UP).normalized()
 	_height = move_toward(_height,_rise,dt*11.)
 	var arm := goal+UP*_height-body
-	# Ease under overhead branches when the climber drops away.
 	var drop := maxf(.0,arm.y-6.7)
 	arm.y -= drop*drop/(drop+3.7)
 	var offset := _angle(space,eye,body,future,arm,drift.slide(UP),face)
@@ -69,7 +66,6 @@ func _angle(space: PhysicsDirectSpaceState3D,eye: Vector3,body: Vector3,future: 
 			continue
 		cost += _obstruction(space,eye,body,future,beam)
 		if cost<best:
-			# Let a shoulder graze bark at impact.
 			var edge := beam.cross(UP).normalized()*.42
 			var left := _room(space,body+beam,edge-beam)
 			var right := _room(space,body+beam,-edge-beam)
@@ -83,7 +79,6 @@ func _angle(space: PhysicsDirectSpaceState3D,eye: Vector3,body: Vector3,future: 
 	return choice
 
 
-# Test both directions. A projected position can be inside the wood.
 func _obstruction(space: PhysicsDirectSpaceState3D,eye: Vector3,body: Vector3,
 		future: Vector3,arm: Vector3) -> float:
 	var step := _room(space,eye,body+arm-eye)

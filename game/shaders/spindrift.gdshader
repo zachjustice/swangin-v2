@@ -1,7 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
-// Soften depth intersections so mist between strata wraps continuously around branches.
 uniform sampler2D vapor : filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 mist = vec3(.51,.68,.8);

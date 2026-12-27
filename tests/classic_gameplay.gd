@@ -1,5 +1,4 @@
 extends SceneTree
-## Fixed-step input and reticle checks with controlled runner collisions.
 
 const Match := preload("res://scripts/match.gd")
 const Arena := preload("res://scripts/arena.gd")
@@ -46,7 +45,6 @@ func _run() -> void:
 	root.add_child(camera)
 	root.add_child(session)
 	session.setup(arena, camera)
-	# Keep the opponents stationary until the collision scenarios.
 	for pilot in session._pilots:
 		pilot.wait = 100.0
 	session.notice.connect(

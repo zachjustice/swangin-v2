@@ -1,6 +1,3 @@
-"""Godot metres. The watch_rock summit is at the origin.
-The waterfall starts on its east shoulder at (15, -19, 9).
-"""
 from pathlib import Path
 import math
 import random
@@ -14,7 +11,7 @@ from outpost import beam
 
 rng = random.Random(23861)
 ROCK, TWIG, FROND, GRASS, SAPLING = range(5)
-TURF = 2  # Rock shader. Grass without an automatic planting site.
+TURF = 2
 FISSURE = '4b5051'
 CHALK = 'abb0b0'
 EARTH = '786846'
@@ -28,7 +25,6 @@ def radial(a):
 
 
 def column(m, at, height, width, deep, lean, crown=False, sides=10, steps=4):
-    """Place a faulted stack with an angular, lichen-covered lip at 'at'."""
     at = V(at)
     lean = V(lean)
     skew = rng.uniform(-.318,.381)
@@ -42,7 +38,6 @@ def column(m, at, height, width, deep, lean, crown=False, sides=10, steps=4):
         dy = rng.uniform(-.22,.17)*min(height,width*1.7)
         hue = rng.uniform(.30,.98)
         ridges.append((V((dx*width+dz*skew*deep,0,dz*deep))*r,dy,hue))
-    # Merge low layers into the bank. Fracture the skyline across bedding planes.
     levels = [(1.39,1.41,.38),(1.,1.623,.45)] if not crown or height<61. else [(1.,1.86,.43)]
     for j in range(1,steps):
         portion = ((steps-j)/steps)**1.53
@@ -67,7 +62,6 @@ def column(m, at, height, width, deep, lean, crown=False, sides=10, steps=4):
             point += sin(1.8*pi*h)*width*V((.143,0,.19))
             grid.append(point)
             colour.append(tint(blend(FISSURE,CHALK,hue),f*rng.uniform(.74,1.32)))
-    # Only the largest silhouettes of the lowest layers survive the fog.
     def visible(h,f):
         y = at.y-h*height
         return y > -25. or (y > -43. and f!=.46) or (y > -68. and f==.97)
@@ -85,7 +79,6 @@ def column(m, at, height, width, deep, lean, crown=False, sides=10, steps=4):
 
 
 def clearings(m):
-    """Exclude pines under overhangs. Mesh points already use Blender Z-up."""
     stone = BVHTree.FromPolygons(m.points,m.faces)
     for i,(kind,v) in enumerate(m.uv):
         if kind<GRASS:
@@ -96,7 +89,6 @@ def clearings(m):
 
 
 def shard(m, at, ray, width, size, shade):
-    """Split angular scree. Extend the cracked base down into the cap."""
     across = ray.cross(Y)
     def point(u,v):
         k = (.78+.21*sin(3*tau*u+at.x))*(1.24-.58*v)
@@ -111,7 +103,6 @@ def shard(m, at, ray, width, size, shade):
 
 
 def fringe(m, center, w, d, count=18):
-    # Low slivers of broken scree soften the boundary between turf and stone.
     for j in range(count):
         a = tau*j/count+rng.uniform(-.061,.068)
         point = center+V((w*cos(a),rng.uniform(-.81,.14),d*sin(a)))
@@ -121,7 +112,6 @@ def fringe(m, center, w, d, count=18):
 
 
 def ledge(m, path, seed, reach=9.):
-    """Trace the rim left to right with the cliff on the left."""
     dice = random.Random(seed)
     path = list(map(V,path))
     edge = [path[0]]
@@ -142,7 +132,6 @@ def ledge(m, path, seed, reach=9.):
         shelf = lip-outer*dice.uniform(1.3,2.45)+Y*(.5-.21*chip)
         mantle.append([(lip-outer*5.56-Y*.24,MOSS), (shelf,MOSS),
                        (lip,tint('abaf69',grade))])
-        # A short unweathered rim, warm exposed facets, then dark cracks.
         foot = lip+outer*.618-Y*.416
         heave = (.92+.19*sin(i*.75+seed))*grade
         drift = (outer*.17-X*.19-Y)*reach*heave
@@ -207,7 +196,6 @@ def shoulder():
     stacks(m,(-9.2,-11.2,-4.6),9.41,9.71,88.,14,2.14)
     column(m,(14.,-18.9,6.32),17.,4.9,3.262,(-1.,.0,-1.),False,8,2)
     column(m,(20.82,-17.1,4.26),23.,3.768,5.129,(-3.,.0,.39),True,9,3)
-    # Broken pieces of an older parapet beside the weather station.
     for k in range(25):
         angle = tau*k/25.
         if k in (1,7,11,17,18,19):
@@ -221,7 +209,6 @@ def shoulder():
         if k in (9,15,21):
             a = radial(angle)*7.13
             beam(m,a,a+Y*2.236,.91,.89,'aaa38f',ROCK,radial(angle),.086,low=True)
-    # Slope ledges west across vertical fractures. Step down from the tower to expose dark faces.
     state = rng.getstate()
     steps = [
         (5.61,-4.06,11.62,4.36,3.77), (.8,-6.35,12.36,3.99,3.38),
@@ -241,13 +228,11 @@ def shoulder():
         height = rng.uniform(31.,51.)
         cant = (-height*.189,.0,height*.113)
         column(m,p,height,w,d,cant,True,9,3)
-        # A row of smaller and more steeply tilted joint faces.
         for j in [-1,1]:
             lit = i%3==1
             q = p+V((w*j*.61,-rng.uniform(.71,3.64),d*.872))
             column(m,q,height*.61,w*.347,d*.38,(-4.76,.0,4.48),lit,6,2)
         fringe(m,p,w*.58,d*.58,7)
-    # Split the falls around two islands. The west branch hits a shelf 13 m down and spills again.
     column(m,(11.,-31.1,15.22),29.,2.86,2.13,(-3.8,.0,.4),False,10,3)
     for x,y,z,w in [(10.84,-17.67,8.87,1.07),(13.07,-18.21,9.72,.703),
                     (13.43,-18.73,11.14,.492),(17.94,-18.31,9.17,.552),
@@ -256,7 +241,6 @@ def shoulder():
         column(m,(x,y,z),9.,w,1.15*w,(-.34,.0,-.48),False,7,2)
     column(m,(5.68,-18.68,19.49),18.,2.81,1.92,(-4.36,.0,3.71),True,8,3)
     rng.setstate(state)
-    # Step overlapping benches west from the parapet. Keep both channels open.
     ledge(m,[(-17.,-12.,5.),(-13.5,-9.4,12.),(-8.4,-6.3,16.4),(-2.,-5.2,16.6),
              (3.8,-2.91,15.9),(8.7,-4.31,15.1),(12.91,-6.18,10.41),
              (14.26,-7.89,5.24),(15.64,-11.6,1.3),(11.06,-13.42,-7.61)],32,6.85)
@@ -287,7 +271,6 @@ def bluff():
              (-11.65,-2.48,-7.6),(-13.14,-2.8,-1.91)],210,10.2)
     ledge(m,[(9.2,-16.11,-6.48),(4.3,-14.14,-14.84),(-.81,-11.54,-16.7),
              (-10.8,-10.4,-15.8),(-14.64,-8.51,-8.),(-13.2,-7.49,-3.3)],32)
-    # Erode the east shoulder down into a descending wooded ridge.
     for i,(x,z,y) in enumerate(m.points):
         trim = max(.0,x-4.51)*min(1.,max(.0,1.+y*.038))
         m.points[i] = x,z,y-trim*(.71+.19*sin(z*.52+x*.34))
@@ -301,7 +284,6 @@ def bluff():
 
 
 def cascade():
-    # Give each waterfall channel its own banks, speed and width.
     m = Form('cascade')
     def stream(i, base, direction, span, reach, radius, soft, froth=.0):
         def sheet(u,v):
@@ -334,7 +316,6 @@ def cascade():
         if i<3:
             reach,span = 17.,rng.uniform(6.2,7.92)
         stream(i,base,direction,span,reach,radius,soft)
-    # Keep water continuous behind the fast surface ribbons, which break up before the main jet.
     for i in range(5):
         base = V((12.94+i*1.27,-18.78,8.06+rng.uniform(-.25,.23)))
         stream(i+31,base,((i-2.)*.39),7.66,rng.uniform(26.5,38.42),
@@ -344,7 +325,6 @@ def cascade():
         base = V((x,-30.89+rng.uniform(-.12,.14),14.8+rng.uniform(-.5,.5)))
         stream(15+i,base,(i-4)*.46,rng.uniform(4.65,6.28),
                rng.uniform(17.4,32.76),rng.uniform(.16,.49),rng.uniform(.49,.85))
-    # Spume at the foot of the first drop.
     for i in range(16):
         base = V((11.74+rng.uniform(-1.24,1.03),-31.11,15.47+rng.uniform(-.97,.68)))
         stream(22+i,base,rng.uniform(-1.64,1.13),rng.uniform(.5,2.21),
@@ -411,7 +391,6 @@ def evergreen(mature=False):
             def ink(u,v):
                 return tint(blend('63928b','adbd83',v*.91),brightness*(.63+.46*t+.29*v))
             m.grid(2,2 if mature else 1,needle,ink,lambda u,v:FROND+u,lambda u,v:1.-v)
-    # Angular wind-pruned tip.
     top = trunk(1.,mature)
     for i in range(4):
         direction = radial(tau*i/4)

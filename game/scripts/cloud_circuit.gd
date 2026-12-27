@@ -153,7 +153,6 @@ func shutdown(code := 0):
 		return
 	quitting = true
 	if sounds:
-		# Stop the loop so the mixer can release its buffers, even when paused.
 		get_tree().paused = true
 		sounds.stop_all()
 		await get_tree().create_timer(0.12, true, false, true).timeout

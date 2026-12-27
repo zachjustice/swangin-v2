@@ -5,7 +5,6 @@ uniform bool blocked;
 uniform float radius = .0;
 
 void vertex() {
-	// Match the screen scale and depth test of the held path.
 	vec3 p = MODELVIEW_MATRIX[3].xyz;
 	vec2 extent = vec2(blocked ? 1. : .76, 1.);
 	p.xy += VERTEX.xy*extent*(4.*radius)*max(.0,-p.z)/abs(PROJECTION_MATRIX[1][1]);
@@ -13,7 +12,6 @@ void vertex() {
 }
 
 void fragment() {
-	// An open diamond for a walkable touch, crossed for a collision.
 	vec2 q = abs(2.*UV-1.);
 	float stroke = abs(q.x+q.y-.76)*.707;
 	float aa = max(.04,fwidth(stroke)*.55);

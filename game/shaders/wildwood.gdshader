@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, cull_disabled, specular_disabled, vertex_lighting;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://shaders/surface.gdshaderinc"
 
 uniform float wind = 1.;
 varying flat vec3 dye;
@@ -33,13 +34,10 @@ void vertex() {
 }
 
 void fragment() {
-	// Split the distant firs into overlapping tiers, with the two sides
-	// hanging at different heights. Leave the highest shoot unbroken.
 	float x = UV.x-.5+lean*.092*(.83-UV.y);
 	vec2 p = vec2(abs(x),UV.y);
 	float tier = fract(p.y*(4.7+lean*.52)+.19*sign(x)+.43*lean);
 	float fir = p.x-p.y*(.40+.045*lean) - min(.13,p.y*.5)*tier;
-	// Give hardwoods one higher windward crown and two broad side boughs.
 	float side = lean*sign(x);
 	float top = length(vec2(1.12*p.x,p.y-.306))-.302;
 	float shoulder = length(p-vec2(.187+.025*side,.421+.094*side))-.251;
@@ -48,10 +46,10 @@ void fragment() {
 	float shape = mix(fir,oak,broadleaf);
 	float bottom = mix(.85-.23*p.x,.81,broadleaf);
 	bool trunk = p.x<.037 && p.y>.51;
+	surface_detail(trunk ? BARK_MAP : MOSS_MAP,UV,VERTEX,.38,-.07,NORMAL,ROUGHNESS);
 	if ((shape>.0 || p.y>bottom) && !trunk) {
 		discard;
 	}
-	// Two large patches of colour read as dapple from across the gorge.
 	float plane = mix(x+.19*tier+.07*lean,.64*x+.9*(shoulder-top),broadleaf);
 	float light = smoothstep(.04,.14,plane+.36*(.53-p.y));
 	vec3 color = mix(vec3(.039,.179,.165),vec3(.098,.273,.175),broadleaf);

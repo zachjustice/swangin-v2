@@ -1,6 +1,7 @@
 extends Node3D
 
 const Grove := preload("res://scripts/grove.gd")
+const Canyon := preload("res://scripts/canyon.gd")
 const Duel := preload("res://scripts/duel.gd")
 const Chase := preload("res://scripts/chase.gd")
 const Explorer := preload("res://scripts/explorer.gd")
@@ -14,13 +15,14 @@ const Audio := preload("res://scripts/soundscape.gd")
 const OPEN_VIEW := [7.,15.,26.,39.,72.,Chase.HORIZON]
 const Impacts := preload("res://scripts/impacts.gd")
 
-var arena := Grove.new()
+var arena: Grove = Canyon.new() if OS.get_cmdline_user_args().has("--canyon") else Grove.new()
 var session := Duel.new()
 var camera := Chase.new()
 var hud := Interface.new()
 var controller := Controller.new()
 var display := Display.new()
-var book := Logbook.new()
+var _main_book := Logbook.new()
+var book := _main_book
 var impacts := Impacts.new()
 var rigs: Array[Explorer] = []
 var lines: Array[Tether] = []
@@ -39,7 +41,6 @@ var _tracked := [0.,0.,0.,0.]
 
 
 func _ready():
-	get_window().title = "Canopy Adventure"
 	process_physics_priority = 16
 	process_priority = 16
 	set_process(false)
@@ -50,13 +51,11 @@ func _ready():
 		if args.has("--windowed") or args.has("-w"):
 			book.fullscreen = false
 	add_child(display)
-	display.setup(interactive,book.fullscreen)
-	arena.name = "Grove"
-	add_child(arena)
+	display.setup(interactive,book.fullscreen,camera)
+	_mount_arena()
 	add_child(camera)
 	add_child(session)
 	session.setup(arena,camera)
-	session.bindings = book.bindings
 	camera.setup(session)
 	for actor in session.actors:
 		var rig := Explorer.new()
@@ -77,10 +76,12 @@ func _ready():
 		trace.prime(session.player.chest())
 	add_child(impacts)
 	impacts.setup(session,rigs)
+	session.practice_reset.connect(impacts.reset)
+	session.practice_reset.connect(display.camera_cut)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
-	hud.setup(session,book,rigs[0])
+	hud.setup(session,book,rigs[0],trace)
 	add_child(controller)
 	controller.setup(session,camera,hud)
 	hud.action.connect(_action)
@@ -91,7 +92,6 @@ func _ready():
 	session.finished.connect(_finish)
 	session.restored.connect(_return)
 	session.scored.connect(_scored)
-	arena.valley.lighting.connect(_light_changed)
 	if not headless:
 		get_tree().auto_accept_quit = false
 		sounds = Audio.new()
@@ -99,8 +99,31 @@ func _ready():
 		sounds.setup(session,camera)
 	_capture(false)
 	_apply_settings()
+	if arena.practice:
+		start(false)
 	if profiling:
 		add_child(preload("res://scripts/benchmark.gd").new())
+
+
+func _mount_arena():
+	arena.name = "Grove"
+	add_child(arena)
+	arena.valley.lighting.connect(_light_changed)
+	display.environment = arena.valley.environment
+	get_window().title = "Canopy Adventure  ·  High Canyon" if arena.practice else "Canopy Adventure"
+	book = Logbook.new(_main_book.snapshot()) if arena.practice else _main_book
+	session.bindings = book.bindings
+	hud.book = book
+
+
+func _switch_arena(next: Grove):
+	remove_child(arena)
+	arena.queue_free()
+	arena = next
+	_mount_arena()
+	session.change_arena(arena)
+	camera.refresh_shelters()
+	_apply_settings()
 
 
 func _light_changed(_haze: Color,_energy: float,phase: Vector3):
@@ -116,7 +139,6 @@ func _dress_cast():
 	for i in range(1, rigs.size()):
 		var rival := rigs[i]
 		var usual: String = Explorer.COSTUMES[rival.actor.name].species
-		# The panda fills the open spot when the ranger picks a rival's animal.
 		rival.set_species("panda" if book.species == usual else usual)
 
 
@@ -163,6 +185,9 @@ func _action(id: String):
 	match id:
 		"play","retry":
 			start(id=="play")
+		"canyon":
+			_switch_arena(Canyon.new())
+			start(false)
 		"previous_animal","next_animal":
 			var choices := Explorer.MODELS.keys()
 			var step := -1 if id=="previous_animal" else 1
@@ -170,8 +195,11 @@ func _action(id: String):
 			_dress_cast()
 			book.save()
 		"home":
+			display.camera_cut()
 			get_tree().paused = false
 			impacts.reset()
+			if arena.practice:
+				_switch_arena(Grove.new())
 			session.present()
 			arena.reset_sky()
 			camera.title()
@@ -204,10 +232,11 @@ func _action(id: String):
 
 
 func start(animate := true):
+	display.camera_cut()
 	get_tree().paused = false
 	impacts.reset()
 	arena.reset_sky()
-	session.begin(Duel.ROUND_TARGETS[book.goal],book.challenge,book.assist,animate)
+	session.begin(0 if arena.practice else Duel.ROUND_TARGETS[book.goal],book.challenge,book.assist,animate)
 	camera.start(animate)
 	hud.change(Interface.Page.PLAY)
 	_capture(true)
@@ -217,6 +246,7 @@ func start(animate := true):
 
 func _return(index: int):
 	if index==0:
+		display.camera_cut()
 		_reveal = .0
 		camera.far = OPEN_VIEW[0]
 		camera.reset_physics_interpolation()
@@ -225,7 +255,6 @@ func _return(index: int):
 
 
 func _process(dt: float):
-	# Expand the far plane behind the opaque respawn fade to spread rendering cost.
 	var step := mini(roundi(_reveal*60.),OPEN_VIEW.size()-1)
 	camera.far = OPEN_VIEW[step]
 	hud.fade = 1.
@@ -237,13 +266,13 @@ func _process(dt: float):
 func pause(value: bool):
 	if session.state not in [Duel.ACTIVE,Duel.SETTLE]:
 		return
+	display.camera_cut()
 	get_tree().paused = value
 	if value and is_processing():
 		set_process(false)
 		hud.fade = .0
 		camera.far = OPEN_VIEW[-1]
 	if value:
-		# Path settings can change while the simulation is stopped.
 		trace.hide()
 	else:
 		session.resume_inputs()
@@ -252,6 +281,7 @@ func pause(value: bool):
 
 
 func _finish():
+	display.camera_cut()
 	impacts.reset()
 	book.finish(session.winner==0)
 	hud.change(Interface.Page.FINISH)
@@ -277,8 +307,6 @@ func _physics_process(dt: float):
 		_launched = null
 	var flight := _launched.chest() if _launched else Vector3.INF
 	arena.outposts.track_player(camera.position,hero.chest(),flight)
-	# Movement, camera and shelter cutaways have advanced since the input
-	# step. Display the grip the next mouse press will actually reach.
 	if session.state==Duel.ACTIVE and session.intro<=.0:
 		session._update_aim()
 	trace.update_path(session)
@@ -307,8 +335,6 @@ func _physics_process(dt: float):
 			_aura[i] = aura
 			for surface: MeshInstance3D in rig.skeleton.get_children():
 				surface.set_instance_shader_parameter("protection",aura)
-		# Player yaw already follows the view. Keep the rig's eyes on the
-		# target without also pivoting the hips toward an assisted grapple.
 		rig.tracking = i==0 and session.lock_index>0 and not session.free_look
 		if portrait:
 			rig.focus = camera.position+Vector3(-.06,.05,0.)

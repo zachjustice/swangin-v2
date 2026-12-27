@@ -1,5 +1,4 @@
 extends Node3D
-## The lookout oaks and the taller canopy share bark, foliage and light.
 
 const Giant = preload("res://scripts/forest_giant.gd")
 const Oak = preload("res://scripts/forest_tree.gd")
@@ -19,8 +18,6 @@ func follow_sun(sun: DirectionalLight3D):
 	_update_light()
 
 
-# When the shoulder camera reaches the climber's eyes the opening should
-# follow the reticle instead of parting leaves for a body out of view.
 func clear_aim(close: float):
 	var cone := Vector4(.162,.171,7.2,1.).lerp(Vector4(.0,.05,9.5,.36),close)
 	for surface in _lit_materials:
@@ -41,11 +38,13 @@ func _update_light():
 	_incident = dir
 	_tint = tint
 	for surface in _lit_materials:
+		if surface.shader==LEAVES:
+			continue
 		surface.set_shader_parameter("incident", dir)
 		surface.set_shader_parameter("solar_color", Vector3(tint.r, tint.g, tint.b))
 
 
-func build(anchors: Array[Vector3], seed_value: int):
+func build(anchors: Array[Vector3], seed_value: int) -> Plants:
 	var materials := {
 		"plants": Plants.new(),
 		"contact": Contact.new(),
@@ -79,6 +78,7 @@ func build(anchors: Array[Vector3], seed_value: int):
 		tree.build(i, seed_value + i * 4357, materials, anchors)
 		add_child(tree)
 	materials.timber.set_shader_parameter("root_mask", materials.contact.finish())
+	return materials.plants
 
 
 static func material(shader: Shader, textures: Dictionary) -> ShaderMaterial:

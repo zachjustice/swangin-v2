@@ -1,5 +1,4 @@
 extends RefCounted
-## Bake contact shadows into one greyscale atlas with a tile per deck.
 const TILE := 384
 const COLUMNS := 2
 const ROWS := 1

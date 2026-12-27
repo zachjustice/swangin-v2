@@ -1,5 +1,4 @@
 extends SceneTree
-## Assemble the prop turnarounds and valley views from the last GPU review.
 
 const Props := preload("./relic_review.gd")
 const SOURCE := "res://../build/gauntlet/"

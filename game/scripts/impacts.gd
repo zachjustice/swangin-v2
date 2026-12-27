@@ -1,5 +1,4 @@
 extends Node3D
-## Batch sparks, dust and both wrist trails. Sample after posing the rig, even on blocked strikes.
 
 const Duel := preload("res://scripts/duel.gd")
 const Explorer := preload("res://scripts/explorer.gd")
@@ -91,7 +90,6 @@ func setup(session: Duel, puppets: Array[Explorer]):
 	var hero := session.player as Duel.Climber
 	hero.launched.connect(_launch)
 	hero.struck.connect(_terrain)
-	# Warm the transparent pass during the first title draw.
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		if session.state==Duel.READY:
@@ -99,8 +97,6 @@ func setup(session: Duel, puppets: Array[Explorer]):
 			_lift.hide()
 
 
-# One draw per impulse. Each group has a leading edge, a slipstream and
-# two short splinters. Vary their lengths and spacing around the body.
 func _strokes() -> ArrayMesh:
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -142,7 +138,6 @@ func _ribbon() -> ArrayMesh:
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in 2:
-		# Sample the quadratic trail every half tick to smooth changes in arm direction.
 		for k in 31:
 			for edge in 2:
 				builder.set_uv(Vector2(edge,k/30.))
@@ -181,7 +176,6 @@ func _throw(at: Vector3,impulse: Vector3,force: float,dust := false):
 func _dash(i: int):
 	var p := _session.actors[i]
 	if i==0:
-		# An immediate hit can send the capsule back against its dash.
 		_rush.set_instance_shader_parameter("direction",_session.dash_direction)
 		_rush.position = p.chest()
 		_rush.reset_physics_interpolation()
@@ -197,7 +191,6 @@ func _dash(i: int):
 func _launch(kind: int):
 	var hero := _session.player
 	if kind==Jump.AIR:
-		# The feet can be tucked well above the capsule after a rope jump.
 		var toes := _rigs[0].tips
 		var kick := (toes[1]+toes[3])*.5
 		_lift_age = .0
@@ -223,7 +216,6 @@ func _ink(strength: float):
 func _wind(dt: float):
 	var p := _session.player
 	var age := p.DASH_PERIOD-p.dash_cooldown
-	# Two held impact frames followed by three frames of returning color.
 	_ink((1.-smoothstep(.017,.071,age)) if not p.dead else .0)
 	_rush.visible = age<.172 and _rigs[0].visible and not p.dead
 	if _rush.visible:

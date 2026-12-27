@@ -1,6 +1,4 @@
 extends RefCounted
-## A short push, a driving knee and an open, weightless apex. The air
-## jump changes leading sides and throws the opposite fist overhead.
 
 const Climber := preload("res://scripts/climber.gd")
 const IK := preload("res://scripts/explorer_ik.gd")
@@ -49,13 +47,10 @@ func reset():
 func launch(kind: int):
 	_kind = kind
 	_onset = .0
-	# On an immediate second press, unwind the raised arm before switching
-	# sides. The push itself has already happened on the input tick.
 	_age = -.085*maxf(.56*weight,maxf(tuck,reach))
 
 
 func contact(point: Vector3, normal: Vector3, speed: float):
-	# The landing spring owns walkable surfaces.
 	if normal.y>=.707:
 		return
 	_impact = .0
@@ -66,14 +61,10 @@ func contact(point: Vector3, normal: Vector3, speed: float):
 
 func stop_fist(body: Transform3D, shoulder: Vector3, arm: Basis, fore: Basis,
 		upper: float, lower: float, actor: Climber, ahead: float) -> Array[Basis]:
-	# The fist can outrun the capsule on the collision frame. Catch it at
-	# the contact plane and fold the elbow out while the chest recoils.
 	var normal := _normal
 	var offset := -arm.y*upper-fore.y*lower
 	var wrist := body*(shoulder+offset)
 	var depth := normal.dot(_point-wrist)+.09 if shock>.0 else .0
-	# A rival can pull the fist across a second face of the same bough.
-	# Start folding one tick early but give the current wall priority.
 	if depth<=.0 and ahead>.0 and actor.test_move(actor.global_transform,actor.velocity*ahead,_sweep):
 		normal = _sweep.get_normal()
 		if normal.y<.707:
@@ -92,7 +83,6 @@ func follow(actor: Climber, frame: Basis, lead: int, plant: float, dt: float):
 		_impact += dt
 		shock = _force*smoothstep(.0,.062,_impact)*(1.-smoothstep(.072,.26,_impact))
 		recoil = frame.inverse()*_normal*shock
-	# Newer movement takes priority, even during the previous dash's cooldown.
 	var newer := _onset+.5*dt<Climber.DASH_PERIOD-actor.dash_cooldown
 	attack = .0 if newer else 1.-shock
 	_onset += dt

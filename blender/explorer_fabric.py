@@ -1,7 +1,3 @@
-"""Tile one metre of unlit wear in bind space so it follows the garment.
-
-RGBA stores canvas, scratched hide, sun wear with pores, and combed fibres.
-"""
 from pathlib import Path
 from struct import pack
 import zlib
@@ -18,8 +14,6 @@ def build():
     y = x[:, None]
 
     def field(nx, ny=None):
-        # Catmull-like ease on a wrapped grid. Long narrow cells produce
-        # rubbing in the direction of the fibres.
         ny = ny or nx
         random = rng.standard_normal((ny, nx), dtype=np.float32)
 
@@ -54,7 +48,6 @@ def build():
     patina = norm(.77 * patches + .23 * field(206) + .28*grain)
     leather = norm(.57 * patina + 1.2 * scratch + smooth(1.,2.5,patina))
     pores = norm(.47 * field(28) + .39 * field(152) + .36 * field(502) + .36 * grain)
-    # Embed freckles in cheek and nose colour so they cannot catch rim light.
     pores *= .65
     for s in (-1,1):
         for k in range(91):

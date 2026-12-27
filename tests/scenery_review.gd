@@ -1,5 +1,4 @@
 extends SceneTree
-## Repeatable camera set for the live arena. Save unmodified game renders.
 
 const Grove := preload("res://scripts/grove.gd")
 const Chase := preload("res://scripts/chase.gd")
@@ -56,7 +55,6 @@ func capture():
 	if "--quick" in OS.get_cmdline_user_args():
 		quit(1 if failed else 0)
 		return
-	# Match the wide and close views used to review the playable map.
 	await view("above",Vector3(30,54,0),Vector3(-4,4,0),46.)
 	await view("tilt",Vector3(48,27,0),Vector3(-6,5,0),48.)
 	await view("face",Vector3(44,7,5),Vector3(-5,7,0),48.)

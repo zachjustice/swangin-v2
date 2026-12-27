@@ -1,5 +1,4 @@
 extends Node3D
-## Two porches and four natural footholds. Position data lives with the branching plans.
 
 const Valley := preload("res://scripts/valley.gd")
 const Forest := preload("res://scripts/forest.gd")
@@ -19,10 +18,10 @@ var outposts := Outposts.new()
 var ridge := Ridge.new()
 var air := Thermal.new()
 var phase := 0
+var practice := false
 
 
 static func out_of_bounds(point: Vector3) -> bool:
-	# A deep swing has the same lateral clearance as one at deck height.
 	return point.y<FALL_LIMIT or point.x*point.x+point.z*point.z>RADIUS*RADIUS
 
 
@@ -34,7 +33,6 @@ func _ready():
 	forest.follow_sun(valley.sun)
 	add_child(outposts)
 	outposts.build(STATIONS.slice(0,2))
-	# Keep the lookout, treetops and mist below the playable space.
 	ridge.position.y = -Forest.Giant.ROOT_DROP
 	add_child(ridge)
 	ridge.build()

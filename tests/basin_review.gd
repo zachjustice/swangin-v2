@@ -1,5 +1,4 @@
 extends SceneTree
-## Six lower-valley views with the game’s lighting and procedurally planted slopes.
 
 const Basin := preload("res://scripts/basin.gd")
 const Valley := preload("res://scripts/valley.gd")

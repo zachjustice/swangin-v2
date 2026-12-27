@@ -1,6 +1,3 @@
-"""Watch hut in Godot metres, Y up and +Z out the door. U selects material.
-V controls texture offset, lamp intensity or hem motion.
-"""
 import random
 import sys
 from math import cos, sin, pi, tau, sqrt
@@ -24,7 +21,6 @@ rng = random.Random(92377)
 
 
 def beam(m, start, end, width, depth, colour, kind=None, forward=Z, bevel=None, light=1., low=False):
-    """A sawn timber or dressed stone, hand worn on the exposed arrises."""
     a, b = V(start), V(end)
     delta = b-a
     long = delta.normalized()
@@ -36,7 +32,6 @@ def beam(m, start, end, width, depth, colour, kind=None, forward=Z, bevel=None, 
     e = min(w*.31, d*.31, delta.length*.16, bevel if bevel else .018)
     if kind is None:
         kind = max((LONG, ACROSS, RAFTER), key=lambda i: abs(long[(1,0,2)[i]]))
-    # Split the bevel normal from the big flat planes.
     corners = [(w,-d+e), (w-e,-d), (-w+e,-d), (-w,-d+e),
                (-w,d-e), (-w+e,d), (w-e,d), (w,d-e)]
     profile = []
@@ -93,7 +88,6 @@ def string(m, path, radius, pitch=.21, sides=4):
 
 
 def chest(m, base, scale=1., coil=False):
-    # Box with end-grain boards, split lid, external bands and drop handle.
     def at(x,y,z):
         return V(base) + V((x,y,z))*scale
     def plank(a, b, w, d, c, kind=None, low=False,lit=1.):
@@ -131,7 +125,6 @@ def chest(m, base, scale=1., coil=False):
             t = j/201.
             q = 2.5 + t*tau*3.31
             path.append(at(-.639+.251*cos(q)+.081*t, .041+t*.171+.026*sin(q+.39), .14+.314*sin(q)))
-        # Settle the coil outside the crate, trail the end toward the camera.
         path = [p-X*.169 for p in reversed(path)]
         start = path[-1]
         for j in range(1,26):
@@ -167,7 +160,6 @@ def lantern(m, p):
 
 
 def shelter():
-    # Open front facing toward the arena. Eaves stand clear of the fighter.
     m = Form('lean_to', (FLAME,))
     for x in [-1.68,-.055,1.68]:
         for z in [-.86,.86]:
@@ -201,7 +193,6 @@ def shelter():
         beam(m,(side*1.669,1.502,.825),(side*1.669,2.32,.223),.132,.139,WOOD)
         pin(m,(side*1.66,1.525,.955),Z,.027)
         pin(m,(side*1.266,1.936,.948),Z,.027)
-    # Diagonal tie, framed store-room, open loading bay.
     beam(m,(-1.66,.92,-.735),(.02,2.49,-.735),.135,.117,WET)
     beam(m,(-1.76,2.045,.842),(1.804,2.045,.842),.211,.194,WOOD)
     beam(m,(-1.88,2.19,1.138),(1.9,2.174,1.138),.136,.151,WET)
@@ -239,7 +230,6 @@ def shelter():
 
 
 def banner(m, origin, width, length, seed=124):
-    # Full cloth with opposing wave phases at each corner and a ragged hem.
     p = V(origin)
     rand = random.Random(seed)
     rod = p+Z*.044
@@ -254,7 +244,6 @@ def banner(m, origin, width, length, seed=124):
         j = rand.randint(0,56)
         cuts[j] -= rand.uniform(.0,.136)
     def length_at(u, v):
-        # Sample wind by hanging length. Adjacent threads can differ by half a metre.
         cut = cuts[round(u*56)]-.132*abs(.42-u)+.032*sin(13*u)
         return v*(1.+max(-.223,cut)*v**2.86)
     def point(u,v):
@@ -273,20 +262,16 @@ def banner(m, origin, width, length, seed=124):
         return tint('f7dcc4',factor)
     start = len(m.faces)
     m.grid(56,21,point,dye,CLOTH,weight=length_at,flip=True)
-    # Unravelled holes near the tip, all in geometry for opaque depth and shadows.
     torn = [rand.randint(0,55) for _ in range(18)]
     m.faces[start:] = [q for i,q in enumerate(m.faces[start:])
                        if not (i//56 in (17,18,19) and i%56 in torn and rand.random()<.32)]
 
 
 def waylight():
-    """A lashed oak upright and a six-light, oil-burning storm lantern."""
     m = Form('waylight',(LENS,))
-    # Chased foot, wedge-cut post, crossbeam, two half-laps and a brace.
     beam(m,(0.,-.027,0.),(-.012,2.686,.009),.258,.247,'92785a',bevel=.023)
     beam(m,(0.,-.061,0.),(0.,.397,0.),.297,.284,'635343',IRON,bevel=.021)
     beam(m,(0.,-.011,0.),(0.,.056,0.),.312,.302,'544637',IRON)
-    # Broken ochre lichen patches creep onto the iron collar at the join.
     for j in range(4):
         n = X*cos(j*pi*.5)+Z*sin(j*pi*.5)
         t = Y.cross(n)
@@ -309,7 +294,6 @@ def waylight():
     for s in [-1,1]:
         for x,y in [(.19,1.962),(.416,2.2)]:
             pin(m,(x,y,.007+s*.063),Z*s,.024)
-    # Rope lies flat over each face, leaving exposed grain at the corners.
     def turns(count):
         n = 32*count
         for i in range(n+1):
@@ -330,7 +314,6 @@ def waylight():
 
 
 def storm_lamp(m):
-    # Bow shackle, two chain links, crown, flared chimney and flame.
     x = .79
     m.hoop(V((x,2.284,.0)),Z,.063,.016,STEEL,IRON,14,6)
     for i,axis in enumerate((X,Z,X)):
@@ -357,7 +340,6 @@ def storm_lamp(m):
 
 
 def tendril(m, start, end, bow, leaves, front=1.):
-    """A winding runner of ivy with separately curled and folded leaves."""
     start, end, bow = V(start), V(end), V(bow)
     def axis(u):
         return start.lerp(end,u)+bow*sin(pi*u)+X*.028*sin(tau*1.41*u)
@@ -389,7 +371,6 @@ def tendril(m, start, end, bow, leaves, front=1.):
 
 
 def guard():
-    # Fit the broken rail over two outer mooring posts on the five-metre landing.
     m = Form('guardrail',(IVY,))
     for i,x in enumerate((-.954,.954)):
         h = 1.091+i*.306
@@ -406,7 +387,6 @@ def guard():
             p = V((x+rng.uniform(-.141,.141),.024,rng.choice([-1,1])*.161))
             m.orb(p,(.039,rng.uniform(.015,.052),.024),rng.choice([EARTH,LICHEN]),MOSS,6,3)
     beam(m,(-1.168,.814,.217),(1.1,1.115,.203),.235,.167,'947e60',bevel=.024)
-    # Split the softer sapwood. Put pale flecks on the exposed side of the break.
     for k in range(34):
         x = rng.uniform(-1.154,.77)
         y = rng.uniform(-.075,.057)+(.041 if k%6==1 else .0)
@@ -422,14 +402,12 @@ def guard():
             start = V((x+rng.uniform(-.117,.117),h-.016,.174))
             m.vein((start,start-Y*.083,start-Y*rng.uniform(.141,.251)+X*.006),
                    lambda t:.005*(1.-t*.83),DARK,LONG,4)
-    # One surviving brace and a shattered lower board.
     beam(m,(-.93,.319,.083),(-.342,.876,.077),.114,.169,'a99478')
     beam(m,(.95,.671,.091),(.598,1.041,.089),.098,.154,'937250')
     for x,y in [(-.622,.626),(-.767,.49),(.747,.902)]:
         pin(m,(x,y,.161),Z,.028)
     beam(m,(-.943,.439,.174),(-.513,.283,.192),.201,.087,'847460')
     pin(m,(-.772,.397,.221),Z,.034)
-    # Thin tapered shards overlap on the torn leading edge.
     for j in range(12):
         source = V((-.622,.251+.0171*j,.194+rng.uniform(-.022,.022)))
         d = V((.982,-.39,.0))
@@ -439,7 +417,6 @@ def guard():
     beam(m,(-.948,.536,.327),(-.954,.941,.327),.081,.041,'74543e',IRON)
     for y in [.591,.833]:
         pin(m,(-.947,y,.353),Z,.033)
-    # Lash both members. Only the right post is undamaged.
     def square(a):
         return abs(a)**.399*(1 if a>=0 else -1)
     rows = []
@@ -456,7 +433,6 @@ def guard():
         rows.append(V((.727+.113*u-.037*sin(q),1.074+.136*square(sin(q)),
                        .191+.141*square(cos(q)))))
     string(m,rows,.031,.182)
-    # Lichen collecting on the shaded edges of the top rail.
     for k in range(23):
         x = rng.uniform(-1.,.902)
         m.orb((x,1.085+x*.133,.198+rng.uniform(-.061,.053)),
@@ -471,7 +447,6 @@ def guard():
 
 def watch():
     m = Form('watchtower',(CLOTH,FLAME,PANE))
-    # The lower shaft narrows as the dressed corner stones go up.
     def width(y):
         return 2.92-y*.061
     height = 11.6
@@ -539,20 +514,17 @@ def watch():
             if j==0:
                 for sign in [-1,1]:
                     beam(m,loft(x*sign,13.17),loft((x+.897)*sign,14.29),.215,.229,WET,None,face)
-        # Amber light through the shutters of the timber-framed lookout.
         for bay in [-1.,0.,1.]:
             def shutter(u,v):
                 return loft(bay*1.84+1.79*(u-.5),12.69+1.642*v,2.61)
             def glasslight(u,v):
                 return .044+(.524+.289*cos(index*2.41+bay*3.62))*sin(pi*v**.65)**.81*(.24+.76*sin(pi*u))
             m.grid(4,4,shutter,'361d12',PANE,glasslight)
-            # Leaded panes recessed in a cedar frame under the overhang.
             for muntin in [-.45,.4]:
                 x = bay*1.84+muntin
                 beam(m,loft(x,12.731,2.704),loft(x,14.264,2.705),.071,.093,WET,None,face,low=True)
         beam(m,loft(-2.85,13.79,2.67),loft(2.85,13.79,2.66),.089,.074,WET,None,face,low=True)
         beam(m,loft(-2.85,12.84,2.67),loft(2.85,12.84,2.68),.124,.124,WOOD,None,face,low=True)
-        # Flared eaves and individually raised shingle courses.
         for j in range(12):
             y = 14.6+.19*j
             r = 3.522*(1.-j/12.)**1.36
@@ -567,7 +539,6 @@ def watch():
         path = [loft(-3.538*(1.-j/12.)**1.36,14.61+j*.195,3.538*(1.-j/12.)**1.36) for j in range(13)]
         m.vein(path,.071,'bba481',STONE,7)
         beam(m,loft(-3.54,14.545,3.476),loft(3.54,14.545,3.476),.28,.26,WOOD,None,face)
-    # Solid ceiling, floor and cupola finial.
     beam(m,(-2.953,11.585,.0),(2.953,11.585,.0),.25,5.8,WET)
     beam(m,(-3.46,14.458,.0),(3.46,14.458,.0),.156,6.91,WET)
     m.lathe(Y*16.77,[(.23,.0),(.15,.177),(.051,.31),(.048,1.671),(.003,1.761)],GOLD,IRON,10)

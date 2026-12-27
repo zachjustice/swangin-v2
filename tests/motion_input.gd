@@ -1,5 +1,4 @@
 extends "./motion_lab.gd"
-## Simulate discovery at startup and a hotplug during the recorded walk.
 
 
 func _start():

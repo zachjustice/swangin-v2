@@ -1,7 +1,5 @@
 extends Node3D
 
-## Cloud Circuit uses Blender models. Build the backdrop and sky switch here to update
-## their palettes together.
 const LAUNCH := preload("res://assets/models/launch.glb")
 const ANCHOR := preload("res://assets/models/anchor.glb")
 const BALLOON := preload("res://assets/models/balloon.glb")
@@ -279,7 +277,6 @@ func _add_mesh(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
 
 
 func _build_clouds() -> void:
-	# One draw call for all cloud puffs. The fixed seed keeps silhouettes consistent.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 420
 	var puffs: Array[Transform3D] = []

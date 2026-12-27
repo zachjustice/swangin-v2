@@ -1,6 +1,4 @@
 extends SceneTree
-## Engine turntable and physical animation checks. Run at --fixed-fps 60.
-## The same script runs without a window, skipping only image readback.
 
 const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
@@ -78,7 +76,6 @@ func _view(angle: float, label: String, scale := 2.22, height := 1.02, elevation
 		distance = 9.
 		target.x += .08
 		elevation = maxf(.45,scale*.5-.79)
-	# Keep low shots above the studio floor in the orthographic projection.
 	if elevation>0:
 		elevation = maxf(elevation,scale*.5+.16-target.y)
 	camera.position = target+Vector3(distance*sin(a),elevation,-distance*cos(a))
@@ -87,7 +84,6 @@ func _view(angle: float, label: String, scale := 2.22, height := 1.02, elevation
 	camera.size = scale
 	camera.reset_physics_interpolation()
 	await process_frame
-	# Draw explicitly because macOS may skip presentation for covered windows.
 	RenderingServer.force_draw(false)
 	var image := root.get_texture().get_image()
 	var shot := ProjectSettings.globalize_path(STUDIO).path_join(label+".png")
@@ -183,7 +179,6 @@ func _strike_case(cue: Vector3, label: String) -> void:
 
 
 func _review():
-	# Casting at the apex can briefly align limb, pole and target exactly.
 	for ray: Vector3 in [Vector3.ZERO,Vector3.UP,Vector3.RIGHT,Vector3.FORWARD]:
 		var elbow := IK.bend(ray*.4,ray,.304,.258)
 		_expect(is_equal_approx(elbow.length(),.304),"Upper arm collapsed at pole")
@@ -231,7 +226,6 @@ func _review():
 	rig.greeting = false
 	rig.focus = Vector3(1.55,5.35,-8.65)
 	await _ticks(25)
-	# Turn the spine before the hips without moving the capsule.
 	var first_heading := rig.global_basis.z
 	for angle in [32.,66.,94.,122.,146.,164.,176.]:
 		runner.rotation.y = deg_to_rad(angle)
@@ -326,7 +320,6 @@ func _review():
 	await _view(145,"hang-back",2.25,1.12,.46)
 	await _view(45,"hand-grip",.42,0,.34)
 	await _view(143,"hand-grip-back",.42,0,.21)
-	# Swing the trailing leg through, then release the off hand as the line unloads.
 	var leading := _joint("BootR")
 	var launch := runner.anchor
 	for i in 16:
@@ -368,7 +361,6 @@ func _review():
 	_expect(rig._land<-.06,"Landing did not absorb momentum")
 	await _view(55,"plant")
 	await _ticks(33)
-	# An early cast should interrupt a planted pose and prompt a reaction.
 	runner.launch_hook(Vector3(1.55,5.35,-8.65))
 	runner.grounded = false
 	await _ticks(11)
@@ -420,7 +412,6 @@ func _review():
 		_character(["Sunny","Plum","Mint"][i],Vector3([-1.15,2.29,1.24][i],0,0),Climber.new(),ally)
 		ally.focus = Vector3(.57,1.72,-4.)
 		ally.actor.rotation.y = [-.15,.07,.16][i]
-	# Include the alternate ranger in the studio lineup.
 	var panda := Explorer.new()
 	_character("Panda",Vector3(-2.32,0,0),Climber.new(),panda)
 	panda.set_species("panda")
@@ -471,6 +462,9 @@ func _review():
 	await _wall_hold()
 	await _overhead_guard(-1.)
 	await _overhead_guard(1.)
+	await _free_flight()
+	await _dive_contacts()
+	await _interrupt_dive()
 	if not failed:
 		print("Explorer passed. Expressions, dash, dive, stagger, swing, landing, ",
 				"tumble, guard, overhead block, wall grip, turn, cast.")
@@ -478,7 +472,6 @@ func _review():
 
 
 func _planted_turn() -> void:
-	# Before the first input the player can orbit the still character.
 	runner.spawn(Vector3.ZERO)
 	runner.position = Vector3.ZERO
 	runner.grounded = true
@@ -601,8 +594,6 @@ func _heading(joint: StringName) -> float:
 
 
 func _counterdash(side: float):
-	# An opponent crosses the blind spot. Keep looking over the same shoulder as the
-	# shorter turn switches sides.
 	previous = Vector3.ZERO
 	runner.spawn(Vector3(side*4,0.,.0))
 	runner.rotation.y = .0
@@ -624,7 +615,6 @@ func _counterdash(side: float):
 	_expect(side*angle_difference(hips,chest)>.17,"Shoulders missed an approaching rival")
 	_expect(side*angle_difference(chest,head)>.14,"Lost the rival over the shoulder")
 
-	# Face the new impulse at impact while the capsule finishes turning.
 	var capsule := .0
 	var last := rig.global_basis.z
 	runner.grounded = false
@@ -642,7 +632,6 @@ func _counterdash(side: float):
 
 
 func _overhead_guard(side: float):
-	# A faster opponent closes from above and behind after both let go.
 	previous = Vector3.ZERO
 	runner.spawn(Vector3(0.,4.,0.))
 	runner.rotation.y = .0
@@ -684,7 +673,6 @@ func _overhead_guard(side: float):
 
 
 func _wall_hold():
-	# Require capsule contact. Neither a slow turn nor a waist-high gap can support a boot.
 	previous = Vector3.ZERO
 	runner.spawn(Vector3(0.,3.,0.))
 	runner.rotation.y = PI*.91
@@ -733,7 +721,6 @@ func _wall_hold():
 	await _ticks(23)
 	_expect(rig._wall.weight==.0 and rig._assist==.0,"Still hanging after release")
 	_expect(rig._wall.pressure==.0 and rig._wall.release==.0,"Stale wall pose")
-	# A sudden release during the search must abort the attempted step.
 	runner.launch_hook(runner.chest()+Vector3(.6,4.,-2.))
 	for tick in 40:
 		await _lean_into_wall(1)
@@ -751,3 +738,162 @@ func _lean_into_wall(ticks: int):
 		runner.velocity = Vector3.FORWARD
 		runner.move_and_slide()
 		await _ticks(1)
+
+
+func _free_flight():
+	runner.hide()
+	runner = Climber.new()
+	runner.player_controlled = true
+	rig = Explorer.new()
+	_character("Flyer",Vector3(0,18,0),runner,rig)
+	rig.greeting = false
+	rig.focus = Vector3.INF
+	previous = Vector3.ZERO
+	runner.grounded = false
+	runner.launch_hook(runner.position+Vector3(0,11,5))
+	runner.velocity = Vector3(0,11,-16)
+	await _ticks(34)
+	runner.let_go()
+	var last := {}
+	var float_travel := Vector2.ZERO
+	var fall_travel := Vector2.ZERO
+	for tick in 185:
+		runner.velocity = Vector3(0,11.-Actor.GRAVITY*tick/60.,-16).limit_length(Actor.SPEED_LIMIT)
+		runner.dive_held = tick>=136 and tick<164
+		if tick==164:
+			runner.launch_hook(runner.position+Vector3(3,9,-9))
+		await _ticks(1)
+		var height := _joint("Head")-_joint("Hip")
+		var lean := atan2(-height.z,height.y)
+		var reach := _joint("HandL").distance_to(_joint("HandR"))
+		var heels := minf(_joint("BootL").y,_joint("BootR").y)
+		if tick==34:
+			_expect(lean>deg_to_rad(20) and reach>1.1 and heels>.32,"stood upright at the apex")
+		if tick==78:
+			_expect(lean>deg_to_rad(40) and minf(_joint("BootL").z,_joint("BootR").z)>.17,
+					"feet did not trail into freefall")
+		if tick==141:
+			_expect(reach>1. and lean<PI*.5,"folded into the dive on the input tick")
+		if tick==161:
+			_expect(lean>deg_to_rad(108) and reach<.99 and heels>_joint("Hip").y+.22,
+					"held dive did not point down with the heels above the hips")
+		if tick==183:
+			_expect(lean<PI*.32 and _joint("HandR").y>_joint("Head").y,"recast stayed in a dive")
+		var step := _flight_step(last,tick)
+		if tick>=35 and tick<59: float_travel += step
+		if tick>=108 and tick<132: fall_travel += step
+	_expect(fall_travel.x>1.4*float_travel.x and fall_travel.y>1.4*float_travel.y,
+			"arms and legs did not stir after a sustained fall")
+	for action in ["jump","brake","land"]:
+		runner.spawn(Vector3(0,16,0))
+		runner.velocity = Vector3(0,-38,-11)
+		runner.dive_held = true
+		await _ticks(34)
+		last.clear()
+		_flight_step(last,0)
+		runner.dive_held = action=="land"
+		if action=="jump":
+			runner.velocity.y = 11.
+			runner.launched.emit(Climber.Jump.AIR)
+		runner.air_braking = action=="brake"
+		for tick in range(1,26):
+			if action=="land":
+				runner.position.y = maxf(.0,16.-.64*tick)
+				if tick==25:
+					runner.dive_held = false
+					runner.grounded = true
+					runner.velocity.y = .0
+			await _ticks(1)
+			_flight_step(last,tick)
+		_expect(_joint("Head").y>_joint("Hip").y+.35,action+" did not recover the chest")
+		if action=="land":
+			_expect(minf(_joint("BootL").y,_joint("BootR").y)<.14,"no planted boot after diving")
+
+
+func _flight_step(last: Dictionary, tick: int) -> Vector2:
+	var travel := Vector2.ZERO
+	for label: StringName in [&"Head",&"HandL",&"HandR",&"BootL",&"BootR",&"KneeL",&"KneeR"]:
+		var point := _joint(label)
+		if last.has(label):
+			var delta := point.distance_to(last[label])
+			var limit := .17 if label==&"Head" else .32
+			_expect(delta<limit,"%s jumped %.3fm at flight tick %d"%[label,delta,tick])
+			if label.begins_with("Hand"): travel.x += delta
+			if label.begins_with("Boot"): travel.y += delta
+		last[label] = point
+	return travel
+
+
+func _dive_contacts():
+	var wall := StaticBody3D.new()
+	wall.position = Vector3(55,10.5,-9)
+	var box := BoxMesh.new()
+	box.size = Vector3(20,60,18)
+	wall.set_meta(&"bark",box.generate_triangle_mesh())
+	var collision := CollisionShape3D.new()
+	collision.shape = BoxShape3D.new()
+	collision.shape.size = box.size
+	wall.add_child(collision)
+	scene.add_child(wall)
+	await physics_frame
+	for route: String in ["wall","edge","far","freefall"]:
+		var landing := route!="wall"
+		var start := Vector3(55,30,9)
+		if route=="far":
+			start = Vector3(55,82,7)
+		elif landing:
+			start = Vector3(55,82,17.325 if route=="edge" else 23.225)
+		runner.spawn(start)
+		runner.velocity = Vector3(0,-11,-24 if route=="far" else -15)
+		runner.dive_held = route!="freefall"
+		previous = Vector3.ZERO
+		var last := {}
+		var angles := {}
+		var contact := -1
+		for tick in 120:
+			runner.player_step(1./60.,Vector3.FORWARD if landing else Vector3.ZERO,
+					Vector2(0,1) if landing else Vector2.ZERO,false,Vector3.ZERO,.0)
+			await _ticks(1)
+			_flight_step(last,tick)
+			for label in ["HandL","HandR","KneeL","KneeR"]:
+				var pose: Transform3D = rig._frames[rig._bones[label]]
+				var turn := pose.basis.get_rotation_quaternion()
+				if angles.has(label):
+					_expect(turn.angle_to(angles[label])<PI*.3,"%s flipped on arrival at tick %d"%[label,tick])
+				angles[label] = turn
+			if contact<0 and (runner.grounded or runner.grip.mode==Climber.SurfaceGrip.Mode.WALL):
+				contact = tick
+				_expect(runner.grounded==landing,"wrong surface at "+str(start))
+			if contact>=0 and tick>=contact+12:
+				break
+		_expect(contact>=0,"missed the contact at "+str(start))
+
+
+func _interrupt_dive():
+	const DT := 1./60.
+	for action: String in ["brake","reverse","hook","resume"]:
+		runner.spawn(Vector3(-100,400,60))
+		runner.velocity = Vector3(0,-7,-15)
+		previous = Vector3.ZERO
+		var last := {}
+		var depth := .0
+		for tick in range(-51,45):
+			runner.dive_held = tick<0 or (action=="resume" and tick<28)
+			var brake := tick>=0 and tick<12 and action in ["brake","resume"]
+			var dash := Vector3.BACK if action=="reverse" and tick==0 else Vector3.ZERO
+			if action=="hook":
+				if tick==0: runner.launch_hook(runner.chest()+Vector3(2,9,-9))
+				if tick==7: runner.let_go()
+			var jump := runner.jump_input(DT,false,false,brake)
+			runner.player_step(DT,Vector3.FORWARD,Vector2(0,1),jump,dash,.0)
+			await _ticks(1)
+			if tick< -1:
+				continue
+			_flight_step(last,tick)
+			var visible := rig._air.weight*rig._air.dive
+			if tick==-1 or (action=="resume" and tick==26):
+				_expect(visible>.9,"missed held dive during "+action)
+			if not runner.diving:
+				_expect(visible<=depth+.001,action+" restored a released dive at tick "+str(tick))
+			depth = visible
+		_expect(depth==.0 and _joint("Head").y>_joint("Hip").y,"did not unfold after "+action)
