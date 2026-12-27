@@ -87,6 +87,20 @@ static func clear_temple(d: Vector3, through: float, assist: float) -> Vector3:
 	return d.normalized()
 
 
+static func around_head(direction: Vector3, head: Vector3, outward: Vector3) -> Vector3:
+	var axis := head.normalized()
+	var radius := minf(.228,head.length()*.96)
+	var clearance := head.slide(direction).length()
+	if direction.dot(axis)<=.0 or clearance>=radius:
+		return direction
+	var sine := radius/head.length()
+	var bias := 1.-smoothstep(.0,radius,clearance)
+	var out := direction.slide(axis)+outward.slide(axis)*.42*bias
+	if out.is_zero_approx():
+		out = (RIGHT if absf(axis.x)<.9 else FORWARD).slide(axis)
+	return axis*sqrt(1.-sine*sine)+out.normalized()*sine
+
+
 static func reach(start: Basis, elbow: Basis, target: Vector3, side: float,
 		weight: float, upper: float, fore: float, brace := .0, release := .0,
 		guide := Vector3.ZERO) -> Array[Basis]:

@@ -379,6 +379,21 @@ func _paths():
 			"the path and contact disappear on knockout")
 
 
+func _tight_arc():
+	var step := Duel.Actor.RopeStep.new()
+	var radius := 2.
+	var start := Vector3.DOWN*radius
+	var speed := 32.
+	var v := Vector3.FORWARD*speed+Vector3.DOWN*7.
+	_expect(step.solve(start,v,radius,.0,Path.DT),"tight swing takes the load")
+	var end := start+step.sweep_velocity*Path.DT
+	_expect(absf(end.length()-radius)<.0001 and absf(end.dot(step.outgoing))<.0001,
+			"loaded sweep keeps the radius and exits tangent to the arc")
+	_expect(absf(start.angle_to(end)*radius-speed*Path.DT)<.0001 and
+			absf(step.outgoing.length()-speed)<.0001,"tight arc carries tangential speed")
+	_expect(not step.solve(start,v,radius+1.,.0,Path.DT),"slack rope leaves flight free")
+
+
 func _test():
 	var grove := Duel.Grove.new()
 	var camera := Camera3D.new()
@@ -391,6 +406,7 @@ func _test():
 	run.begin(100,1,true,false)
 	hero = run.player
 	await physics_frame
+	_tight_arc()
 	_fall()
 	_casts()
 	_momentum()

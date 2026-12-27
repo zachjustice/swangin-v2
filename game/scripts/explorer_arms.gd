@@ -31,7 +31,11 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		var lift := shoulder_lift+.034*reaching+.26*sway+.039*hang*assist
 		clavicle = rig._capsule("Clavicle"+label,Basis.from_euler(roll),UP*lift+strain)
 	else:
-		var shift := Vector3(s*.043,-.023,-.027).lerp(UP*(.034*float(i)+.039),rig._wall.weight)
+		var local_pull := shoulders.inverse()*rig._arc.pull
+		var shift := Vector3(s*.04,.016,-.016)+local_pull*(.058+.021*rig._arc.force)
+		shift.x += s*.013*rig._arc.weight
+		shift += Vector3(-s*.032,.013,-.051)*assist
+		shift = shift.lerp(UP*(.034*float(i)+.039),rig._wall.weight)
 		clavicle = rig._angles("Clavicle"+label,roll,
 			UP*(shoulder_lift+.26*sway)+RIGHT*.037*rig._cheer*i+shift*load+strain)
 	var shoulder := clavicle*rig._rest[rig._bones["Arm"+label]]
@@ -63,13 +67,10 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		upper = upper.lerp(Vector3(reach,-.131*s,open*s),rig._leap.stride)
 		elbow = elbow.lerp(Vector3(1.56 if forward else .53,.08*s,-.12*s),rig._leap.stride)
 	if i==0:
-		var sweep := smoothstep(.13,.67,rig._hold_time)
-		var rear := -.92-.34*sweep+.84*rig._descent+.48*rig._swing_arc+.22*rig._style
-		var side := -.84+.34*sweep-.61*rig._descent+.16*rig._flair+.20*rig._style
-		upper = upper.lerp(Vector3(rear,-.06,side),hang)
-		elbow = elbow.lerp(Vector3(.24+.51*sweep-.36*rig._descent+.17*rig._style,.10,-.06),hang)
-		upper.x -= .28*rig._arc.cast
-		elbow.x += .39*rig._arc.cast
+		var trailing := IK.along(rig._arc.upper,shoulders.x)
+		var follow := hang*rig._arc.weight
+		upper = Basis.from_euler(upper).slerp(clavicle.basis.inverse()*trailing,follow).get_euler()
+		elbow = elbow.lerp(Vector3(rig._arc.elbow,-.17,.13),follow)
 	if rig._release_time>0:
 		var lift := smoothstep(.025,.19,rig._release_time)*(1-smoothstep(.20,.54,rig._release_time))
 		upper = upper.lerp(Vector3(-.48+.33*s,-.18*s,s*(1.43+.19*s)),lift)
@@ -105,10 +106,6 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		elbow.x += .38*rig._extend
 	upper = upper.lerp(Vector3(.42+.17*s,-.21*s,1.08*s),rig._stagger)
 	elbow.x = lerpf(elbow.x,1.05,rig._stagger)
-	if not physical and i==0 and hang>.0 and rig._support_load>.0:
-		var open := rig._arc.rise*(1.-rig._burst)
-		upper = upper.lerp(Vector3(-.66,-.14,-1.37),open)
-		elbow = elbow.lerp(Vector3(.33,.09,-.09),open)
 	var upper_basis := Basis.from_euler(upper)
 	var fore_basis := Basis.from_euler(elbow)
 	var fingers := clampf(.26+(.26+.61*rig._gait.sprint)*run-.21*flight+rig._warning+1.15*rig._burst,0,1.45)
@@ -148,7 +145,10 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		if physical:
 			d = IK.capsule_reach(d,rig._through,assist)
 		else:
-			d = shoulders*IK.clear_temple(shoulders.inverse()*d,rig._through,assist)
+			var head := rig._frames[rig._bones.Head]*Vector3(0,.16,-.015)
+			var clear := IK.around_head(d,head-shoulder,shoulders.x)
+			d = (shoulders*IK.clear_temple(shoulders.inverse()*d,rig._through,assist)).lerp(
+					clear,rig._arc.weight*(1.-rig._wall.weight)).normalized()
 		var humerus := -rig._rest[rig._bones["Elbow"+label]].y
 		var radius := -rig._rest[rig._bones["Hand"+label]].y
 		var length := minf(toward.length(),humerus+radius-.006)
@@ -170,6 +170,9 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 				reaching,humerus,radius,rig._wall.weight,rig._wall.release,pole)
 		fingers = lerpf(fingers,.97,reaching)
 		palm_basis = Basis.from_euler(palm.lerp(Vector3(-.62,.14*s,-.123*s),reaching))
+		if not physical and i==1 and rig.actor.hooked:
+			var grip := IK.handle((toward-target).normalized(),s,true)
+			palm_basis = palm_basis.slerp(arm[1].inverse()*grip,reaching*rig._arc.weight)
 		if (rig._primary and not physical and i==1 and not rig.actor.hooked
 				and rig._strike.weight==.0 and rig._leap.shock==.0):
 			var elapsed := rig._release_time if rig._release_time>.0 else GRIP_RELEASE*(1.-rig._grip)
@@ -180,8 +183,8 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 			fingers = lerpf(fingers,.09,open)
 			if rig._release_time>.0:
 				var sweep := -arm[1].y
-				sweep.y = minf(sweep.y,-.09)
-				arm[1] = arm[1].slerp(IK.along(sweep,UP),release*smoothstep(.05,.122,rig._release_time))
+				sweep.y = minf(sweep.y,-.43)
+				arm[1] = arm[1].slerp(IK.along(sweep,UP),release*smoothstep(.018,.088,rig._release_time))
 		upper_basis = clavicle.basis.inverse()*arm[0]
 		fore_basis = arm[0].inverse()*arm[1]
 		if assist>0:
@@ -259,6 +262,12 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		elif (hang>.0 or rig._strike.weight>.0 or rig._climb.grip_load>.0) and assist*hang<.99:
 			var cuff := IK.follow_arm(rig._frames[rig._bones["Hand"+label]].basis,fore*palm_basis,false,dt*1.23)
 			palm_basis = fore.inverse()*cuff
+		if i==0 and hang>.0 and rig._strike.weight>.0 and not pinned:
+			var head := rig._frames[rig._bones.Head]*Vector3(0,.14,-.004)
+			var joint := shoulder+arm*rig._rest[rig._bones.ElbowL]
+			var fist := (fore*(rig._rest[rig._bones.HandL]+palm_basis*rig._rest[rig._bones.GripL])).normalized()
+			var clear := IK.around_head(fist,head-joint,-shoulders.x)
+			fore = Basis(Quaternion(fist,clear))*fore
 		upper_basis = clavicle.basis.inverse()*arm
 		fore_basis = arm.inverse()*fore
 	rig._set_pose("Arm"+label,upper_basis)

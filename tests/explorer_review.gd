@@ -465,6 +465,7 @@ func _review():
 	await _free_flight()
 	await _dive_contacts()
 	await _interrupt_dive()
+	await _long_swing()
 	if not failed:
 		print("Explorer passed. Expressions, dash, dive, stagger, swing, landing, ",
 				"tumble, guard, overhead block, wall grip, turn, cast.")
@@ -772,6 +773,9 @@ func _free_flight():
 		if tick==78:
 			_expect(lean>deg_to_rad(40) and minf(_joint("BootL").z,_joint("BootR").z)>.17,
 					"feet did not trail into freefall")
+		if tick==100:
+			_expect(lean>deg_to_rad(70) and reach>1. and not runner.diving,
+					"fast fall did not tip forward with arms still open")
 		if tick==141:
 			_expect(reach>1. and lean<PI*.5,"folded into the dive on the input tick")
 		if tick==161:
@@ -897,3 +901,24 @@ func _interrupt_dive():
 				_expect(visible<=depth+.001,action+" restored a released dive at tick "+str(tick))
 			depth = visible
 		_expect(depth==.0 and _joint("Head").y>_joint("Hip").y,"did not unfold after "+action)
+
+
+func _long_swing():
+	runner.spawn(Vector3(0,90,0))
+	runner.grounded = false
+	runner.launch_hook(runner.chest()+Vector3(0,4,-24))
+	runner.velocity = Vector3(0,-9,-12)
+	previous = Vector3.ZERO
+	await _ticks(60)
+	var hand := _joint("HandL")
+	var left := _joint("BootL")
+	var right := _joint("BootR")
+	var last := {}
+	for tick in 35:
+		runner.velocity.y -= Actor.GRAVITY/60.
+		await _ticks(1)
+		_flight_step(last,tick)
+	_expect(rig._assist<.1 and hand.distance_to(_joint("HandL"))>.09,
+			"free hand stopped responding on the long descent")
+	_expect(minf(left.distance_to(_joint("BootL")),right.distance_to(_joint("BootR")))>.075,
+			"boots stopped trailing on the long descent")

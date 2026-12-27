@@ -284,7 +284,16 @@ func _transitions():
 	await _arrive("release",65)
 	for frame in range(65,87):
 		await physics_frame
-		_check(_marked()==(preview and (frame<=72 or frame>=77)),"cable clearance at frame %d"%frame)
+		_check(_marked()==(preview and (frame<=72 or frame>=76)),"release cue at frame %d"%frame)
+		if preview and frame==76:
+			var cue := world.trace.release_marker
+			var contact := cue.global_position
+			cue.global_position = world.trace.rope.global_position
+			world.trace._process(.0)
+			_check(not _marked(),"hide the cue behind the cable")
+			cue.global_position = contact
+			world.trace._process(.0)
+			_check(_marked(),"show the cue once it clears the cable")
 	await _arrive("release",67)
 	pad.press(KEY_ESCAPE)
 	await process_frame
