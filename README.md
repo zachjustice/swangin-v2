@@ -30,6 +30,8 @@ tools/evidence.py frames second dash 14
 
 Open `build/evidence/second/index.html`. Keep both folders together. Use `--observe` only for failing baselines. Godot can exit successfully on script error or early close. Require completion markers before publishing captures.
 
+After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
+
 ### Asset contracts
 
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
