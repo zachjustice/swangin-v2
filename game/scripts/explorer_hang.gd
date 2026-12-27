@@ -159,7 +159,7 @@ func grip(chest: Transform3D, anchor: Vector3, s: float, palm: Vector3,
 	var stack := pivot+line*(.451+.049*s-.013*descent)
 	if not physical:
 		var aim := chest.basis.inverse()*line
-		var center := chest*Vector3(clampf(.14*aim.x,-.055,.055),.512-.013*descent,-.416)
+		var center := chest*Vector3(clampf(.14*aim.x,-.055,.055),.669-.022*descent,-.29)
 		line = (anchor-center).normalized()
 		stack = center+line*.049*s
 	if weight>0:

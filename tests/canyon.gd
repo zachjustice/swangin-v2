@@ -37,8 +37,15 @@ func reset():
 	expect(world.hud._notice_time==.0 and world.hud._ko_feed.is_empty(),"clear knockout feedback on reset")
 
 
+func joint(key: StringName) -> Vector3:
+	var rig := world.rigs[0]
+	return rig._frames[rig._bones[key]].origin
+
+
 func crossing():
 	var catches := PackedVector3Array()
+	var exit_pitch := .0
+	var boot := Vector3.ZERO
 	var low := INF
 	for f in 555:
 		if f==3:
@@ -52,6 +59,22 @@ func crossing():
 		await physics_frame
 		if hero.hooked and not catches.has(hero.anchor):
 			catches.append(hero.anchor)
+		if f>=370 and f<=394:
+			var wrist := joint(&"HandR")
+			var shoulder := joint(&"ArmR")
+			var line := world.rigs[0].to_local(hero.anchor)-wrist
+			var spine := joint(&"Head")-joint(&"Hip")
+			var pitch := atan2(spine.z,spine.y)
+			expect((wrist-shoulder).angle_to(line)<deg_to_rad(14.),"align the loaded arm with the rope")
+			expect(shoulder.y>joint(&"ArmL").y+.045,"lift the gripping shoulder")
+			expect(joint(&"HandL").y<joint(&"ArmL").y-.14,"let the loose arm drop below the ribs")
+			if f==370:
+				exit_pitch = pitch
+			if f==394:
+				expect(pitch>exit_pitch+deg_to_rad(16.),"hips pass the grip on the rising arc")
+				boot = joint(&"BootR")
+		if f==398:
+			expect(boot.distance_to(joint(&"BootR"))<.32,"legs carry through the fifth catch")
 		if f==426:
 			expect(Canyon.approaching_pad(hero) and not hero.in_window(),"prepare for the pad jump before the rise")
 		if f==459:
@@ -92,11 +115,14 @@ func reversal():
 	hero.tuning.current_path = true
 	await ticks(33)
 	expect(world.trace.returning and world.trace.turn_distance<distance-4.,"count down along the arc")
+	var high_boot := joint(&"BootR")
 	await ticks(83)
 	var camera := world.camera
 	var feet := camera.unproject_position(hero.position)/root.get_visible_rect().size
 	expect(hero.velocity.z>8. and absf(camera.yaw)<.1,"return toward the lens without changing aim")
 	expect(not Canyon.approaching_pad(hero),"a backswing on the first grip is not a pad approach")
+	expect(high_boot.y>joint(&"BootR").y+.14 and high_boot.z<joint(&"BootR").z-.12,
+			"the upswing leg drive unwinds on the return")
 	expect(feet.y<.84 and feet.y>.41,"leave space for the return below the boots")
 	pad.key(KEY_ALT,false)
 	await ticks(2)
@@ -115,9 +141,15 @@ func coast():
 	await ticks(32)
 	expect(hero.velocity.y<.0 and air.weight>.9 and air.hip.x<-.3 and air.flail==.0,
 			"carry the launch through the apex before losing balance")
-	await ticks(39)
+	await ticks(10)
+	var spine := joint(&"Head")-joint(&"Hip")
+	expect(atan2(-spine.z,spine.y)>deg_to_rad(43.),"tip into the descent soon after the apex")
+	await ticks(29)
 	expect(air.weight>.9 and air.flail>.6 and air.dive==.0,"stir the limbs during a long fall")
-	await ticks(28)
+	for i in 28:
+		spine = joint(&"Head")-joint(&"Hip")
+		await physics_frame
+		expect(spine.angle_to(joint(&"Head")-joint(&"Hip"))<deg_to_rad(9.),"unfold smoothly before touchdown")
 	expect(hero.grounded and air.weight==.0,"settle into the landing")
 
 

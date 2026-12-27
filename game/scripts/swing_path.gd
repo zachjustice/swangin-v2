@@ -87,6 +87,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var rope := hero.rope_length
 	var rounding := attached and not launch and not releasing and hero._reel_exit.is_finite()
 	var slack := hero._take_up
+	var constraint := Climber.RopeStep.new()
 	var pull := hero._pending_pull
 	var charge := hero.air_brake_left
 	var plant := hero._brake_left
@@ -164,28 +165,19 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 		hang += DT
 
 		var motion := v*DT
-		var next := offset+motion
-		var distance := offset.length()
-		if attached and slack>.0:
-			if next.length()<distance and rope>slack:
-				rope = minf(rope,maxf(slack,next.length()))
-			else:
-				slack = .0
-		var radius := maxf(rope,distance-22.*DT)
 		rounding = rounding and (wind<.0 or hero.recovering) and steer==Vector3.ZERO and not braking
 		if rounding:
 			v = hero.rim_velocity(feet)
 			motion = v*DT
 			rope = clampf((offset+motion).length(),Climber.MIN_ROPE,Climber.MAX_ROPE)
 			rounding = v.y<=Climber.REEL_SPEED*.99
-		elif attached and next.length()>radius:
-			path._first_loaded = mini(path._first_loaded,tick)
-			var radial := next.normalized()
-			var speed := v.slide(offset.normalized()).length()
-			var sweep := ((radial*radius-offset)/DT).limit_length(Climber.SPEED_LIMIT)
-			motion = sweep*DT
-			v = sweep.slide(radial).normalized()*speed+radial*minf(.0,(radius-distance)/DT)
-			v = v.limit_length(Climber.SPEED_LIMIT)
+		elif attached:
+			if constraint.solve(offset,v,rope,slack,DT):
+				path._first_loaded = mini(path._first_loaded,tick)
+				motion = constraint.sweep_velocity*DT
+				v = constraint.outgoing
+			rope = constraint.length
+			slack = constraint.take_up
 		var impact := hero.test_move(from,motion,hit,hero.safe_margin)
 		var travel := hit.get_travel()
 		if not impact and travel!=motion and not motion.is_zero_approx():

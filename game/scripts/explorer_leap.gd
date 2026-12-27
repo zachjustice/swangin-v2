@@ -128,6 +128,8 @@ func pelvis() -> Vector3:
 
 func shoulders() -> Vector3:
 	var lean := -.25*tuck+.095*drive+.30*recoil.z+.26*recoil.y
+	if _kind==Jump.ROPE:
+		lean -= .34*weight-.23*tuck
 	var twist := side*(.24*tuck-(.39+.27*second)*drive)
 	var tilt := -side*(.13+.104*second)*drive-.28*recoil.x
 	return Vector3(lean,twist,tilt)

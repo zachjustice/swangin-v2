@@ -71,7 +71,7 @@ func _physics_process(dt: float) -> void:
 	_strike.follow(actor,global_transform,nearby,dt)
 	_support_load *= 1.-_strike.weight*(1.-_strike.knee)
 	var hold := _support_load*(1.-maxf(_arc.rise,_arc.transfer)*(1.-_wall.weight))
-	var rate := 5. if _arc.transfer>.0 else 8.
+	var rate := 5.35 if _arc.transfer>.0 else 8.
 	_assist = minf(_support_load,move_toward(_assist,hold,dt*rate))
 	var landing := _prepare_landing(dt)
 
@@ -122,7 +122,6 @@ func _physics_process(dt: float) -> void:
 
 func _swing(dt: float):
 	var tension := 0.
-	var lift := .0
 	var catch := 0.
 	var taken := 0.
 	if actor.hooked:
@@ -147,7 +146,7 @@ func _swing(dt: float):
 				_launches += 1
 		_hold_time += dt
 		_release_time = 0
-		var line := _last_hook-actor.chest()
+		var line := actor.anchor-actor.chest()
 		var radius := maxf(Actor.MIN_ROPE,line.length())
 		var direction := Vector3.UP if line.is_zero_approx() else line.normalized()
 		var toward := global_basis.inverse()*direction
@@ -155,10 +154,11 @@ func _swing(dt: float):
 			_overhead = smoothstep(-.37,.69,toward.z)
 		var tangential := actor.velocity.slide(direction)
 		var load := tangential.length_squared()/radius+Actor.GRAVITY*direction.y
-		lift = load*direction.y-Actor.GRAVITY
+		var tight := 1.-smoothstep(.03,.38,actor.rope_length-line.length())
+		load = tight*maxf(load,actor.rope_acceleration)
 		tension = smoothstep(15.,47.,load)*smoothstep(.09,.22,_hold_time)
-		catch = smoothstep(21.,41.,load)*smoothstep(.21,.61,direction.y)
-		catch *= (1.-smoothstep(.36,.76,absf(toward.x)))*smoothstep(.18,.39,_hold_time)
+		catch = smoothstep(25.,32.,load)*(1.-smoothstep(3.,12.,actor.velocity.dot(direction)))*smoothstep(.21,.61,direction.y)
+		catch *= (1.-smoothstep(.26,.62,toward.z))*(1.-smoothstep(.36,.76,absf(toward.x)))*smoothstep(.18,.39,_hold_time)
 		taken = smoothstep(-.33,.48,toward.z)
 		var pull := smoothstep(-.93,.45,toward.z)
 		_swing_arc = lerpf(_swing_arc,pull,1.-exp(-16*dt))
@@ -172,10 +172,10 @@ func _swing(dt: float):
 			_missed = actor is Climber and actor.released and not actor.good_release
 		_release_time += dt
 	_held = actor.hooked
-	_arc.follow(actor,_handoff,_hold_time,_release_time,lift,dt)
-	catch = maxf(catch,_wall.load)
+	_arc.follow(actor,global_basis,_handoff,_hold_time,_release_time,2.*_lead-1.,dt)
+	catch = maxf(smoothstep(.26,.74,catch),_wall.load)
 	_tension = lerpf(_tension,tension,1.-exp(-15.*dt))
-	_support_load = move_toward(_support_load,catch,dt*(3.85 if catch>_support_load else 5.0))
+	_support_load = move_toward(_support_load,catch,dt*(5.6 if catch>_support_load else 5.0))
 	_through = lerpf(_through,taken,1.-exp(-16.*dt))
 	_descent = lerpf(_descent,smoothstep(-1.,9.,-actor.velocity.y),1.-exp(-12.*dt))
 	var surprise := 1.-smoothstep(.38,.79,_release_time) if _missed else 0.
@@ -189,15 +189,18 @@ func _prepare_landing(dt: float) -> float:
 	var approach := .0
 	if not actor.grounded and actor.velocity.y < (1. if actor.hooked else -1.) and not actor.dead:
 		var arrival := 1.
+		var horizon := .32
 		var normal := Vector3.ZERO
 		var rim := .0
 		if _primary and not actor.hooked:
 			var player := actor as Climber
 			var travel := player.velocity
-			var contact := player.test_move(player.global_transform,travel*.32,_arrival)
+			if not player.diving:
+				horizon += .125*smoothstep(9.,21.,-travel.y)
+			var contact := player.test_move(player.global_transform,travel*horizon,_arrival)
 			if not contact and player.diving:
 				travel = player.drift()
-				contact = player.test_move(player.global_transform,travel*.32,_arrival)
+				contact = player.test_move(player.global_transform,travel*horizon,_arrival)
 			if contact:
 				arrival = _arrival.get_travel().length()/travel.length()
 				normal = _arrival.get_normal()
@@ -215,7 +218,7 @@ func _prepare_landing(dt: float) -> float:
 			if hit:
 				arrival = (feet.y-hit.position.y)/maxf(1.,-actor.velocity.y)
 				normal = hit.normal
-		approach = 1.-smoothstep(.09,.32,arrival)
+		approach = 1.-smoothstep(.09,horizon,arrival)
 		if normal.y>.55:
 			amount = 1.-smoothstep(.01,.18,arrival)
 			if actor.hooked and amount>.0 and _arc.landing==.0:
@@ -368,13 +371,16 @@ func _locomotion(speed: float, dt: float):
 	hip.y += .29*_strike.weight*_strike.knee*_strike.side-.174*_style*settle
 	hip.y += .12*lead*sink
 	hip.x -= .09*brake
-	var swing_pitch := (.19*_arc.kick-.23*_arc.load+.084*_arc.rise)*(1.-_burst)
-	hip.x += swing_pitch-.076*_extend
+	hip.x -= .076*_extend
 	hip.y += .084*lead*float_step
 	hip.y -= .114*cast
 	hip.z += .084*cast
 	hip += _leap.pelvis()
 	hip.z -= .056*_style*settle
+	var tow := _arc.weight*(1.-maxf(_burst,smoothstep(.0,1.,_strike.weight)))*(1.-_arc.brace)*(1.-_arc.landing)
+	tow *= (1.-_leap.weight)*(1.-_preplant)*(1.-_wall.weight)
+	shift = shift.lerp(_arc.shift,tow)
+	hip = hip.lerp(_arc.hip,tow)
 	if _wall.weight>0:
 		shift = shift.lerp(Vector3(-.053*_wall.side,-.095+.013*breath,.083),_wall.weight)
 		hip = hip.lerp(Vector3(.067,-.17*_wall.side,.128*_wall.side),_wall.weight)
@@ -387,7 +393,7 @@ func _locomotion(speed: float, dt: float):
 		hip = hip.lerp(_climb.hip,_climb.weight)
 	var soaring := _air.weight*(1.-_strike.weight)
 	hip = hip.lerp(_air.hip,soaring)
-	shift.y += .09*soaring*_air.dive
+	shift.y += .09*soaring*_air.pitch_weight
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
 	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
 	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
@@ -405,7 +411,7 @@ func _locomotion(speed: float, dt: float):
 		fold = move_toward(_landing_fold,.0,dt*12.)
 	_landing_fold = fold
 	lean -= fold+.065*_preplant
-	lean -= .134*cast+.105*_extend+.34*swing_pitch
+	lean -= .134*cast+.105*_extend
 	tilt += .079*cast
 	lean += hang*clampf(.14+tug.z*.29-.19*reach+.08*_tension,-.39,.37)-_flight*.13*lift
 	lean -= incline.z*.139+.065*_ground.effort
@@ -433,6 +439,9 @@ func _locomotion(speed: float, dt: float):
 	lean += launch.x
 	counter += launch.y
 	tilt += launch.z
+	lean = lerpf(lean,_arc.shoulders.x,tow)
+	counter = lerpf(counter,_arc.shoulders.y,tow)
+	tilt = lerpf(tilt,_arc.shoulders.z-.20*_assist,tow)
 	lean = lerpf(lean,_air.shoulders.x,soaring)
 	counter = lerpf(counter,_air.shoulders.y,soaring)
 	tilt = lerpf(tilt,_air.shoulders.z,soaring)
@@ -447,7 +456,7 @@ func _locomotion(speed: float, dt: float):
 		tilt = lerpf(tilt,_climb.roll,_climb.weight)
 	_angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
-		.37*tilt-.065*hang*(1.-_support_load)+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
+		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
 	_gaze(chest,hang,dt)
 	_secondary(lift,hang,dt)
 	for i in 2:

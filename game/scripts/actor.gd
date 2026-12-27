@@ -21,6 +21,8 @@ var ragdoll_active := false
 var hooked := false
 var anchor := Vector3.ZERO
 var rope_length := 0.0
+var rope_acceleration := .0
+var _rope := RopeStep.new()
 var run_speed := 12.0
 
 var _coyote_time := 0.0
@@ -51,6 +53,7 @@ func spawn(at: Vector3) -> void:
 	protection = PROTECT_TIME
 	grounded = false
 	hooked = false
+	rope_acceleration = .0
 	_coyote_time = 0.10
 	_jump_buffer = 0.0
 	reset_physics_interpolation()
@@ -81,6 +84,7 @@ func _launch(offset: Vector3, incoming: Vector3) -> Launch:
 
 
 func _attach(point: Vector3, line: Launch) -> void:
+	rope_acceleration = .0
 	anchor = point
 	hooked = true
 	rope_length = line.rope_length
@@ -109,6 +113,7 @@ func tumble(impulse: Vector3) -> void:
 
 
 func step(delta: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
+	rope_acceleration = .0
 	if dead:
 		death_left -= delta
 		if ragdoll_active:
@@ -173,28 +178,56 @@ func _air_velocity(v: Vector3, wish: Vector3, delta: float) -> Vector3:
 	return v.limit_length(SPEED_LIMIT)
 
 
+class RopeStep:
+	var length: float
+	var take_up: float
+	var sweep_velocity: Vector3
+	var outgoing: Vector3
+
+	func solve(offset: Vector3, incoming: Vector3, rope: float, slack: float, dt: float) -> bool:
+		var predicted := offset+incoming*dt
+		var distance := offset.length()
+		var reach := predicted.length()
+		length = rope
+		take_up = slack
+		if slack>.0:
+			if reach<distance and rope>slack:
+				length = minf(rope,maxf(slack,reach))
+			else:
+				take_up = .0
+		var radius := maxf(length,distance-22.*dt)
+		if reach<=radius:
+			return false
+
+		var radial := offset.normalized()
+		var tangent := incoming.slide(radial)
+		var speed := tangent.length()
+		var end := predicted.normalized()
+		var angle := speed*dt/radius
+		if absf(radius-distance)<.0001 and angle>.05:
+			var arc := radial*cos(angle)+tangent*(sin(angle)/speed)
+			end = end.lerp(arc,smoothstep(.05,.1,angle)).normalized()
+		sweep_velocity = ((end*radius-offset)/dt).limit_length(SPEED_LIMIT)
+		var inward := minf(.0,(radius-distance)/dt)
+		outgoing = (sweep_velocity.slide(end).normalized()*speed+end*inward).limit_length(SPEED_LIMIT)
+		return true
+
+
 func _constrain_rope(delta: float) -> void:
-	var offset := chest() - anchor
-	var predicted := offset + velocity * delta
-	if _take_up > 0.0:
-		if predicted.length() < offset.length() and rope_length > _take_up:
-			rope_length = minf(rope_length, maxf(_take_up, predicted.length()))
-		else:
-			_take_up = 0.0
-	var radius := maxf(rope_length, offset.length() - 22.0 * delta)
-	if predicted.length() <= radius:
+	var offset := chest()-anchor
+	var loaded := _rope.solve(offset,velocity,rope_length,_take_up,delta)
+	rope_length = _rope.length
+	_take_up = _rope.take_up
+	if not loaded:
 		_sweep()
 		return
 
-	var radial := predicted.normalized()
-	var entry_speed := velocity.length()
-	var tangent := velocity.slide(offset.normalized())
-	velocity = ((radial * radius - offset) / delta).limit_length(SPEED_LIMIT)
+	var incoming := velocity
+	velocity = _rope.sweep_velocity
 	_sweep()
-	if get_slide_collision_count() == 0:
-		var angular := velocity.slide(radial).normalized() * tangent.length()
-		velocity = angular + radial * minf(0.0, (radius - offset.length()) / delta)
+	if get_slide_collision_count()==0:
+		velocity = _rope.outgoing
+		rope_acceleration = maxf(.0,(incoming-velocity).dot(offset.normalized())/delta)
 	else:
-		rope_length = clampf(chest().distance_to(anchor), rope_length, MAX_ROPE)
-		velocity = velocity.limit_length(maxf(entry_speed, REEL_SPEED))
-	velocity = velocity.limit_length(SPEED_LIMIT)
+		rope_length = clampf(chest().distance_to(anchor),rope_length,MAX_ROPE)
+		velocity = velocity.limit_length(maxf(incoming.length(),REEL_SPEED)).limit_length(SPEED_LIMIT)

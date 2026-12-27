@@ -338,7 +338,11 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.x += .15*_leap.drive-.17*_leap.tuck-.23*_leap.shock
 	look.z -= .108*_leap.drive*_leap.side
 	look.z += .084*_arc.kick-.055*_arc.rise
-	look.x = lerpf(look.x,-.22-1.43*_air.dive,_air.weight)
+	var horizon := Vector3(.06+.18*_arc.load+.11*_arc.rise,-.27*_arc.pull.x,.08)
+	look = look.lerp(horizon,_arc.weight*(1.-_wall.weight)*smoothstep(.12,.42,_hold_time))
+	if _release_time>.0:
+		look.x = lerpf(look.x,-.18,smoothstep(.0,.24,_release_time)*_flight)
+	look.x = lerpf(look.x,-.22-1.43*_air.pitch_weight,_air.weight)
 	look.z += .19*_air.bank*_air.weight
 	look = look.lerp(_strike.gaze,.95*_strike.weight)
 	look.y = _pivot.watch(look.y)
@@ -354,7 +358,7 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	local.z = clampf(local.z,-.45,.45)
 	var release := local
 	var arm_up := maxf(hang,_cheer*_portrait.reach)
-	local.z = lerpf(local.z,maxf(local.z,-.11),arm_up)
+	local.z = lerpf(local.z,maxf(local.z,-.11-.22*_arc.weight),arm_up)
 	local.z = lerpf(local.z,minf(local.z,.11),hang*_support_load)
 	local.x = lerpf(local.x,maxf(local.x,-.15),hang*_support_load)
 	_angles("Neck",local*.32)
@@ -374,7 +378,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var dazed := maxf(_stagger,maxf(_recover*.83,smoothstep(.12,.60,_fall)))
 	dazed *= 1-_alarm
 	var effort := maxf(maxf(_burst,.76*_warning),.38*hang)
-	effort = maxf(effort,.71*_air.dive*_air.weight)
+	effort = maxf(effort,.71*_air.pitch_weight*_air.weight)
 	effort = maxf(effort,_strike.weight)
 	effort = maxf(effort,_climb.weight*(.36+.49*sin(PI*_climb.mantle)))
 	var joy := .024*hang+.36*_arc.rise
@@ -433,13 +437,15 @@ func _secondary(wind: float, hang: float, dt: float):
 		if species=="squirrel":
 			flare = (.17+.22*wind)*(1.-_menu)*(1.-_cheer)
 	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
+	turn -= .64*(_lead*2.-1.)*_arc.rise
 	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
 	turn -= .22*_arc.cast
 	turn += _air.weight*(.43*(_lead*2.-1.)+.12*sway-.18*_air.bank)
 	if _climb.weight>.0:
 		turn -= 2.65*_climb.balance*_climb.weight
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
-	pitch = clampf(pitch,-.11,.15)+.69*_air.weight*_air.dive
+	pitch = clampf(pitch,-.11,.15)+.69*_air.weight*_air.pitch_weight
+	pitch -= .56*_arc.weight*_arc.hip.x
 	var root := _tail.follow(Vector3(pitch,turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)
