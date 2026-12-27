@@ -4,9 +4,12 @@ Arena only. One player, three bots. Keep faces expressive, materials weathered a
 
 Godot 4.8 starts at `game/scenes/main.tscn` → `game/scripts/canopy.gd`.
 
-- `duel.gd` (rounds and bots) extends `match.gd` (collisions). `climber.gd` (movement) extends `actor.gd`. [Cloud Circuit](docs/classic/README.md) shares both base scripts.
+- `duel.gd` handles rounds and input. See `duel_aim.gd` for targeting, `duel_bots.gd` for tactics.
+- `climber.gd` sequences movement. See `climber_flight.gd` for jumps and steering, `climber_contact.gd` for collisions. [Cloud Circuit](docs/classic/README.md) shares `match.gd` and `actor.gd`.
+- `chase.gd` steers before `chase_arm.gd` places the camera using `chase_clearance.gd` probes.
+- `field_ui.gd` routes input. Drawing lives in `field_{menu,hud,hints,canvas}.gd`.
+- `explorer.gd` sequences poses. See `explorer_{rig,arms,legs}.gd` for bone transforms.
 - Keep deck order aligned across `grove.gd` and `forest_tree.gd`.
-- `chase.gd` controls the camera. `explorer.gd` poses the rig. `field_ui.gd` draws menus and HUD.
 - Edit generators in `blender/`. **`make assets` overwrites .blend and .glb files.**
 
 ## Checks
