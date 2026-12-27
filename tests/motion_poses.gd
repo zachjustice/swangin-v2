@@ -97,6 +97,19 @@ func _climbing():
 		print("Trunk  ",_steady,"/31 ticks with a palm or toe under 2.5 cm travel")
 
 
+func _airborne_legs():
+	var rig := world.rigs[0]
+	if drill=="swing" and tick>=7 and tick<=12:
+		var width := _joint(&"KneeR").origin.x-_joint(&"KneeL").origin.x
+		_expect(width<.31,"knees flared on takeoff")
+	if rig._air_time<.15 or rig._preplant>.0 or rig._arc.landing>.0:
+		return
+	for s in ["L","R"]:
+		var hip := _joint("Thigh"+s).origin.x
+		_expect(absf(_joint("Knee"+s).origin.x-hip)<.045,"knee swung outside hip "+s)
+		_expect(absf(_joint("Boot"+s).origin.x-hip)<.075,"boot splayed out "+s)
+
+
 func _jump():
 	var head := _joint(&"Head").origin
 	var hip := _joint(&"Hip").origin
@@ -235,6 +248,8 @@ func _sample_pose(draw: bool):
 		_low = INF
 		_lead = .0
 		_fist = .0
+	if drill in ["jump","swing","relay","dash"]:
+		_airborne_legs()
 	if drill=="jump":
 		_jump()
 	if drill=="crash" and tick<=31:

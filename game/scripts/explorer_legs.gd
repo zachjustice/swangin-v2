@@ -115,38 +115,45 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 	var previous := last_boot.origin
 	var boot := _solve_leg(rig,label,pelvis,offset,pole,rig._ground.orient(i,angles),false)
 	var stepping := rig._primary and rig.actor.hooked and (rig.actor.grounded or rig._arc.landing>.0)
-	if rig._wall.weight<1. and rig._climb.weight==.0 and (rig._strike.weight==.0 or stepping) and rig._dive.weight==.0:
-		if rig.actor.grounded and (rig.actor.hooked or rig._arc.planted>.0):
-			var stance := ankle
-			var boot_angles := angles
-			if rig.actor.hooked:
-				var weight := smoothstep(.025,.105,rig._arc.contact)
-				stance = rig._arc.landing_step(s,leading).lerp(ground_step,weight)
-				stance.y += rig._ground.slope[i].y*(weight if rig._arc.rim!=.0 else 1.)
-				var plant := -rig._arc.rim*.51 if rig._arc.rim!=.0 else (.0 if leading else -.44)
-				boot_angles = Vector3(plant,-s*.08,.0).lerp(ground_angles,weight)
-			var desired := rig._ground.orient(i,boot_angles)
-			if rig._arc.planted>.0:
-				var support := rig._arc.footing.place(i,ground_step,rig,true,dt,true)
-				stance = stance.lerp(support,rig._arc.planted)
-				if rig.actor.hooked:
-					stance.y += .04*sin(PI*rig._arc.planted)
-				desired = desired.slerp(rig._arc.footing.orient(i,ground_angles),rig._arc.planted)
-			if not rig._first:
-				stance = previous.move_toward(stance,14.*dt)
-			boot = _solve_leg(rig,label,pelvis,stance-hip,pole,desired,true)
-		elif not rig.actor.grounded and (hang>.0 or rig._release_time>.0 or rig._arc.brace>.0):
+	var follow := rig._wall.weight<1. and rig._climb.weight==.0 and (rig._strike.weight==.0 or stepping) and rig._dive.weight==.0
+	if not rig.actor.grounded and rig._wall.weight<1. and rig._climb.weight<1.:
+		var shape := hip+offset
+		var swing := follow and (hang>.0 or rig._release_time>.0 or rig._arc.brace>.0)
+		if swing:
 			var weight := maxf(1.-smoothstep(.73,1.,rig._burst),rig._arc.landing if stepping else .0)
 			weight *= (1.-rig._air.weight*rig._air.pitch_weight)*(1.-rig._wall.weight)*(1.-rig._leap.weight)
-			var shape := ankle.lerp(rig._arc.ankle(ankle,s,leading,hip),weight)
-			if not rig._first:
-				shape = previous.move_toward(shape,14.*dt)
-			var pitch := lerpf(angles.x,rig._arc.pitch(angles.x,leading),weight)
-			if shape!=ankle or pitch!=angles.x:
-				angles.x = pitch
-				boot = _solve_leg(rig,label,pelvis,shape-hip,pole,rig._ground.orient(i,angles),true)
-		elif not rig.actor.grounded and not rig._first and previous.distance_to(boot.origin)>12.*dt:
-			boot = _solve_leg(rig,label,pelvis,previous.move_toward(boot.origin,12.*dt)-hip,pole,boot.basis,true)
+			shape = ankle.lerp(rig._arc.ankle(ankle,s,leading,hip),weight)
+			angles.x = lerpf(angles.x,rig._arc.pitch(angles.x,leading),weight)
+		var contact := maxf(maxf(rig._wall.weight,rig._climb.weight),maxf(rig._preplant,rig._arc.landing))
+		var free := (1.-contact)*(1.-low_strike)
+		shape.x = lerpf(shape.x,hip.x,.82*lifted*(2.-lifted)*free)
+		if s==rig._leap.side:
+			var swap := rig._leap.second*rig._leap.tuck*(1.-rig._leap.drive)
+			shape.y -= .27*swap*(1.-rig._air.weight)*free
+		angles += Vector3(0,.19*s,-.07*s)*lifted*free
+		if follow and not rig._first:
+			shape = previous.move_toward(shape,(14. if swing else 12.)*dt)
+		pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),(1.-pow(1.-rig._flight,5.))*free)
+		boot = _solve_leg(rig,label,pelvis,shape-hip,pole,rig._ground.orient(i,angles),true)
+	elif follow and (rig.actor.hooked or rig._arc.planted>.0):
+		var stance := ankle
+		var boot_angles := angles
+		if rig.actor.hooked:
+			var weight := smoothstep(.025,.105,rig._arc.contact)
+			stance = rig._arc.landing_step(s,leading).lerp(ground_step,weight)
+			stance.y += rig._ground.slope[i].y*(weight if rig._arc.rim!=.0 else 1.)
+			var plant := -rig._arc.rim*.51 if rig._arc.rim!=.0 else (.0 if leading else -.44)
+			boot_angles = Vector3(plant,-s*.08,.0).lerp(ground_angles,weight)
+		var desired := rig._ground.orient(i,boot_angles)
+		if rig._arc.planted>.0:
+			var support := rig._arc.footing.place(i,ground_step,rig,true,dt,true)
+			stance = stance.lerp(support,rig._arc.planted)
+			if rig.actor.hooked:
+				stance.y += .04*sin(PI*rig._arc.planted)
+			desired = desired.slerp(rig._arc.footing.orient(i,ground_angles),rig._arc.planted)
+		if not rig._first:
+			stance = previous.move_toward(stance,14.*dt)
+		boot = _solve_leg(rig,label,pelvis,stance-hip,pole,desired,true)
 	var carry := rig._strike.weight>.0
 	if rig.actor.grounded:
 		carry = carry or (rig._flight>.0 and rig._impact_time>.21 and not rig.actor.hooked)
