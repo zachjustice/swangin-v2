@@ -1,4 +1,3 @@
-"""Bake the two sun elevations used by the valley, in linear scene radiance."""
 from math import pi, radians
 from pathlib import Path
 
@@ -17,7 +16,6 @@ def bake():
     scene.render.image_settings.color_mode = "RGB"
     scene.render.image_settings.color_depth = "16"
 
-    # Looking along +Y puts the solar meridian at the centre of the panorama.
     bpy.ops.object.camera_add(rotation=(pi / 2, 0, 0))
     camera = scene.camera = bpy.context.object
     camera.data.type = "PANO"
@@ -27,7 +25,6 @@ def bake():
     sky = nodes.new("ShaderNodeTexSky")
     world.node_tree.links.new(sky.outputs[0], nodes["Background"].inputs[0])
     sky.sky_type = "MULTIPLE_SCATTERING"
-    # Direct sun is shadowed by the arena. Keep it out of the diffuse probe.
     sky.sun_disc = False
     sky.sun_rotation = 0
     sky.altitude = 1100

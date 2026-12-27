@@ -1,11 +1,8 @@
 extends "./climbing.gd"
-## --sweep varies keyboard timing. Add --fixed to use the same input durations
-## even after touchdown. --stick and --nearby use fixed durations. Add --live for bots.
 
 const LOW := BOUGH-Vector3.UP*1.5
 const FORK_EDGE := Vector3(1.733795,2.586259,-2.799149)
 const Path := Canopy.SwingTrace.SwingPath
-# Tap lengths that left the climber hanging on b76b6bc, by steering delay.
 const HANGS := [[10,13],[11,11],[10,10],[7,11],[6,9],[5,9],[5,5],[5,5]]
 var live := false
 var fixed := false
@@ -42,14 +39,12 @@ func forward(stick: float, down: bool):
 		axis(JOY_AXIS_LEFT_Y,-stick if down else .0)
 
 
-# Jump six ticks after a real rope impact. Only viewport inputs from here.
 func start_return(at: Vector3, delay: int, stick: float, speed: float, degrees: float):
 	run.bot_random.seed = 17
 	if speed==.0:
 		speed = 10. if at==LOW else 9.
 	setup_spring(at,Vector3(-speed,-3,0),live)
 	if unit_scale:
-		# On b76b6bc, use the fresh capsule size even after many rounds.
 		hero.scale = Vector3.ONE
 	if live:
 		hero.protection = .0
@@ -65,8 +60,6 @@ func start_return(at: Vector3, delay: int, stick: float, speed: float, degrees: 
 	jump(stick,true)
 
 
-# Keep the cast held. Use a fixed 42-tick input for low rim attempts so
-# a blocked mantle receives exactly the same input as a successful one.
 func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 		tap := 0, resume := false) -> Dictionary:
 	await start_return(at,delay,stick,speed,degrees)
@@ -86,8 +79,6 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 			forward(stick,false)
 		if resume and frame==110 and (fixed or landed<0):
 			forward(stick,true)
-		# The baseline pull-up plants on tick 133. In the fixed trial,
-		# let go on the following tick even if the climb was blocked.
 		if resume and frame==(134 if fixed else 152):
 			forward(stick,false)
 		if timed and frame==delay+42:
@@ -121,7 +112,6 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 			sides += 1
 		if hero.dead:
 			break
-		# A clean pass beyond the far edge with feet above the surface.
 		if at!=PORCH and hero.position.x<.0 and hero.position.y> -4. and not hero.grounded:
 			result = "exit"
 			break
@@ -143,7 +133,6 @@ func connect_pad():
 	Input.joy_connection_changed.emit(7,true)
 
 
-# Coast past the low bough. Compare the same high catch with and without LB.
 func escape_below(stick: float, reel := false) -> Vector3:
 	await start_return(LOW,1,stick,10.,.0)
 	var cast := 104 if stick else 90
@@ -203,7 +192,6 @@ func stick_trial(strength: float, delay: int, tap: int):
 
 
 func nearby():
-	# Test the shoulders of the 10 m/s timing window with identical taps.
 	for speed in [9.,9.5,9.75,9.9,10.,10.1,10.25,10.5,11.]:
 		for delay in 8:
 			for duration in range(5,31):
@@ -230,7 +218,6 @@ func sweep():
 				print("Early ",speed," ",heading," ",delay," ",trial.result," ",trial.sides," ",trial.turn)
 
 
-# Traverse the open strip by each front edge, then pass below the same deck.
 func porches():
 	for i in 2:
 		var center: Vector3 = Canopy.Grove.STATIONS[i]
@@ -289,8 +276,6 @@ func trunk():
 			expect(hero.grip.mode==Mode.WALL,"a head-on impact still catches the trunk")
 
 
-# On a steep lip the capsule can slide past its last support on the
-# touchdown tick, before the next neutral step can brake.
 func rim_stops():
 	for test in [[10.3,4,16],[10.75,2,18]]:
 		var speed: float = test[0]
@@ -330,8 +315,6 @@ func rim_stops():
 		expect(short_tap.result=="land" and overshoot.landed<0,"one tick shorter lands and one longer misses")
 
 
-# Replay the approach to the middle fork one tick before contact.
-# The first triangle is too steep but two neighbours support a foot.
 func approach_fork(mode: String, slack := .88532):
 	setup_fall(Vector3.UP*35.)
 	await ticks(2)
@@ -345,7 +328,6 @@ func approach_fork(mode: String, slack := .88532):
 
 
 func fork_landing():
-	# At .75 m the line is clear at first but inside the one-tick margin on arrival.
 	for mode in ["slack","free","outside","taut","near","recast"]:
 		await approach_fork(mode,.0 if mode=="taut" else (.75 if mode=="near" else .88532))
 		var rope := hero.rope_length
@@ -367,7 +349,6 @@ func fork_landing():
 			expect(planted and hero.hooked==(mode=="slack") and hero.rope_length==rope,"hold the fork without reeling")
 		pad.mouse(MOUSE_BUTTON_LEFT,false)
 
-	# Start with enough slack that the wheel cannot pull the line taut.
 	for delay in [0,1]:
 		for button in [KEY_E,KEY_Q,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			var wheel: bool = button in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]
@@ -386,15 +367,11 @@ func fork_landing():
 
 
 func repeated_starts():
-	# Even sub-millimetre changes to the capsule can change a grazing
-	# contact. Retry the same jump after four shorter attempts.
 	var first := await recover(LOW,0,.0,9.,.0,25)
 	for length in range(5,9):
 		await recover(LOW,0,.0,9.,.0,length)
 	var retry := await recover(LOW,0,.0,9.,.0,25)
 	expect(first==retry,"identical steering and contact after restarting the round")
-	# A mid-round respawn can start from any facing, without the usual
-	# return to the porch that a fresh round performs before setup.
 	var start: Transform3D
 	for dx in [.0,1785.]:
 		world.start(false)
@@ -430,17 +407,13 @@ func play():
 			var early := await recover(LOW,delay)
 			expect(early.sides==0 and early.turn in range(1,19) and early.result=="exit",
 					"clear the bulge and steer back without repeated impacts at %d"%delay)
-		# A brief correction has to turn the player before the stick or key
-		# goes neutral. Holding forward for the whole arc hides this failure.
 		for pair in [[0,23],[1,12],[1,14],[2,11],[2,12],[3,12],[4,10],[6,6],[6,9],[1,21],[3,21],[5,18]]:
 			var tap := await recover(LOW,pair[0],.0,10.,.0,pair[1])
 			expect(tap.result=="land" and tap.turn in range(1,pair[0]+pair[1]),
 					"steer at +%d for %d ticks, then coast onto the bough"%pair)
-		# A slower approach hits a steeper part of the underside.
 		for speed in [9.,9.5,10.1,10.5,11.]:
 			var coast := await recover(LOW,1,.0,speed,.0,19)
 			expect(coast.result=="land","steer and coast after a %.1f m/s approach"%speed)
-		# Let the hands settle. A second press should finish the climb.
 		for pair in [[0,10],[0,12],[3,7],[4,7],[4,8],[4,9],[5,6]]:
 			var retry := await recover(LOW,pair[0],.0,10.,.0,pair[1],true)
 			expect(retry.result in ["land","mantle"],"recover after a pause at +%d for %d ticks"%pair)

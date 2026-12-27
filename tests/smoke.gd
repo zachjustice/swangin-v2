@@ -1,5 +1,4 @@
 extends SceneTree
-## Validate the live grove and the six continuous flight paths used in play.
 
 const Grove := preload("res://scripts/grove.gd")
 const Climber := preload("res://scripts/climber.gd")
@@ -32,7 +31,6 @@ func check():
 	var state := grove.get_world_3d().direct_space_state
 	check_canopy(grove, state)
 	var clearance := INF
-	# The kites span 2.04 m and bob up to .32 m off the flight path.
 	var space := PhysicsShapeQueryParameters3D.new()
 	var wings := SphereShape3D.new()
 	wings.radius = 1.4
@@ -97,7 +95,6 @@ func check_canopy(grove: Grove, state: PhysicsDirectSpaceState3D):
 		expect(support and support.position.distance_to(point)<.015 and support.shape==0
 				and support.collider.has_meta(&"bark"),"Bark at grip %d"%i)
 
-	# Swing in from both porches and both low limbs, then return from each spur.
 	var climber := Climber.new()
 	root.add_child(climber)
 	for route in [[0,3,2,70],[1,16,2,68],[4,3,2,70],[5,16,2,70],[2,3,0,58],[3,16,1,80]]:

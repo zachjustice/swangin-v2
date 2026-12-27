@@ -64,7 +64,6 @@ void fragment(){
 
 
 func _prepare_dust():
-	# Reuse a small ring of shrinking puffs for successive landings.
 	add_child(dust)
 	dust.emitting = false
 	dust.one_shot = true
@@ -157,7 +156,6 @@ func _draw_cable():
 	line.clear_surfaces()
 	var view := camera.global_basis.z
 	var eye := camera.global_position
-	# A depth-dependent ink edge keeps the cable readable even across the arena.
 	var weight := 1.0 if actor.name == &"Player" else 0.64
 	for layer in 2:
 		line.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -183,7 +181,6 @@ func _draw_cable():
 
 
 func _spark(line: ImmediateMesh, t: float, weight: float):
-	# The pin touches down in a quick burst of gold and vanilla diamonds.
 	var basis := camera.global_basis
 	var center := pin.position + basis.z * 0.20
 	var size := clampf(camera.global_position.distance_to(center) * 0.05, 0.42, 1.55) * weight
@@ -205,8 +202,6 @@ static var paper_shader: Shader
 
 
 static func confetti(parent, at: Vector3, color: Color):
-	# A normal non-billboard particle ignores its angular velocity. Use its
-	# per-particle rotation for roll, and a second axis for flutter.
 	if not paper_shader:
 		paper_shader = Shader.new()
 		paper_shader.code = """

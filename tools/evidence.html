@@ -27,7 +27,7 @@ input{flex:1;min-width:120px;accent-color:#123c33}output{min-width:7em;text-alig
 </nav>
 <p>Simulated input at 60 Hz. Each drill starts from a staged position. Select a run name for its data. Camera measurements follow the gameplay camera in both views.</p>
 <script>
-const runs = /*RECORDINGS*/;
+const runs = __RECORDINGS__;
 const $ = query => document.querySelector(query);
 const drill = $('#drill'), frame = $('input'), play = $('#play'), rate = $('#rate');
 const current = runs.at(-1);

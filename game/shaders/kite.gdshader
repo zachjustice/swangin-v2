@@ -2,8 +2,6 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 #include "res://shaders/surface.gdshaderinc"
 
-// Wrists trail the downstroke. Feathers open on recovery. Glide with zero fold. Model
-// span is 1.98 m.
 instance uniform float beat = 0.;
 instance uniform float stroke = 0.;
 instance uniform float pitch = 0.;

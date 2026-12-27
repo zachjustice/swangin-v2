@@ -1,11 +1,4 @@
 extends SceneTree
-## First to five via the main menu. Defaults to Novice. Use --target=100
-## to exercise a full-length round and the default score limit.
-## godot --headless --path game --fixed-fps 60 --script ../tests/bout.gd -- --regular --seed=16
-## --trace logs position and aim every 0.5 s.
-## Exit codes are 0 win, 1 loss or timeout, 2 setup or UI failure.
-## --check-brake requires a completed bout and an actual counterdash brake.
-## Any of the four explorers can win that test.
 
 enum Phase { SETUP, SWING, APPROACH, GUARD, BACK, RESCUE }
 
@@ -94,8 +87,6 @@ func _options() -> bool:
 
 func _menu():
 	await process_frame
-	# Pick the requested round through Settings, leaving the default intact
-	# for long tests that should exercise a normal first launch.
 	for step in scene.hud._items.find("options"):
 		controls.press(KEY_DOWN)
 		await process_frame
@@ -117,7 +108,6 @@ func _menu():
 
 
 func _play():
-	# Match the game viewport. The default square headless view changes the pilot’s aim.
 	if DisplayServer.get_name()=="headless":
 		root.size = Vector2i(1280,720)
 	if not _options():
@@ -130,7 +120,6 @@ func _play():
 	current_scene = scene
 	duel = scene.session
 	player = duel.player
-	# Only the seed changes. Observe state and send real input through the root viewport.
 	duel.bot_random.seed = random_seed
 	controls = Controls.new(root,scene)
 	duel.scored.connect(_score)
@@ -151,7 +140,6 @@ func _play():
 	print("BOUT ",label," seed=",random_seed," order=",TEAMS,
 			" controls=Alt+W, Alt+F, LMB swing, mouse aim, RMB track, WASD, Space jump, Shift dash, Q reel")
 	home = scene.arena.spawn_points[2]
-	# Choose an input at 20 Hz while the production physics runs at 60 Hz.
 	for tick in seconds*60:
 		if duel.state!=Duel.ACTIVE:
 			break
@@ -163,7 +151,6 @@ func _play():
 				_status()
 			_sample_brake()
 		await process_frame
-	# Let a late winning knockout settle and reach the real results page.
 	for tick in 120:
 		if duel.state!=Duel.SETTLE:
 			break
@@ -248,7 +235,6 @@ func _restore(index: int):
 
 
 func _sample_brake():
-	# Keep sampling past the KO recovery window to catch lingering brakes.
 	sampled_velocity = Vector3.ZERO
 	if duel.elapsed-last_hit>.47 or player.grounded or player.hooked or grapple:
 		return
@@ -262,14 +248,10 @@ func _check_brake():
 		return
 	var dt := duel.elapsed-sampled_time
 	var change := player.velocity-sampled_velocity
-	# Discard impacts, jumps and other non-ballistic samples.
 	if (player.get_slide_collision_count()>0 or dt<=0.
 			or absf(change.y+Duel.Actor.GRAVITY*dt)>.005):
 		return
 	brake_checks += 1
-	# The rendered camera can trail a mouse turn by one step. Compare against
-	# ordinary flight with the steering the capsule actually received.
-	# Test floor reach at the start of the step, before crossing a lip.
 	var wish := player._steer
 	var flight := player.flight_velocity(sampled_velocity,wish,dt,false,player.air_braking,
 			.0,Vector3.ZERO,.0,sampled_position)
@@ -295,7 +277,6 @@ func _buttons(swing: bool,tracking: bool):
 
 
 func _move(wish: Vector3,wind := false):
-	# Quantize into eight directions in the moving camera frame.
 	var direction := Basis(Vector3.UP,-scene.camera.rotation.y)*(wish*PLANAR).normalized()
 	var active := [direction.z<-.382,direction.z>.382,direction.x<-.382,direction.x>.382,wind]
 	for i in DIRECTIONS.size():
@@ -324,8 +305,6 @@ func _enter(next: Phase):
 
 
 func _high_landing() -> Vector3:
-	# A low foothold leads up to its own porch. Steering back to the
-	# nearest spawn here would bring the pilot down to the same branch.
 	var point := scene.arena.spawn_points[duel.nearest_pad]
 	if point.y<.0:
 		return scene.arena.spawn_points[0 if point.z>.0 else 1]
@@ -348,8 +327,6 @@ func _release_cast():
 	rescue_cast = false
 
 
-# Steering back to the arena becomes a shimmy or climb on contact.
-# Give that move room to work. Jump clear of a blocked or stalled hold.
 func _leave_grip() -> bool:
 	var grip := player.grip
 	if grip.mode!=grip.Mode.LEDGE and grip.mode!=grip.Mode.WALL:
@@ -383,8 +360,6 @@ func _decide():
 		_quick(KEY_W)
 		_enter(Phase.SWING)
 	elif phase==Phase.SWING:
-		# Release toward the selected branch on the rise. A counterdash
-		# can turn the first passing rival's speed against them.
 		if duel.incoming>0 and player.hooked and player.dash_cooldown<=0:
 			controls.press(KEY_SHIFT)
 			return
@@ -406,8 +381,6 @@ func _decide():
 			return
 		if player.dash_cooldown<=0 and not _intercept():
 			_face(gap,-.10)
-			# A dash into an empty landing carries the runner off its far side.
-			# Ease off as the remaining flight carries us across the lip.
 			_move(gap-(player.velocity*PLANAR)*.36)
 			if gap.length()>6. and player.velocity.y<-.8 and player.position.y<home.y+1.:
 				controls.press(KEY_SHIFT)
@@ -443,7 +416,6 @@ func _intercept() -> bool:
 
 
 func _visible(index: int) -> bool:
-	# Line of sight alone can include somebody behind the player.
 	if not duel.clear_view[index]:
 		return false
 	var rival := duel.actors[index]
@@ -478,15 +450,12 @@ func _guard():
 			_move(Vector3.ZERO)
 			_enter(Phase.RESCUE)
 			return
-	# The runner spawns just above the boards. Wait for contact before
-	# choosing a route, then use the shielded moment to leave the porch.
 	if returns>0 and player.protection>1.:
 		if not player.grounded:
 			return
 		if home.y==.0:
 			_enter(Phase.BACK)
 			return
-	# Counter in the direction of the attack warning, even before a lock.
 	var incoming := duel.incoming
 	if incoming>0 and duel.threat(incoming)>.0 and player.grounded and player.dash_cooldown<=0.:
 		_buttons(false,duel.lock_index==incoming)
@@ -497,11 +466,8 @@ func _guard():
 	var speed := player.velocity*PLANAR
 	opponent = _target()
 	var heading := -home
-	# Being close in plan view is no help after dropping below a branch.
 	var missed := back.length()>5.25 or player.position.y<home.y-1.45
 	if not player.grounded and missed and player.velocity.y< -1.5:
-		# The HUD shows a fresh air jump after a catch. Recover close
-		# misses with that jump and keep the grapple for larger gaps.
 		var landing := _high_landing()
 		var to_lip := landing-player.position
 		if (not player.hooked and player.grip.mode==Duel.Climber.SurfaceGrip.Mode.FREE
@@ -519,7 +485,6 @@ func _guard():
 		return
 	if opponent>0:
 		heading = duel.actors[opponent].position-home
-	# Leave braking room on a porch. On a narrower bough keep to its crest.
 	var room := 2.79 if home.y==.0 else .92
 	var target := back-(heading*PLANAR).normalized()*room
 	var movement := target-speed*.137 if target.length()>.71 else Vector3.ZERO
@@ -538,13 +503,10 @@ func _guard():
 	var want_lock := (duel.lock_index<1 or duel.lock_index==opponent) and facing>.70
 	want_lock = want_lock and line.length()<16 and (lock or duel.elapsed>last_lock+.33)
 	_buttons(false,want_lock)
-	# Coast into the locked target. Pulling back toward the branch
-	# before contact can turn a winning dash into a knockout against us.
 	if (duel.lock_index==opponent and player.dash_cooldown>.0 and not player.grounded
 			and speed.length()>player.run_speed and speed.dot(line)>.0):
 		_move(Vector3.ZERO)
 		return
-	# Time the rival’s descent. Tap Shift without steering so RMB lock leads the strike.
 	var eta := clampf(line.length()/maxf(10.,24.-other.velocity.dot(flat)),0.,.57)
 	var height := line.y if other.grounded else line.y+eta*(other.velocity.y-10.5*eta)
 	if (duel.lock_index==opponent and player.dash_cooldown<=0 and line.length()<10.2
@@ -559,7 +521,6 @@ func _guard():
 
 
 func _setup():
-	# Return to the fork, or cross toward a rival from the fork.
 	var dest := scene.arena.spawn_points[2]
 	if dest.distance_to(home)<7.:
 		dest = scene.arena.spawn_points[1 if player.position.z>0. else 0]
@@ -601,7 +562,6 @@ func _rescue():
 
 
 func _climb_home():
-	# Below the boards, use the high reticle. Rise clear of the rim before steering in.
 	if age>2.8 or (player.grounded and duel.low_grip<=.0):
 		_buttons(false,false)
 		_move(Vector3.ZERO)
@@ -614,7 +574,6 @@ func _climb_home():
 			_buttons(true,false)
 			_move(Vector3.ZERO,true)
 		elif age>.87:
-			# Reposition naturally if no target is clear from both viewpoints.
 			controls.press(KEY_SPACE)
 			_enter(Phase.GUARD)
 		return

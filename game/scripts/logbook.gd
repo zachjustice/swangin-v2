@@ -1,5 +1,4 @@
 extends RefCounted
-## Only interactive sessions read or write player settings and records.
 
 const Duel := preload("res://scripts/duel.gd")
 const Explorer := preload("res://scripts/explorer.gd")
@@ -29,7 +28,6 @@ var knockouts := 0
 
 
 func _init(practice_settings: ConfigFile = null):
-	# Practice can use the current controls and ranger without writing to the player's save.
 	if practice_settings:
 		restore(practice_settings)
 		return
@@ -44,7 +42,6 @@ func _init(practice_settings: ConfigFile = null):
 		restore(config)
 
 
-# Ignore malformed entries individually so valid settings survive.
 func restore(config: ConfigFile):
 	var saved_species: Variant = config.get_value("options","species",species)
 	if saved_species is String and saved_species in Explorer.MODELS:
@@ -60,8 +57,6 @@ func restore(config: ConfigFile):
 		var value: Variant = config.get_value("options",key,get(key))
 		if value is int:
 			set(key,clampi(value,0,2))
-	# Old saves recorded menu indices even when the player never changed
-	# the five-KO default. Carry deliberate ten-KO and endless choices over.
 	if config.has_section_key("options","round_target"):
 		var target: Variant = config.get_value("options","round_target")
 		if target is int and target in Duel.ROUND_TARGETS:
@@ -103,7 +98,6 @@ func finish(won: bool):
 func save():
 	if not active:
 		return
-	# Replace a previous save only once its successor is complete.
 	var temp := PATH+".tmp"
 	if snapshot().save(temp)!=OK or DirAccess.rename_absolute(temp,PATH)!=OK:
 		push_warning("Arena preferences could not be saved.")

@@ -1,5 +1,4 @@
 extends "../tests/motion_lab.gd"
-## Record the real controller and rig once, then inspect any physics tick.
 
 const CLIPS := {
 	"idle":"Idle", "walk":"Walk", "single":"Jump", "jump":"Double jump",
@@ -91,7 +90,7 @@ func _run():
 	seed(47)
 	physics_interpolation = false
 	world = Canopy.new()
-	world.headless = true # Skip match audio and window management.
+	world.headless = true
 	root.add_child(world)
 	root.title = "Canopy Adventure  ·  Animations"
 	world.hide()
@@ -105,7 +104,6 @@ func _run():
 	status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Advance faster during capture while keeping the solver step at 1/60 s.
 	Engine.physics_ticks_per_second = 600
 	Engine.time_scale = 10.
 	Engine.max_physics_steps_per_frame = 32
@@ -227,7 +225,6 @@ func _camera():
 
 
 func _zoom(point: Vector2, scale: float):
-	# Keep the point under the cursor fixed on the plane through the orbit center.
 	var next := clampf(distance*scale,.35,65.)
 	var center := lens.position-lens.basis.z*distance
 	pan += (lens.project_position(point,distance)-center)*(1.-next/distance)

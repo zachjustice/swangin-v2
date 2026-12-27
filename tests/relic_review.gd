@@ -1,6 +1,4 @@
 extends SceneTree
-## Render each imported mesh in isolation under a key and rim light. One
-## optional unmodified capture per view. --headless checks GLB structure.
 
 const OUTPUT := "res://../build/gauntlet/relics"
 const SPECS := [

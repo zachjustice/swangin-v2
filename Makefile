@@ -7,7 +7,6 @@ TOOL_HOME = $(CURDIR)/build/home
 HEADLESS = HOME="$(TOOL_HOME)" "$(GODOT)" --headless --path game --log-file "$(CURDIR)/build/godot.log"
 GENERATE = HOME="$(TOOL_HOME)" BLENDER_USER_RESOURCES="$(TOOL_HOME)/blender" "$(BLENDER)" --background --factory-startup --python-exit-code 1 --python
 CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
-# Covered windows may skip presentation. Studio scripts draw each view explicitly.
 REVIEW = $(CAPTURE) --disable-render-loop
 
 .PHONY: run animations canyon editor import check bundle benchmark profile record stills playtest motion-record rally interface review sheets assets lighting explorers turntables soundtrack
@@ -32,13 +31,19 @@ import: | build/home
 	@if grep -Em 1 -A 6 'ERROR:|SCRIPT ERROR|Warning treated as error' build/import.log; then \
 		echo "Import failed. See build/import.log"; exit 1; fi
 
-check: import
+.PHONY: lint check-tools
+lint:
+	"$(PYTHON)" tools/no_comments.py
+
+check-tools: lint
+	"$(PYTHON)" -B -m unittest discover -s tests
+
+check: import check-tools
 	GODOT="$(GODOT)" tools/check.sh
 
 bundle: check
 	GODOT="$(GODOT)" tools/bundle.sh
 
-# These run with the real clock. Capture targets use a fixed step instead.
 benchmark: import
 	"$(GODOT)" --path game --resolution $(RESOLUTION) --disable-vsync -- --profile-arena $(ARGS)
 
@@ -52,8 +57,6 @@ record: import
 stills: import
 	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/replay.gd -- --demo
 
-# Godot opens the movie before validating a drill and can exit zero on
-# early close. Keep the last good take until the script finishes.
 STAGE_MOTION = set -eu; mkdir -p "$(MOTION_DIR)"; \
 	out=$$(cd "$(MOTION_DIR)" && pwd); \
 	stage=$$(mktemp -d "$$out/.new.XXXXXX"); \
@@ -116,7 +119,6 @@ sheets: | build/home
 	$(HEADLESS) --script ../tests/forest_sheets.gd
 	$(HEADLESS) --script ../tests/album.gd
 
-# The generators overwrite the corresponding Blender sources and exported models.
 assets: lighting | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py

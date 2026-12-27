@@ -1,5 +1,4 @@
 extends SceneTree
-## Exercise the actual arena, input stack, pause menu, rig and scores at 60Hz.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Controls := preload("res://scripts/playback.gd")
@@ -32,7 +31,6 @@ func ticks(n: int):
 
 
 func stand():
-	# Isolate input and contact cases from opportunistic aerial attacks.
 	for brain in run._brains:
 		brain.wait = 100.
 
@@ -159,7 +157,6 @@ func swinging():
 	expect(p.protection<=.0,"spawn shield expires")
 
 
-# From a cold start, an ordinary mouse cast must also work before the title dolly completes.
 func opening():
 	world.book.goal = 0
 	world.book.challenge = 1
@@ -177,8 +174,6 @@ func opening():
 
 
 func full_crossing():
-	# Keep the runway clear. Both ropes must be cast through the viewport,
-	# and a fighter on the fork would absorb part of the launch velocity.
 	world.start(false)
 	stand()
 	var p := run.player
@@ -217,15 +212,12 @@ func full_crossing():
 	pad.key(KEY_W,false)
 	await ticks(3)
 	expect(not p.hooked and p.velocity.length()>8.,"coast out of the second arc")
-	# Changing banks via recall is not a crossing.
 	run._respawn(0)
 	await ticks(14)
 	expect(shifts==1,"no sky change on a respawn")
 
 
 func handoffs():
-	# The line changes immediately. The arm should sweep across the body
-	# during the cast and the visual cable must stay in the hand.
 	var hero := run.player
 	var arm := world.rigs[0]
 	var line := world.lines[0]
@@ -244,7 +236,6 @@ func handoffs():
 		var slip := .0
 		pad.press(key)
 		for f in 14:
-			# Sample after the cable has followed this frame's rendered pose.
 			await create_timer(0.).timeout
 			var reach := arm.hand-hero.chest()
 			step = maxf(step,previous.distance_to(reach))
@@ -319,7 +310,6 @@ func overhead_cast():
 	pad.move(Vector2(0.,-960.))
 	await ticks(18)
 	expect(p.grounded and -lens.basis.z.y>.9999,"actual sightline reaches the zenith on a deck")
-	# Look down the line to the first exposed bough without magnetic aim.
 	var target := Vector3(0,12.5,10)
 	var line := p.chest().direction_to(target)
 	run.aim_help = false
@@ -368,14 +358,12 @@ func tree_contact():
 				p.step(dt,Vector3.LEFT,false,Vector3.ZERO,.0)
 			p.step(dt,Vector3.ZERO,true,Vector3.ZERO,.0)
 			expect(p.velocity.y>9. and p.velocity.dot(outward)>6.,"jump away from the trunk after the plant")
-			# Return to the same trunk before landing. Another jump cannot multiply the lift.
 			p.velocity = Vector3(-12.,-5.,.0)
 			for tick in 10:
 				p.step(dt,Vector3.LEFT,true,Vector3.ZERO,.0)
 				if p.is_on_wall():
 					break
 			expect(p.is_on_wall() and p.velocity.y< -4.,"only one plant before landing")
-	# Touch the deck skirt and the truss while steering against them.
 	for speed: float in [14.,18.]:
 		p.spawn(Vector3(5.,-.86,22.7))
 		p.velocity = Vector3(-speed,-4.,.0)
@@ -403,7 +391,6 @@ func buildings():
 		pad.key(KEY_W,false)
 		var local := hut.to_local(p.position)
 		expect(local.z<.407 and local.z>-.451 and p.grounded,"clear path through door "+str(local))
-		# Attack reach spans the thin back wall even when the capsules are on opposite sides.
 		var other := run.actors[1]
 		p.spawn(hut.to_global(Vector3(.65,.02,-.377)))
 		other.spawn(hut.to_global(Vector3(.65,.02,-1.367)))
@@ -435,8 +422,6 @@ func shelter_camera():
 		posts.track_player(far+Vector3.UP*6.,far)
 		expect(posts.cutaway==null,"distant shelters retain their roofs at high pitch")
 		expect(posts.doorway(hut.to_global(Vector3(.83,-1.45,.34)))==.0,"passing under the floor leaves the swing camera wide")
-		# Rise inside the open half of the lean-to, facing the arena.
-		# The back wall should only obstruct physical contact.
 		for x in [.62,1.14,.83]:
 			p.spawn(hut.to_global(Vector3(x,.027,.34)))
 			lens.recenter()
@@ -481,7 +466,6 @@ func close_pass():
 		expect(posts.pole_fade>.94,"cut persists over the interpolation frame")
 		posts.track_player(a+post.basis.x*3.,b+post.basis.x*3.)
 		expect(posts.faded_post==null and posts.pole_fade==.0,"the spar returns after the pass")
-	# Banner contact and damping use actual heading, even underneath a porch.
 
 
 	var banner := posts.banners[1]
@@ -698,7 +682,6 @@ func crossings():
 		run._anticipate()
 	expect(run.threat(1)==.0 and cues==[1],"shielded pass has no early warning")
 	p.protection = .0
-	# A drive aimed at a third party can cross our path.
 	brain.target = 2
 	brain.next_cue = .0
 	brain.goal = p.position
@@ -777,7 +760,6 @@ func aerial_attack():
 			expect(run.last_speeds.x>=Duel.LETHAL_SPEED and run.last_speeds.y<.1,"loss recap contains speeds before knockback")
 
 
-# Test both a clean arc and a deflection in the west gap.
 func passing_oak():
 	_throw(Vector3(1.,.12,22.),Vector3(8.,10.,-14.),
 			Vector3(1.,2.7,27.),Vector3(-.013,0.,.006))
@@ -863,7 +845,6 @@ func combat():
 	await faceoff(5,3.)
 	pad.key(KEY_D,true)
 	pad.key(KEY_SHIFT,true)
-	# Sample after impact but before the runner meets the porch railing.
 	await ticks(7)
 	expect(p.dash_cooldown>0. and p.velocity.x>14.,"dash translates motion")
 	expect(foe.dead and foe.velocity.y>0. and foe.ragdoll_active,"KO transfers impulse into the body")

@@ -1,5 +1,4 @@
 extends RefCounted
-## Pose the strike at the predicted contact. The match owns collisions and scoring.
 
 const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
@@ -42,7 +41,6 @@ func reset():
 	roll = 0.
 
 
-# Guard with the free forearm during close passes with no predicted winner.
 func _crossing(actor: Actor, nearby: Array[Actor]) -> Vector3:
 	var air := not actor.hooked
 	var soon := .34 if air else .285
@@ -70,11 +68,9 @@ func _crossing(actor: Actor, nearby: Array[Actor]) -> Vector3:
 			continue
 		var miss := gap-eta*closing
 		if air:
-			# Feet can reach a face even when the chest paths miss.
 			miss.y = move_toward(miss.y,.0,.78)
 		if miss.length_squared()>3.84:
 			continue
-		# Allow three more frames to raise a hand against an overhead pass.
 		var contact := origin+gap-.48*closing*eta
 		var high := contact.y-actor.global_position.y>=OVERHEAD_HEIGHT
 		if not high and (air or eta>.241 or distance_sq>25.):
@@ -85,7 +81,6 @@ func _crossing(actor: Actor, nearby: Array[Actor]) -> Vector3:
 		if not actor.get_world_3d().direct_space_state.intersect_ray(_probe).is_empty():
 			continue
 		soon = eta
-		# Watch the attacker over the original shoulder even if their boot crosses centre.
 		goal = Vector3(_probe.to.x,contact.y,_probe.to.z) if air else contact
 	if goal.is_finite():
 		_eta = soon
@@ -111,7 +106,6 @@ func follow(actor: Actor, frame: Transform3D, nearby: Array[Actor], dt: float):
 		_air_guard = bracing and not actor.hooked
 		parry = bracing
 		if weight<.025:
-			# Use the free arm on a rope. Keep the chosen limb as the target crosses centre.
 			side = -1. if actor.hooked or point.x<-.24 else 1.
 			target = point
 		_elapsed = .0
@@ -123,7 +117,6 @@ func follow(actor: Actor, frame: Transform3D, nearby: Array[Actor], dt: float):
 		_eta = maxf(0.,_eta-dt)
 	else:
 		return
-	# Follow through at impact. Recover immediately if the prediction vanishes early.
 	var through := 1.-smoothstep(.073,.201,_elapsed)
 	var load := (1.-smoothstep(.078,.287,_eta))*through
 	if _air_guard:
@@ -141,7 +134,6 @@ func follow(actor: Actor, frame: Transform3D, nearby: Array[Actor], dt: float):
 	extension = 1.-smoothstep(.062,.187,_eta)
 	_tuck = 1.-smoothstep(.0,.37,target.y) if knee>0 and not actor.hooked else .0
 	if _air_guard:
-		# Guard the temple and look over the nearer shoulder. Hold that side through a crossing.
 		var yaw := clampf(atan2(-target.x,-target.z),-1.78,1.78)
 		yaw = lerpf(yaw,-1.78*brace_side,smoothstep(-.28,.39,target.z))
 		twist = yaw*.57*weight
@@ -156,7 +148,6 @@ func follow(actor: Actor, frame: Transform3D, nearby: Array[Actor], dt: float):
 	twist = weight*(side*(.17-.31*knee)-.39*clampf(target.x,-1,1))
 	roll = weight*(-.14*side*knee-.22*clampf(target.x,-1,1))
 	pitch = weight*(.17*knee+.36*high-.12)
-	# Absorb the glancing hit into the leading shoulder and hips.
 	var recoil := smoothstep(.0,.076,_elapsed)*weight if _eta<.1 else .0
 	pitch += .19*recoil
 	twist -= .14*side*recoil
@@ -165,7 +156,6 @@ func follow(actor: Actor, frame: Transform3D, nearby: Array[Actor], dt: float):
 	pitch -= .17*downward
 	roll -= .16*side*downward
 	if parry and _overhead:
-		# Slip under the incoming boot, then recover as the wrist sweeps out.
 		var dip := smoothstep(1.57,2.06,target.y)*weight
 		pelvis.y -= .101*dip
 		pelvis.x += .087*dip
@@ -195,7 +185,6 @@ func aim(s: float, shoulder: Vector3, clavicle: Basis, upper: Basis, fore: Basis
 		if s!=brace_side:
 			aim_at = Vector3(.364*s,1.01,-.303)
 		var guard := IK.reach(clavicle*upper,fore,aim_at-shoulder,s,weight,.304,.258)
-		# Align the elbow hinge with the bend plane so the wrist keeps its pose into the fall.
 		var bend := guard[0].y.cross(guard[1].y)
 		if bend.length_squared()>.001:
 			for i in 2:
@@ -208,7 +197,6 @@ func aim(s: float, shoulder: Vector3, clavicle: Basis, upper: Basis, fore: Basis
 	var block := Vector3(.324*s,1.22,-.506)
 	var aim_at := block
 	if lead:
-		# Follow target height. Keep the elbow bent for glancing hits and extend for reach.
 		var point := Vector3(clampf(target.x,-.89,.89),clampf(target.y+.176,.66,2.03),
 				minf(-.41,target.z+.022))
 		if parry:
@@ -220,29 +208,23 @@ func aim(s: float, shoulder: Vector3, clavicle: Basis, upper: Basis, fore: Basis
 		aim_at = Vector3(.43*s,1.02,.225)
 	var offset := (aim_at-shoulder).limit_length(.557)
 	if physical:
-		# Preserve the forearm's angular velocity at impact.
 		var mid := IK.bend(offset,Vector3(.82*s,-.75,.42),.304,.258)
 		var axis := Vector3(1.,.0,-.155*s)
 		var a := IK.along(mid,axis)
 		var b := IK.along(offset-mid,axis)
 		return [upper.slerp(clavicle.inverse()*a,weight),fore.slerp(a.inverse()*b,weight)]
 	if lead:
-		# A crossing can carry the opponent behind the turned shoulder.
-		# Send the fist past the muzzle, even as the torso follows through.
 		var local := chest.inverse()*offset
 		var high := smoothstep(.02,.22,local.y)*smoothstep(-.40,-.16,local.z)
 		var crossing := smoothstep(.06,.29,-local.x*s)
 		local.z = lerpf(local.z,minf(local.z,-.47),high*crossing)
 		local.x = s*lerpf(local.x*s,maxf(local.x*s,.29-.19*crossing),high)
 		offset = chest*local.limit_length(.557)
-	# Blend the wrist path before solving the elbow. Rotating directly
-	# between opposite poses can flip the free arm on a passing strike.
 	var drive := weight*weight*(2.-weight)
 	var arm := IK.reach(clavicle*upper,fore,offset,s,drive,.304,.258)
 	return [clavicle.inverse()*arm[0],arm[0].inverse()*arm[1]]
 
 
-# Move the rear hand from the waist before solving the elbow to avoid shoulder flips.
 func _deflect(clavicle: Basis, upper: Basis, fore: Basis) -> Array[Basis]:
 	var a := clavicle*upper
 	var b := a*fore

@@ -1,11 +1,3 @@
-"""Synthesize all audio offline with make soundtrack (NumPy and imageio-ffmpeg).
-
-For a subset, pass job names to python3 tools/soundtrack.py.
-    foley bark wilds     Effects and ambience
-    flyby points    Near misses and impacts
-    ridge hunt end  Music
-"""
-
 from pathlib import Path
 import subprocess
 import sys
@@ -38,7 +30,6 @@ def unit(y):
 
 
 def env(t, attack, decay, tail=.025):
-    """Sharp but continuous onset, exponential decay, clean end."""
     return (-np.expm1(-t / attack) * np.exp(-t / decay)
             * np.minimum(1, (t[-1] - t) / tail))
 
@@ -48,14 +39,12 @@ def curve(t, *pairs):
 
 
 def glide(t, hz):
-    """Phase in radians, with frequency given per sample."""
     if np.ndim(hz):
         return (TAU / SR) * np.cumsum(hz)
     return TAU * hz * t
 
 
 def sway(t, speed, loop=False):
-    """Smooth random modulation, optionally periodic."""
     n = max(2, round(len(t) * speed / SR))
     x = t * (n * SR / len(t))
     i = np.floor(x).astype(int)
@@ -66,7 +55,6 @@ def sway(t, speed, loop=False):
 
 
 def noise(t, center, spread=.6):
-    """Gaussian spectrum in octaves, specified as energy per octave."""
     z = np.fft.rfft(rng.normal(size=len(t)))
     f = np.maximum(1, np.fft.rfftfreq(len(t), 1 / SR))
     z *= np.exp(-.5 * (np.log2(f / center) / spread) ** 2) / np.sqrt(f)
@@ -75,7 +63,6 @@ def noise(t, center, spread=.6):
 
 
 def modes(t, partials, rise=.00055):
-    """A bank of damped modes described by (Hz, amplitude, decay in s)."""
     y = np.zeros_like(t)
     for hz, gain, decay in partials:
         y += gain * np.sin(glide(t, hz) + rng.uniform(-.51, .51)) * env(t, rise, decay)
@@ -94,7 +81,6 @@ def strike(t, center, decay, spread=1.2, rise=.00045):
 
 
 def room(y, length, wet, *, loop=False):
-    """Convolve with sparse early reflections and a diffuse air-filtered tail."""
     t = time(length)
     impulse = (.39 * noise(t, 410, 1.35) * np.exp(-8 * t)
                + .62 * noise(t, 1200, 1.31) * np.exp(-2 * t)
@@ -109,7 +95,6 @@ def room(y, length, wet, *, loop=False):
 
 
 def save(name, y, *, ogg=False, loop=False, quality=4., drive=.9):
-    """Peak control with a soft knee. Runtime volumes are mixed in dB."""
     OUT.mkdir(exist_ok=True, parents=True)
     assert np.isfinite(y).all() and np.max(np.abs(y)) > 0, name
     y = y - y.mean(axis=0)
@@ -136,7 +121,6 @@ def save(name, y, *, ogg=False, loop=False, quality=4., drive=.9):
 
 
 def wood(t, pitch=1.):
-    """An impulse into a plank and the timber below it."""
     return (modes(t, [(pitch*f, a, d) for f, a, d in (
         (89, .9, .086), (141, .6, .069), (204, .8, .042), (284, .69, .068),
         (327, .32, .048), (523, .4, .035), (858, .21, .018), (1115, .16, .022),
@@ -145,7 +129,6 @@ def wood(t, pitch=1.):
 
 
 def scrape(t, strength):
-    """Leather rasp with separate grit grains and several little stick slips."""
     grains = np.zeros_like(t)
     for _ in range(round(t[-1]*230)):
         grain = time(rng.uniform(.003, .009))
@@ -178,14 +161,12 @@ def ferrule(t, pitch=1.):
 
 
 def bark():
-    """A short bite into wood, with a second knock as the line takes weight."""
     seed(7819)
     t = time(.53)
     y = .69 * wood(t, 1.28) + .63 * strike(t, 2360, .011, .92)
     y += .36 * ferrule(t, .76)
     put(y, .028, wood(t, .86), .52)
     put(y, .034, scrape(t, env(t, .006, .037)), .45)
-    # A few leaves shaken loose. Keep the tail short for quick recasts.
     for delay in (.063, .082, .12, .16):
         put(y, delay, strike(t, rng.uniform(3420, 5540), .034, .87, .012), .11)
     save('bark', room(y, .62, .15))
@@ -193,7 +174,6 @@ def bark():
 
 def whip(t, delay, length, weight=1.):
     u = t / length - delay / length
-    # Different spectral bands break at different times in a passing wake.
     y = np.zeros_like(t)
     for center, amp, width, offset in ((4210,.17,.142,-.05),(1710,.34,.19,-.01),
                                         (659,.61,.172,.016),(274,.82,.208,.084),
@@ -207,7 +187,6 @@ def rope():
     y = .34 * ferrule(t, .9) + .13 * strike(t, 587, .025, 1.05)
     y += .23 * whip(t, .043, .123, .16)
     y += .34 * strike(t, 3101, .044, 1.31, .019)
-    # The spindle unwinds quickly and leaves the sound of hemp rubbing through a ring.
     turn = glide(t, 161*np.exp(-t/.073) + 32)
     y += (.47+.31*np.sin(turn))*scrape(t, env(t,.008,.068))
     y += .21 * np.sin(glide(t, 1709*np.exp(-t/.061)+272+sway(t,170)*61)) * env(t,.021,.054)
@@ -247,17 +226,14 @@ def rope():
 
 
 def flyby():
-    """Short approach over one shoulder. Leave room for the following hit."""
     seed(28371)
     t = time(.42)
-    # Cloth stretches, then the air rolls lower as a body sweeps past.
     flutter = .81 + .13*sway(t, 44) + .06*np.sin(glide(t, 56+71*t))
     y = .55*noise(t, 2191, .82)*env(t, .009, .067)
     y += noise(t, 1210, .53)*env(t, .041, .095)
     y += .76*noise(t, 563, .62)*env(t, .065, .131)
     y += .38*whip(t, .176, .43, .23)
     y *= flutter
-    # A strand of pitched air, heard even on small speakers.
     edge = glide(t, 699+677*t+22*sway(t, 73))
     y += (.29*np.sin(edge)+.09*np.sin(2.07*edge))*env(t,.048,.107)
     y += .12*scrape(t,env(t,.005,.09))
@@ -276,7 +252,6 @@ def combat():
 
     t = time(.54)
     y = .37 * whip(t,.072,.287,.34) + ferrule(t, .73) * .34
-    # Rising draw of metal, a location cue that precedes an opponent's attack.
     for j in [596, 1107, 1793, 2431]:
         y += (.152 if j<1450 else .077) * np.sin(glide(t, j * (.72 + .43*np.minimum(1,t/.236))
             + 17*sway(t,71))) * env(t,.086,.115)
@@ -321,7 +296,6 @@ def combat():
     save('arrive', room(y,.78,.20), ogg=True)
 
     t = time(3.61)
-    # A crossing sounds a suspended fifth with a lingering bronze resonance.
     y = .52*whip(t,.18,.571,1.1) + .43*strike(t, 91, .48, .62, .09)
     for d, base, strength in ((.096,146.83,.84),(.142,440.,.48),(.237,587.33,.28)):
         hit = modes(t, [(base*r, a, k) for r,a,k in [
@@ -349,7 +323,6 @@ def foley():
     save('leather', .5 * strike(t, 850,.016,1.15) + scrape(t, env(t,.002,.02)) * .45)
     rope()
     combat()
-    # Pair leather movement with an unvoiced exhale on heavy landings or shoulder loads.
     t = time(.592)
     breath = .33*noise(t, 388, .37) + .29*noise(t, 719, .23)
     breath += .47*noise(t, 1481, .21) + .21*noise(t, 2880, .29)
@@ -358,7 +331,6 @@ def foley():
                + .18*noise(t, 2661, .39)) * env(t, .146, .128)
     breath *= 1. + .097*sway(t, 32)
     save('breath', room(breath, .47, .105))
-    # Delay the badge rattle by 78 ms to leave room for the impact thud.
     t = time(1.29)
     badge = np.zeros_like(t)
     for at, pitch, strength in ((.078,.83,.46),(.136,1.,.86)):
@@ -372,7 +344,6 @@ def foley():
 
 def air(seconds, flight):
     t = time(seconds)
-    # Share gust pressure across ears. Vary high-frequency timing as the gust passes.
     bass = noise(t, 67, .68)
     gust = sway(t, .81 if flight else .27, True)
     gust = 1 + .38*np.tanh(gust)
@@ -390,7 +361,6 @@ def air(seconds, flight):
             y += .39*noise(t, 456, .84) * left * (1+.16*sway(t,41,True))
             y += .178*noise(t, 1900, 1.2) * (.7+.3*sway(t,7.35,True))
         else:
-            # A few stands of leaves hiss and part independently.
             for freq, amp, rate in ((950,.12,1.17),(2740,.14,1.61),(5310,.104,2.7)):
                 y += amp*noise(t, freq, .62)*left * (1+.53*np.tanh(sway(t,rate,True)))
             for _ in range(34):
@@ -402,7 +372,6 @@ def air(seconds, flight):
 
 
 def song(note):
-    """Two-stage syrinx glissandi with an airy, slightly unstable onset."""
     dur, start, peak, end, amp, trill = note
     t = time(dur)
     x = t / dur
@@ -465,8 +434,6 @@ def wilds():
     calls()
 
 
-# Keep soundboard and bore resonances at fixed
-# frequencies as pitch changes in both 6/8 arrangements.
 def frequency(note):
     return 440. * 2 ** ((note - 69) / 12)
 
@@ -487,14 +454,12 @@ LUTE = ((140,.77,.21),(259,.83,.21),(477,.69,.34),(839,.74,.29),
 
 
 def bowed(note, seconds, voice='cello', touch=.57):
-    """A pair of periodic wave tables interpolate under a changing bow or lip."""
     brass = voice == 'horn'
     viola = voice == 'viol'
     formant = BORE if brass else VIOL if viola else CELLO
     t = time(seconds + min(.27,seconds*.39))
     hz = frequency(note+rng.normal(0,.031))
     x = t/seconds
-    # Vary brightness and pitch on slow attacks. Keep vibrato slight on short strokes.
     attack = min(seconds*.32, (.145 if brass else .108)*(1.35-touch))
     vibrato = (.024 if brass else .103) * np.sin(
         TAU * t * rng.uniform(4.63,5.52)+sway(t,2.4)*.53+rng.uniform(-2,2))
@@ -520,7 +485,6 @@ def bowed(note, seconds, voice='cello', touch=.57):
     pivot = hz*np.arange(1,len(level)+1)
     dark = (level*np.exp(-pivot/(840 if brass else 1630))) @ tables
     bright = (level*np.exp(-pivot/(2010 if brass else 7180))) @ tables
-    # Vary bowed harmonics independently with bow pressure and contact point.
     pressure = (level*np.minimum(1.,pivot/1510)*rng.normal(size=len(level))
                 * np.exp(-pivot/5340)) @ tables
     indices = np.arange(769) / 768
@@ -540,7 +504,6 @@ def bowed(note, seconds, voice='cello', touch=.57):
 
 
 def pluck(note, duration, gut=True):
-    """Dispersive pluck with different pick positions, release and body bloom."""
     hz = frequency(note+rng.normal(0,.019))
     t = time(min(duration+.61, 2.53))
     pluck_at = rng.uniform(.174, .281)
@@ -554,7 +517,6 @@ def pluck(note, duration, gut=True):
                    / (1+.067*h+.00076*h**2) * rng.uniform(.87,1.12))
         partial = h*np.sqrt(1+.000093*h*h)
         angle = partial*base+rng.uniform(-.7,.7)
-        # The lightly detuned second course rings a moment after the first.
         string = np.sin(angle)
         if gut and h < 10:
             string += .42*np.sin(angle*1.00173-.17*h) * (1-np.exp(-t/.013))
@@ -603,7 +565,6 @@ class Score:
 
     def place(self, beat, mono, level, pan, drift=.009):
         angle = (1+pan)*np.pi/4
-        # Push the ensemble through midphrase and ease into the last note.
         push = .038*np.sin(beat*TAU/24) - .017*np.sin(beat*TAU/48)
         when = max(0.,beat*self.unit + push + rng.normal(0,drift))
         for channel, gain in enumerate([np.cos(angle), np.sin(angle)]):
@@ -618,12 +579,10 @@ class Score:
         self.place(beat,bowed(note,seconds,voice,touch),level*rng.uniform(.94,1.06),pan,.017)
 
     def section(self, beat, note, count, level, high=False, touch=.56):
-        # Three independently fingered desks, shared pitch with opposite pan.
         for pan, detune in [(-.57,-.036),(-.08,.011),(.49,.033)]:
             self.bow(beat,note+detune,count,level*.514,'viol' if high else 'cello',pan,touch)
 
     def pick(self, beat, note, count, level, pan=.31, gut=True):
-        # Reuse a handful of alternate plucks on ostinatos.
         key = note, count, gut, rng.integers(0,4)
         if key not in self._pluck:
             self._pluck[key] = pluck(note,count*self.unit,gut)
@@ -636,16 +595,14 @@ class Score:
 
     def save(self, name, wet):
         dry = self.y
-        # Share early reflections. Circular convolution carries the ringing chord into bar one.
         for channel in (0,1):
             self.y[:,channel] = room(dry[:,channel],2.69,wet,loop=self.loop)
         save(name, self.y, loop=self.loop, ogg=True, quality=4.5, drive=1.34)
 
 
-# Each chord spells the bass and hand position on a lightly strummed lute.
 CHORD = {
-    'd': (38,50,57,62,65,69),  # D minor
-    's': (38,50,57,62,64,69),  # suspended
+    'd': (38,50,57,62,65,69),
+    's': (38,50,57,62,64,69),
     'g': (43,50,58,62,67,70),
     'G': (43,50,59,62,67,71),
     'a': (33,52,57,60,64,69),
@@ -655,8 +612,6 @@ CHORD = {
 }
 
 
-# Open fifth, minor third, then home. Each entry gives eighth-note offset, MIDI key,
-# duration and stress.
 CALL = [(0,62,2.65,.74), (3,69,3.56,1.), (7,67,.81,.81), (8,65,1.7,.94),
         (10,64,.89,.68), (11,62,4.24,.88), (16,57,1.68,.71),
         (18,60,2.83,.86), (21,62,1.88,.84)]
@@ -686,7 +641,6 @@ def ridge():
     for i,c in enumerate(chords):
         root, *strings = CHORD[c]
         at = i*6
-        # A free, lightly brushed thumb pattern interrupted by wide rests.
         if i%4 != 3:
             s.pick(at,root,5.8,.76,-.14)
             s.pick(at+.091,strings[1],4.1,.59,.19)
@@ -744,7 +698,6 @@ def hunt():
                 for p in (1.,2.1,4.,5.18):
                     s.hit(at+p,'brush',force * (.37 if p<3. or p>5. else .57))
                 s.hit(at+2.55,'low',.61*force)
-        # Alternating arco bass attacks and muted low pizzicato.
         if chapter in (3,4):
             s.section(at,root,5.7,.214,False,.43)
         else:
@@ -813,7 +766,6 @@ def end():
 
 
 def effort(t, pitch):
-    """A clipped grunt that turns into escaping breath as the glottis opens."""
     breath = noise(t, 533, .37) + .68*noise(t, 1191, .25) + .52*noise(t, 2490, .23)
     hz = pitch*(.83+.41*np.exp(-t/.064)+.037*sway(t, 65))
     phi = glide(t, hz)
@@ -826,7 +778,6 @@ def effort(t, pitch):
 
 
 def points():
-    # Combine skin, clothing and metal into one short voice per surface.
     seed(43628)
     for name, low, weight, pitch in [('planted',56,1.45,153), ('sweep',77,1.21,183),
                                      ('shoulder',67,1.76,127), ('counter',86,.98,138)]:
@@ -836,28 +787,24 @@ def points():
         y += .47*strike(t, 3390, .014, 1.16)
         put(y, .063 if name=='counter' else .037, effort(t, pitch), 1.61 if name=='counter' else 1.06)
         if name == 'planted':
-            # Boot striking the board, and loose links tapping against it.
             put(y,.011,wood(t,.84),.62)
             put(y,.047,wood(t,.58),.35)
             put(y,.073,ferrule(t,.81),.48)
             put(y,.126,ferrule(t,.69),.19)
             y += .43*scrape(t,env(t,.004,.067))
         elif name == 'sweep':
-            # The rope absorbs the shock. Sound one ring, a scarf snap and passing air.
             y += .38*whip(t,.073,.367,.72)
             put(y,.015,ferrule(t,1.16),.74)
             put(y,.061,modes(t,[(294,.46,.132),(442,.36,.111),(884,.22,.092),
                                  (1483,.25,.079),(1952,.31,.041)]),.92)
             put(y,.1,scrape(t,env(t,.002,.034)),.48)
         elif name == 'shoulder':
-            # Compressed leather, a blunt shoulder and two quieter buckles.
             y += .88*strike(t, 263, .051, .79, .0024)
             put(y,.019,strike(t, 736, .043, .83),.72)
             put(y,.034,ferrule(t,.59),.55)
             put(y,.083,ferrule(t,.93),.35)
             put(y,.108,whip(t,.043,.243,.5),.19)
         else:
-            # Put breath between glove sounds and the buckle off the downbeat.
             y += .87*scrape(t,env(t,.003,.045))
             put(y,.042,wood(t,1.18),.42)
             put(y,.052,strike(t,63,.134,.57,.008),1.09)
@@ -865,7 +812,6 @@ def points():
             put(y,.173,ferrule(t,.91),.17)
         save(name, room(np.tanh(y*.65), .93, .19), ogg=True, quality=5.)
 
-    # Use an open fifth for the last hit. Save the D-major third for the victory brass.
     t = time(1.83)
     y = np.zeros_like(t)
     put(y,.072,ferrule(t,.83),.19)

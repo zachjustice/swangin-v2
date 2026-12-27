@@ -1,5 +1,4 @@
 extends RefCounted
-## Draw planks, skirt and strap together. Cull small fasteners separately.
 
 const Contact = preload("res://scripts/forest_ao.gd")
 const Batch = preload("res://scripts/forest_mesh.gd")
@@ -167,7 +166,6 @@ func _deck():
 				_stud(p + Vector3.UP * .003, Vector3.UP, .026)
 		else:
 			_plank(x0, x1, -INF, INF)
-	# A single smooth plate spans the gaps so feet cannot snag on plank ends.
 	var span := side * WIDTH
 	var reach := along * REACH
 	var rim := [origin - span - reach, origin + span - reach, origin + span + reach, origin - span + reach]
@@ -182,7 +180,6 @@ func _deck():
 
 
 func _frame():
-	# End caps, iron straps, narrow uprights and braces into the branch below.
 	for s: float in [-1., 1.]:
 		var edge := side * s
 		var end := along * s
@@ -198,8 +195,6 @@ func _frame():
 		for t: float in [-1., 1.]:
 			var brace := origin + edge * (WIDTH - .44) + along * t * (REACH-.46) + Vector3.DOWN*.53
 			if t < .0:
-				# Seat both braces in the rising crook. Reaching all the way
-				# to the corners pinched a capsule between oak and boards.
 				var foot := Vector3.LEFT * 2.1 - along * 2.4 + Vector3.DOWN * 2.85
 				_beam(foot, brace - edge * 1.1, .31, .42, Vector3.UP, TIMBER, true)
 			_beam(brace - edge * (WIDTH - .43), brace + edge * .24, .32, .4, Vector3.UP)
@@ -214,7 +209,6 @@ func _plank(x0: float, x1: float, min_length: float, max_length: float):
 	var height := rng.randf_range(-.011, .006)
 	var tint := rng.randf_range(.58, .98)
 	var weather := rng.randf()
-	# Vary grain per board. Keep splits and knots between nails on the same plank.
 	var offsets := [.044, .352, .639]
 	var u: float = offsets[rng.randi_range(0, 2)] + rng.randf_range(.012, .053)
 	var v := rng.randf()

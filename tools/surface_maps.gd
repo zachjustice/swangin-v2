@@ -1,8 +1,6 @@
 extends SceneTree
-## Bake the shared linear normal/roughness array as part of make lighting.
 
 const SIZE := 256
-# In surface.gdshaderinc order. Source, relief, mean roughness, weathering.
 const LAYERS := [
 	["forest/bark", 2.4, .82, .69],
 	["forest/timber", 3.8, .67, 1.32],
@@ -11,7 +9,7 @@ const LAYERS := [
 	["forest/iron", 4.6, .42, 2.31],
 	["homespun", 5.4, .81, 1.73],
 	["explorer/wear", 1.7, .58, .72],
-	["forest/moss", 3.1, .23, .53], # Smooth the flow texture for the water surface.
+	["forest/moss", 3.1, .23, .53],
 ]
 
 
@@ -45,11 +43,9 @@ func _bake(photo: Image, strength: float, roughness: float, wear: float) -> Imag
 	var data := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGB8)
 	for y in SIZE:
 		for x in SIZE:
-			# Wrapped central differences. UV.y points down the source image.
 			var u := heights[y*SIZE + posmod(x-1, SIZE)] - heights[y*SIZE + (x+1) % SIZE]
 			var v := heights[posmod(y-1, SIZE)*SIZE + x] - heights[((y+1) % SIZE)*SIZE + x]
 			var n := Vector3(u * strength, v * strength, 1.).normalized()
-			# Exposed ridges polish first. Recesses stay rough.
 			var r := clampf(roughness + (mean - heights[y*SIZE + x]) * wear, .09, .98)
 			data.set_pixel(x, y, Color(.5 + .5*n.x, .5 + .5*n.y, r))
 	return data

@@ -1,5 +1,4 @@
 extends RefCounted
-## Pin the loaded sole in world space until toe-off or a turn.
 
 var yaw := .0
 var _side: float
@@ -35,7 +34,6 @@ func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
 		_step = .0
 		return ankle
 	var desired := ankle
-	# Bring the free foot under its hip while braking.
 	if speed<3.6 and elapsed>.137 and _weight<.5 and other._weight>.6:
 		var draw := (1.-smoothstep(.3,3.6,speed))*smoothstep(.114,.156,ankle.y)
 		ankle.x = lerpf(ankle.x,rest.x,draw)
@@ -49,12 +47,10 @@ func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
 		var hold := _weight*(1.-smoothstep(.026,.112,gap))
 		var twist := clampf(angle_difference(heading+yaw,_heading),-.50,.50)
 		yaw += twist*hold
-		# Pivot about the toe as the heel lifts.
 		var old := sole.rotated(Vector3.RIGHT,_pitch-pitch).rotated(Vector3.UP,_heading)
 		var fixed := body.inverse()*(_mark+old)-sole.rotated(Vector3.UP,yaw)
 		fixed.y = ankle.y
 		var distance := fixed.distance_to(ankle)
-		# Step once the opposite leg bears weight.
 		if _step==0 and hold>.7 and speed<.56 and distance>.083 and other._weight>.7 and other._step==0:
 			_step = .001
 		if _step>0:
@@ -67,7 +63,6 @@ func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
 		elif speed<.56 and distance<.083:
 			hold *= .855
 			yaw = lerp_angle(angles.y,yaw,.855)
-		# Lift off before the knee locks.
 		if pitch<0 and speed>2.:
 			var extension := maxf(fixed.z-.343,absf(fixed.x)-.411)
 			ankle.y += .044*hold*smoothstep(.0,.119,extension)

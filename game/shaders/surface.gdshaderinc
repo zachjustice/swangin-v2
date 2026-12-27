@@ -1,5 +1,3 @@
-// Linear, mipmapped array baked by tools/surface_maps.gd. RG encodes the
-// tangent-space normal's XY, B is roughness. One filtered fetch per surface.
 global uniform sampler2DArray surface_maps : filter_linear_mipmap, repeat_enable;
 const float BARK_MAP = 0.;
 const float TIMBER_MAP = 1.;
@@ -10,9 +8,6 @@ const float CLOTH_MAP = 5.;
 const float WEAR_MAP = 6.;
 const float WATER_MAP = 7.;
 
-// Some generated meshes have no tangents. Derive the frame from the actual
-// UV projection and deformed view-space position, including mirrored faces.
-// Constant UVs (e.g. caps) have zero handedness and keep the mesh normal.
 void surface_detail(float layer, vec2 uv, vec3 position, float depth, float roughness_bias,
 		inout vec3 n, out float roughness) {
 	vec3 detail = texture(surface_maps,vec3(uv,layer)).rgb;

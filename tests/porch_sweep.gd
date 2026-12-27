@@ -1,6 +1,4 @@
 extends SceneTree
-## Optional before/after comparison. Vary one input at a time at 60 Hz.
-## Run headless after import with --fixed-fps 60 --script ../tests/porch_sweep.gd -- --no-save
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const STATIONS := Canopy.Grove.STATIONS
@@ -24,7 +22,6 @@ func _pass(live: bool, reverse: bool, delay: int, angle: int, taps: int):
 		run.actors[2].spawn(STATIONS[4])
 		run.actors[1].spawn(STATIONS[5])
 	if reverse:
-		# Swap the porch defender with the human for an independent return.
 		if live:
 			run.actors[1].spawn(STATIONS[0])
 			run.actors[1].protection = .0

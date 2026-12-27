@@ -1,4 +1,3 @@
-"""Layer linen, waxed cloth, hide and rope in metres."""
 from math import sin, cos, pi, sqrt
 from mathutils.bvhtree import BVHTree
 from explorer_mesh import (X,Y,Z,V, Piece, paint, shade, mix, ease, weights,
@@ -7,8 +6,6 @@ from explorer_mesh import (X,Y,Z,V, Piece, paint, shade, mix, ease, weights,
                            SPECIES, NECK_FUR, ARM_FUR, PAW_FUR)
 from explorer_face import CREAM, FUR, INK
 
-# The shader can dress a different animal in the same kit. Preserve the
-# local shading on the three exposed areas when switching coats.
 COAT = {
     NECK_FUR: (CREAM if SPECIES in ('fox', 'squirrel') else FUR)[:3] + ((NECK_FUR+.5)/16,),
     ARM_FUR: (INK if SPECIES == 'panda' else FUR)[:3] + ((ARM_FUR+.5)/16,),
@@ -30,7 +27,6 @@ CORD = paint('947046',LINEN)
 CANVAS = paint('724b33' if HUNTER else ('684730' if SCOUT else '60372b' if IRIS else '815735'),BAG)
 WEAVE = paint('816842' if HUNTER else ('6a5447' if SCOUT else '997954' if IRIS else '877457'),BLANKET)
 THREAD = paint('98724f',STITCH)
-# Measurements are independent of the rig's common vertical reaches.
 TORSO = cut(.985,1.04,1.235,.972)
 WAIST = cut(.985,.938,1.245,.936)
 ARM = cut(.972,1.094,1.23,.913)
@@ -62,7 +58,6 @@ def upper(parts):
     cloth = Piece('Ranger tunic · Waxed linen',spine)
     parts.append(cloth)
     def crease(p,t,a):
-        # Diagonal tension at the belt, fuller fabric over the ribcage.
         lower = ease(1.313,1.115,p.z)
         d = (.003*sin(11*a+5*t)+.003*cos(8*a-6*t))*(.21+.79*lower)
         d += .0032*cos(2*a+138*p.z)*lower
@@ -70,7 +65,6 @@ def upper(parts):
         if not MALE:
             d -= .010*ease(.29,0,abs(a-pi/2))*ease(.11,0,abs(p.z-1.34))
         if HUNTER:
-            # Ease the unstrapped shoulder beneath the scarf's lower fold.
             p.y -= .025*ease(1.412,1.464,p.z)*ease(.0,.048,p.y)*ease(-.016,-.072,p.x)
             p.y -= .009*ease(1.183,1.147,p.z)*ease(.0,.047,p.y)
         width = WAIST+(TORSO-WAIST)*ease(1.133,1.37,p.z)
@@ -86,7 +80,6 @@ def upper(parts):
                  (1.442,.177,.088,0),(1.467,.17,.077,-.005),
                  (1.484,.146,.066,0),(1.504,.058,.052)],
                 TUNIC,32,steps=2,warp=crease)
-    # Draw seam lines directly onto the pleated tunic.
     surface = BVHTree.FromPolygons(cloth.vertices,cloth.faces)
     def chest(x,z,depth=.003):
         p = surface.ray_cast(V((x,.29,z)),-Y)[0]
@@ -99,7 +92,6 @@ def upper(parts):
         points = [chest(x,z) for x,z in spline(path,5)]
         cloth.sweep(points,.0048,shade(TUNIC,.57),6)
         cloth.sweep([p+Y*.003 for p in points],.0021,TRIM,5)
-    # Sloped neck from trapezius into jaw. Both collar and scarf sit on it.
     def neck_bind(x,y,z):
         return weights('Chest','Neck',ease(1.472,1.570,z))
     neck = cut(.056,.060,.068,.053)
@@ -133,8 +125,6 @@ def upper(parts):
             x = start*(1-t)+target*t
             z = 1.459-(1.459-h)*t
             guide.append(chest(x,z,deep))
-        # Fit side and lumbar straps to the waist. Only the tucked tab follows the pack
-        # when the ribs rotate.
         for x,y,z in [(.121,.047,h-.015),(.131,.015,h-.027),
                       (.132,-.019,h-.032),(.121,-.046,h-.034),
                       (.102,-.079,h-.022),(.084,-.107,h+.011),
@@ -168,7 +158,6 @@ def upper(parts):
                                 (.005,.004),shade(WORN,1.13),8,guide=tangent)
             for index in [7,9,15,17,19]:
                 strap.puff(guide[index]+Y*.007,(.0026,.0018,.0026),DARK,6,3)
-        # Over the clavicle, around the shoulder into the pack.
         strap.sweep([guide[0],(start,.022,1.488),(start,-.039,1.483),
                     (start,-.078,1.445),(.103*s,-.116,1.412),(.081*s,-.145,1.374),
                     (.056*s,-.182,1.334)],
@@ -177,7 +166,6 @@ def upper(parts):
 
 
     if IRIS:
-        # Loop fastenings on the gambeson above the sash.
         for z in (1.17,1.208,1.32,1.36):
             pts = [chest(x,z+.01*sin(37*x),.004) for x in (-.043,-.012,.021,.044)]
             cloth.sweep(pts,(.006,.003),SASH,7,3,guide=Z)
@@ -185,12 +173,10 @@ def upper(parts):
 
 
 def skirts(parts):
-    # Split riding hem. Its front flaps travel with the leading thighs.
     for s,lab in SIDES:
         def bind(x,y,z):
             if z>1.022:
                 return weights('Hip','Waist',ease(1.021,1.12,z))
-            # Let the front clear the raised thigh and the back drape over the seat.
             front = ease(-.11,.02,y)
             rear = .34+.57*ease(.917,.718,z)
             reach = ease(1.012,.849,z)*(rear+(1.-rear)*front)
@@ -199,20 +185,15 @@ def skirts(parts):
         parts.append(flaps)
         def surface(u,v,expand=0):
             a = -.5*pi+pi*u
-            # Start the flare below the hips. Overlap the front and flank the rear vent
-            # with pointed gores.
             hem = (.824+.138*abs(u-.26) if u<.5 else .819+.19*abs(u-.73))
             hem += .041*ease(.22,.15,u)+.047*ease(.78,.87,u)+.011*s
             if HUNTER:
-                # A long left-hand panel leaves the push-off knee clear.
                 hem = .875+.078*s-.090*sin(u*pi)**2+.056*abs(u-.81)
             elif SCOUT:
                 hem = .748+.21*abs(u-.52)+.039*s+.045*cos(6*pi*u)
             elif IRIS:
                 hem = .925-.158*sin(pi*u)**2+.063*sin(2*pi*u+.37)*s
             hem += .009*cos(u*pi*4+s)+.007*sin(u*pi*9-.4*s)
-            # Curve the bound edges up around the tail root. Bram's second
-            # belt sits lower than the other sashes.
             vent = 1.004 if SCOUT else 1.012
             opening = ease(.19,.068,u) if SCOUT else ease(.17,.040,u)
             hem += (vent-hem)*opening
@@ -235,7 +216,6 @@ def skirts(parts):
                         shade(facing,.58),flip=s<0)
             flaps.sweep([lining(i/24,1) for i in range(25)],.0023,shade(TRIM,.74),5)
         flaps.patch(27,12,surface,lambda u,v:shade(TUNIC,.92+.074*sin(u*19)-.19*ease(.95,1,v)),flip=s>0)
-        # Visible reverse of the open hem in a deep tuck or side profile.
         flaps.patch(27,6,lambda u,v:surface(u,.48+.52*v,-.002),
                     shade(TUNIC,.48),flip=s<0)
         flaps.sweep([surface(i/27,1) for i in range(28)],.0034,shade(TRIM,.83),6)
@@ -261,7 +241,6 @@ def belt(parts):
         belt.sweep([hide(V((.142*cos(a),.108*sin(a),z)),0,a)
                     for a in [pi*2*j/36 for j in range(37)]],.00185,THREAD,5)
     if HUNTER or IRIS:
-        # A length of woven linen folded under a narrower leather belt.
         def wrap(p,t,a):
             p.z += .007*sin(3*a+4*t)+.014*sin(a+.72)
             if HUNTER:
@@ -276,7 +255,6 @@ def belt(parts):
                         for a in [2*pi*j/36 for j in range(37)]],
                        (.014,.006),HIDE,8,guide=Z,power=.49)
     if SCOUT:
-        # Bram's second hip belt hangs lower on the satchel side.
         band = [V((.210*cos(a),.154*sin(a)-.004,1.026-.044*cos(a)-.011*sin(2*a)))
                 for a in [pi*j/27 for j in range(55)]]
         belt.sweep(band,(.022,.007),HIDE,9,guide=Z,power=.52)
@@ -287,8 +265,6 @@ def belt(parts):
         belt.puff((s*.074*WAIST,cut(.089,.099,.103,.101),1.102-.007*s),(.009,.017,.036),WORN,10,6,.45)
     purse = Piece('Kit · Map case','Purse')
     parts.append(purse)
-    # Align both loops with the belt tangent. Keep the front loop over the pouch corner
-    # as the knee rises.
     def attachment(x,y,z):
         return weights('Waist','Purse',ease(1.102,1.046,z))
     for d in (-1,1):
@@ -309,7 +285,6 @@ def belt(parts):
     buckle(purse,p+Y*.068,.014,.014,radius=.0021)
 
     if HUNTER:
-        # Ash carries a stoppered flask against his left hip instead.
         parts.remove(purse)
         flask = Piece('Flask · Hammered pewter','Coil')
         parts.append(flask)
@@ -367,7 +342,6 @@ def belt(parts):
 def scarf(parts):
     collar = Piece('Scarf · Handwoven madder','Chest')
     parts.append(collar)
-    # Cover the nape under the collar when an overhead reach lifts the sleeves.
     collar.stack([(1.454,.1,.083),(1.467,.121,.104),(1.497,.134,.113),
                   (1.521,.116,.092),(1.528,.068,.069)],
                  shade(SCARF,.56),24,steps=2,warp=lambda p,t,a:
@@ -394,7 +368,6 @@ def scarf(parts):
                    (base+.009,.161,.126),(base+.022,.141,.109),
                    (base+.033,.088,.084)]
         collar.stack(profile,shade(SCARF,1-.115*i),30,'Chest',steps=2,warp=fold)
-    # A narrow frayed edge lies on the outward-facing side of the folds.
     rim = []
     base = 1.467+.018*i
     for k in range(29):
@@ -402,7 +375,6 @@ def scarf(parts):
         p = V((.161*cos(a),.126*sin(a),base+.009))
         rim.append(fold(p,.52,a))
     collar.sweep(rim,.0028,shade(SCARF,.56),6,2)
-    # Articulate the uneven trailing edge in three sections. Fold on the bias to catch light.
     def flutter(x,y,z):
         span = -x
         if span<.246:
@@ -446,7 +418,6 @@ def pack(parts):
     bag.loop((0,-.272,1.307),(.106,.085),.0044,SHAFT,power=.35,n=24)
     bag.loop((0,-.279,1.307),(.100,.078),.0021,THREAD,power=.39,n=22)
     def diagonal(p,t,a):
-        # Iris's weatherproof flap closes on the bias.
         if IRIS:
             p.z += .34*p.x*ease(1.444,1.324,p.z)
         return p
@@ -473,7 +444,6 @@ def pack(parts):
         fit(bag,(0,-.123,1.422),(.9,.91,.782),(0,0,-.023))
     elif IRIS:
         fit(bag,(0,-.114,1.377),(.894,.801,.983),(-.033,0,.009))
-    # Compact roll below the pack, its spiral visible in profile.
     roll = Piece('Trail bag · Rolled blanket','Pack')
     parts.append(roll)
     center = V((0,-.196,1.161))
@@ -496,7 +466,6 @@ def pack(parts):
                   (x,-.187,1.104),(x,-.149,1.129),(x,-.133,1.212)],
                   (.012,.0048),WORN,8,2,guide=X,power=.54)
     if SCOUT:
-        # Bram secures his heavy roll above the field pack.
         fit(roll,center,(1.22,1.14,1.13),(0,-.022,.263))
         for s in (-1.,1.):
             roll.sweep([(s*.09,-.313,1.313),(s*.09,-.279,1.416),
@@ -505,7 +474,6 @@ def pack(parts):
     elif HUNTER:
         fit(roll,center,(.921,.725,.729),(0,.017,.048))
     elif IRIS:
-        # Iris carries a small side roll alongside her offset pouch.
         for i,p in enumerate(roll.vertices):
             d = V(p)-center
             roll.vertices[i] = tuple(V((-.147,-.161,1.302))+V((-.66*d.z,d.y*.74,.78*d.x)))
@@ -519,13 +487,10 @@ def upper_limbs(parts,s,lab):
     def bind(x,y,z):
         return weights(arm,elbow,ease(1.214,1.113,z))
     def muscle(p,t,a):
-        # Taper under the roll so the bias-cut sleeve sits flush on the deltoid.
         top = cut(1.195,1.33,1.181,1.217)
         hide = ease(top,top+.072,p.z)
         scale = ARM*(1.-.53*hide)
         if IRIS:
-            # Ease the foreleg under the purple cuff, including the overlap
-            # between the flared cloth and the upper leather strap.
             scale *= 1.-.095*ease(1.135,1.092,p.z)
         fore = ease(1.168,.974,p.z)
         biceps = ease(1.198,1.296,p.z)*ease(1.422,1.316,p.z)
@@ -542,8 +507,6 @@ def upper_limbs(parts,s,lab):
 
     sleeve = Piece('Sleeve · '+lab,arm)
     parts.append(sleeve)
-    # Bind the bias-cut gusset to the shoulder and sleeve to the arm to close the
-    # underarm during hangs.
     gusset = [(.42,1.431,.061,.065),(.64,1.435,.063,.059),
               (.80,1.441,.060,.056),(.92,1.451,.055,.046),
               (1.,1.464,.052,.036),(1.10,1.467,.037,.031)]
@@ -570,7 +533,6 @@ def upper_limbs(parts,s,lab):
     if HUNTER:
         parts.remove(linen)
         if s<0:
-            # The two ends of a leather tie sit high on Ash's arm.
             for h in (1.251,1.273):
                 sleeve.stack([(h-.009,.055,.068),(h-.006,.059,.071),
                               (h+.006,.059,.071),(h+.009,.054,.068)],
@@ -587,7 +549,6 @@ def upper_limbs(parts,s,lab):
             linen.vertices[i] = (x+(u-x)*r,v*r,h)
     def wing(p,t,a):
         p = folds(p,t,a)
-        # Roll the sleeve into the shoulder. Drop the outer hem below the underarm seam.
         height = ease(0.,1.,t)
         p.x -= .015*height*s
         p.z -= .001*height+.014*s*cos(a)
@@ -610,7 +571,6 @@ def upper_limbs(parts,s,lab):
             seam.append(wing(V((x+rx*cos(a),ry*sin(a),z)),t,a))
         sleeve.sweep(seam,r,c,5)
     if SCOUT and s>0:
-        # A heavy leather patch protects the load-bearing shoulder.
         for i in (-1.,1.):
             seam = [wing(V((x+r*cos(a),d*sin(a),h)),j/6,a)
                     for j,(r,d,h,a) in enumerate([
@@ -620,11 +580,9 @@ def upper_limbs(parts,s,lab):
                         (.024,.039,1.498,i*.35)])]
             sleeve.sweep(seam,.0031,shade(WORN,.96),6,2)
             sleeve.sweep([p+X*.0025 for p in seam],.0014,THREAD,6,2)
-    # Fitted leather vambraces follow the forearm, narrowing into the gloves.
     bracer = Piece('Vambrace · '+lab,elbow)
     parts.append(bracer)
     w = ARM
-    # The purple cuff meets the leather under its upper strap.
     end = (1.045,.045*w,.048*w) if IRIS else (1.064,.048*w,.051*w)
     bracer.stack([(.891,.033*w,.034*w),(.902,.036*w,.034*w),(.975,.039*w,.04*w),
                  (1.033,.044*w,.048*w),end],
@@ -662,12 +620,10 @@ def upper_limbs(parts,s,lab):
                 x=x,power=.82)
     glove.puff((x+s*.024,0,.851),(.006,.034,.035),HIDE,12,8,.46)
     glove.loop((x+s*.029,0,.849),(.029,.029),.0015,shade(THREAD,.62),(Y,Z),.6,14)
-    # Roll the knuckle to keep the web continuous. Curl the last phalanx into the palm.
     def curl(x,y,z):
         if z>.790:
             return weights(wrist,grip,ease(.818,.800,z))
         return weights(grip,tip,ease(.784,.763,z))
-    # Rounded, fur-covered fingertips project from the fingerless leather.
     for j in range(4):
         y = .0306-.0204*j
         length = (.066,.071,.067,.056)[j]
@@ -692,7 +648,6 @@ def upper_limbs(parts,s,lab):
 def pants(parts):
     pants = Piece('Breeches · Storm canvas','Hip')
     parts.append(pants)
-    # Round off the seat where the two thigh sections meet.
     pants.puff((0,-.006,.895),(.051,.099,.059),shade(TROUSER,.75),14,8)
     join = {}
     for s,lab in SIDES:
@@ -701,8 +656,6 @@ def pants(parts):
         def bind(x,y,z):
             if z<.685:
                 return weights(knee,thigh,ease(.475,.59,z))
-            # Bind adductors to each thigh up to the crotch. Share the pelvis only at
-            # the seam and seat.
             if abs(x)<.00001:
                 return 'Hip'
             return weights(thigh,'Hip',ease(.805,.964,z))
@@ -812,7 +765,6 @@ def boots(parts,s,lab):
     boot.sweep(heel,.0032,shade(WORN,.82),6)
     boot.sweep([(x,-.069,.07),(x,-.065,.126),(x,-.047,.201),(x,-.070,.357),
                (x,-.066,.410)],(.012,.004),HIDE,7,2,guide=X,power=.54)
-    # The vamp seam follows the actual toe rather than an idealized arc.
     surface = BVHTree.FromPolygons(boot.vertices,boot.faces)
     edge = []
     for i in range(19):
@@ -822,7 +774,6 @@ def boots(parts,s,lab):
     boot.sweep(edge,.0033,shade(WORN,.91),6)
     boot.sweep([p+.002*Z for p in edge],.0015,shade(THREAD,.72),5)
     if HUNTER:
-        # Waxed linen cord wrapped round the short boot shaft.
         for sign in (-1,1):
             wrap = []
             for i in range(49):
@@ -832,7 +783,6 @@ def boots(parts,s,lab):
                 wrap.append((x+r*cos(a),(r+.004)*sin(a),h))
             boot.sweep(wrap,(.012,.005),shade(WEAVE,1+.1*sign),7,guide=Z)
     elif IRIS:
-        # Double-crossed front lacing on narrow riding boots.
         for i in range(5):
             h = .157+i*.031
             r = .054+.004*i

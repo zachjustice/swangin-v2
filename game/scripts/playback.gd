@@ -1,5 +1,4 @@
 extends RefCounted
-## Review and profiling replay input events at 60 physics ticks per second.
 
 const SHOWCASE_SEED := 16
 const SHOWCASE_FRAMES := 1230
@@ -50,7 +49,6 @@ func move(pixels: Vector2):
 	root.push_input(event)
 
 
-# Chain both gaps, coast, track Bram on the blue porch and dash.
 func _cross(f: int):
 	match f:
 		83: press(KEY_ENTER)
@@ -70,7 +68,6 @@ func _cross(f: int):
 		aim(3.12,0.065)
 
 
-# Under the fork, up the west side, then recall and recover a low dive.
 func run(f: int):
 	_cross(f)
 	match f:
@@ -101,7 +98,6 @@ func run(f: int):
 		aim(0.07,0.24)
 
 
-## A full first-to-five match using camera-relative casts and a low recovery.
 func demo(f: int):
 	if f==0:
 		world.book.goal = world.Duel.ROUND_TARGETS.find(5)
@@ -118,7 +114,6 @@ func demo(f: int):
 		549:
 			key(KEY_ALT,true)
 			press(KEY_F)
-		# Scout the next branch without turning the current swing.
 		594: key(KEY_CTRL,true)
 		622:
 			key(KEY_CTRL,false)

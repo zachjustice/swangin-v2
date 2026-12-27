@@ -1,6 +1,4 @@
 extends SceneTree
-## Cross the canyon, ride a return, dive, and dash into the eastern wall
-## run. Use the same input events and camera as an interactive session.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Canyon := preload("res://scripts/canyon.gd")
@@ -67,7 +65,6 @@ func crossing():
 		var bot := world.session.actors[i]
 		expect(bot.position.distance_to(world.arena.spawn_points[i])<.12,"training partner stays on station")
 
-	# Dash into the partner on the far pad and reset while the point is visible.
 	await ticks(3)
 	pad.key(KEY_D,true)
 	await ticks(2)
@@ -144,7 +141,6 @@ func descent():
 
 
 func wall_run():
-	# Dash right from the starting pad, then turn toward the lowest cube.
 	var moving := true
 	var facing := true
 	var exit_speed := .0
@@ -175,8 +171,6 @@ func wall_run():
 	expect(hero.grounded and absf(hero.position.y-10.)<.05,"run across the roof")
 
 
-# Drop onto a fork with the camera on the far side. Try both a recent
-# downward look and an older turn that has already handed back to follow.
 func oak_drop(yaw: float, recent: bool, tilt := -.24, offset := .0):
 	hero.spawn(Vector3(-56.46+offset,38.96,-26.61))
 	hero.velocity = Vector3(2.31,-3.5,-7.66)
@@ -225,7 +219,6 @@ func oak_pull_up(yaw: float, tilt := -.24):
 				and absf(lens.rotation.x-tilt)<.001)
 		if hero.grip.mode==Mode.LEDGE:
 			clear = clear and lens.hero_occlusion<.33
-			# A clear ray to the top of the head can still leave the face behind the lip.
 			var face := hero.chest()+Vector3.UP*.46
 			head_visible = (head_visible and lens.is_position_in_frustum(face)
 					and world.session._view_ray(lens.position,face).is_empty())
@@ -264,7 +257,6 @@ func held_reset():
 	root.push_input(button)
 	await ticks(60)
 	expect(world.controller.reset_fraction==.0 and not world.session.started,"complete the reset with Y held")
-	# Held axes can send more motion events without returning to neutral.
 	axis(JOY_AXIS_TRIGGER_RIGHT,.9)
 	axis(JOY_AXIS_LEFT_Y,-.9)
 	await ticks(30)

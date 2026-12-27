@@ -1,6 +1,4 @@
 extends SceneTree
-## Compare the current flight with the real capsule at the same held input. The
-## match stays frozen so a bot or a camera turn cannot change that input.
 
 const Duel := preload("res://scripts/duel.gd")
 const Trace := preload("res://scripts/swing_trace.gd")
@@ -100,14 +98,10 @@ func _fall():
 	var obstacle := _compare("bare trunk")
 	_expect(obstacle.normal.y<cos(hero.floor_max_angle) and hero.grip.mode==Mode.WALL,
 			"unhooked fall ends at the trunk before the wall grab")
-	# The upward path clips the underside between two samples. A single
-	# long sweep per segment would forecast a landing past the branch.
 	hero.spawn(Vector3(-16.4917,5.7766,-7.3874)-Vector3.UP*.03)
 	hero.velocity = Vector3(5.4556,10.0519,1.8948)
 	var branch := _compare("glancing underside")
 	_expect(branch.normal.y<-.8,"stop at the underside of a limb before a landing")
-	# The engine can separate the capsule from a sloping limb without
-	# registering a slide collision on that tick.
 	hero.spawn(Vector3(-9.849936,11.53236,25.90339)-Vector3.UP*.03)
 	hero.velocity = Vector3(-5.238806,-6.572597,15.4902)
 	_compare("glancing separation")
@@ -128,8 +122,6 @@ func _fall():
 
 
 func _casts():
-	# A fast start reaches the fork before a long rope can turn the fall.
-	# The same bearing also has a shorter grip with an unobstructed dip.
 	for assist in [false,true]:
 		hero.spawn(Duel.Grove.STATIONS[0]-Vector3.UP*.03)
 		hero.grounded = true
@@ -291,8 +283,6 @@ func _turnaround():
 	hero.tuning.reset()
 
 
-# The physics tick advances three times per displayed segment. The same
-# reversal should stay visible at every sampling phase as the hero moves.
 func _steady_return(offset: Vector3, speed: float):
 	hero.spawn(Vector3(74,26,11))
 	hero._coyote_time = .0
@@ -314,8 +304,6 @@ func _steady_return(offset: Vector3, speed: float):
 
 
 func _launch_crest():
-	# Take-up follows the rising climber. Forward travel continues toward the
-	# oak on both sides of the crest, right up to the first capsule contact.
 	var from := OAK+Vector3.UP*5.
 	var point: Vector3 = run._ray(from,from+Vector3.LEFT*6.).position
 	hero.spawn(point+Vector3(5,-6,0)-hero.CHEST_OFFSET)
@@ -328,8 +316,6 @@ func _launch_crest():
 	_expect(flight.contact_tick>60 and flight.normal.x>.9,"the launch reaches the oak after descending")
 	_expect(not trace.returning and trace.blocked and trace.hit_normal==flight.normal
 			and trace.segment_count==flight.points.size()-1,"keep the trunk warning past a forward crest")
-	# Drifting across the grip's bearing can look like an outward leg just
-	# before the launch takes up the last of the line.
 	hero.spawn(Vector3(74,26,11))
 	hero._coyote_time = .0
 	hero.velocity = Vector3(.6,17,0)

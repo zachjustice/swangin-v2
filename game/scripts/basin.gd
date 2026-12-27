@@ -1,5 +1,4 @@
 extends Node3D
-## One height field aligns the river, woodland, scree and cloud banks below the arena.
 
 const MOSS := preload("res://assets/forest/moss.png")
 const RIVER := -62.4
@@ -56,18 +55,15 @@ func _height(x: float,z: float) -> float:
 	var ridge := _landform.get_noise_2d(x,z)
 	var bend := _channel(z)
 	var delta := absf(x-bend)+warp*.72
-	# The rapids narrow at the head of the ravine.
 	var course := smoothstep(2.97,31.,delta+1.92*sin(z*.086))
 	var rise := smoothstep(9.,57.,distance+ridge*23.)*22.
 	var crag := rise+23.*ridge+2.74*warp
 	var top := -65.+maxf(5.,12.+crag)*course+3.9*ridge
-	# Broad shelves of trees break up the occasional sheer wall.
 	top += 4.6*float(smoothstep(11.,12.2,delta))*course
 	top += 7.3*smoothstep(21.,23.,delta)*course
 	top += (sin(top*.62+1.3*warp)+.3)*1.64*course
 	top = minf(top,lerpf(-36.,-10.,smoothstep(21.,61.,distance)))
 	top -= 47.*smoothstep(96.,142.,distance)
-	# Hide both river ends under scree, even from the highest hook.
 	if absf(z)>87. and absf(x)<53.:
 		var bend_height := -51.+ridge*8.+warp*1.83
 		var bank := smoothstep(87.,112.,absf(z)+warp*5.)*(1.-smoothstep(40.,53.,absf(x)))
@@ -102,8 +98,6 @@ func _terrain():
 
 
 func _surface(point: Vector2) -> Vector2:
-	# Sample terrain heights with barycentric interpolation on the grid triangles.
-	# Filter planting by slope.
 	var cell := WIDTH/CELLS
 	var grid := point/cell+Vector2.ONE*(CELLS*.5)
 	var tile := grid.floor()
@@ -130,7 +124,6 @@ func _stream():
 
 
 func _thicket():
-	# Follow contours in dense stands. Vary species within larger groups.
 	for i in 5400:
 		var d := sqrt(_dice.randf())*113.
 		var point := Vector2.from_angle(_dice.randf()*TAU)*d
@@ -163,7 +156,6 @@ func sapling(loc: Vector3,height: float,variant: int,warmth := 1.):
 
 
 func _headwaters():
-	# Plant past the valley rim to soften both saddles that hide the river ends.
 	for side in [-1.,1.]:
 		for i in 212:
 			var point := Vector2(_dice.randf_range(-47.,47.),side*_dice.randf_range(106.,127.))
@@ -185,8 +177,6 @@ func seal():
 
 
 func _cluster() -> ArrayMesh:
-	# The distant canopy is a curved surface with a central spine and
-	# smaller, slightly raised lower boughs. Its pole follows elevation.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in 4:

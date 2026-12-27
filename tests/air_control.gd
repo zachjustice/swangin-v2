@@ -1,5 +1,4 @@
 extends SceneTree
-## Exercise the live controller in free flight and across angled branch landings.
 
 const Climber := preload("res://scripts/climber.gd")
 const DT := 1./60.
@@ -108,8 +107,6 @@ func corrections():
 			farthest = maxf(farthest,-hero.position.z)
 		var ordinary := speed*speed/(2.*hero.tuning.air_accel)
 		expect(farthest<ordinary*.85 and hero.velocity.z>0.,"brake before running back")
-	# A one-tick cue, coast and correction on descent mirror the two
-	# low approaches. Removing drift must not add forward travel.
 	for side in [-1.,1.]:
 		fall(Vector3(side*5.2,7.75,-18.))
 		fly(1,Vector3.FORWARD)
@@ -128,8 +125,6 @@ func corrections():
 
 
 func trim_response():
-	# A stronger correction should retain at least the same speed,
-	# including the first tick as the lateral correction takes over.
 	for speed in [12.,18.,25.]:
 		for degrees in [5.,10.,15.]:
 			var prior := .0
@@ -204,7 +199,6 @@ func angled_landings():
 	var grove := preload("res://scripts/grove.gd").new()
 	root.add_child(grove)
 	await physics_frame
-	# The incoming line has wood ahead, but steering bends toward the edge.
 	for route in [
 		[Vector3(2.576008,4.717427,-2.343076),Vector3(10.82702,-7.75766,-8.141657),Vector3(.371238,0,-.928538),14],
 		[Vector3(-1.024415,4.877003,.63799),Vector3(9.573121,-16.63656,3.854589),Vector3(.318053,0,.948073),13],

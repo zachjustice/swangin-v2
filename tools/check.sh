@@ -1,5 +1,4 @@
 #!/bin/sh
-# After make import, pass exact check names or omit them to run everything.
 set -eu
 cd "$(dirname "$0")/.."
 engine=${GODOT:-godot}
@@ -30,7 +29,6 @@ check_at() {
     fi
 
     log="build/checks/$id.log"
-    # Godot can exit zero on timeout or a script error.
     if ! "$engine" --headless --path game --fixed-fps "$fps" --quit-after 16000 \
             --log-file "$PWD/build/checks/$id-engine.log" --script "../$script.gd" "$@" > "$log" 2>&1 ||
             grep -Eq 'ERROR:|SCRIPT ERROR|Warning treated as error' "$log" ||

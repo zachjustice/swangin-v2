@@ -1,10 +1,9 @@
 extends Node
-## Scale and filter the 3D scene before Godot draws the full-resolution HUD.
 
 enum Profile { AUTOMATIC, PERFORMANCE, NATIVE }
 const MotionBlur := preload("res://scripts/motion_blur.gd")
 const LABELS := ["Auto", "Performance", "Native"]
-const AUTO_PIXELS := 1728. * 972. # 90% on each axis at 1080p.
+const AUTO_PIXELS := 1728. * 972.
 const FAST_PIXELS := 1090000.
 var profile := Profile.AUTOMATIC
 var _resize := .0
@@ -25,7 +24,6 @@ func setup(interactive: bool, fullscreen: bool, camera: Camera3D):
 		_window.use_taa = true
 		_window.use_debanding = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# The default 720p window occupies only a quarter of a Retina panel.
 	var args := OS.get_cmdline_args()
 	if interactive and not fullscreen and not args.has("--resolution") and not args.has("--fullscreen"):
 		var usable := DisplayServer.screen_get_usable_rect(_window.current_screen)
@@ -38,7 +36,6 @@ func setup(interactive: bool, fullscreen: bool, camera: Camera3D):
 
 
 func _on_resize():
-	# Debounce window drags to avoid reallocating history on every step.
 	_resize = .135
 	set_process(true)
 
@@ -71,7 +68,6 @@ func apply(mode: Profile):
 	_window.fsr_sharpness = 1.55
 	_window.scaling_3d_mode = upscaler
 	_window.scaling_3d_scale = scale
-	# Keep the filtered sky reflection and sun contacts in Performance.
 	var full := mode!=Profile.PERFORMANCE and RenderingServer.get_current_rendering_method()=="forward_plus"
 	environment.ssr_enabled = full
 	environment.ssao_enabled = full

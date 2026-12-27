@@ -1,5 +1,4 @@
 extends SceneTree
-## Development entry point for the same benchmark available in an export.
 
 const Benchmark := preload("res://scripts/benchmark.gd")
 

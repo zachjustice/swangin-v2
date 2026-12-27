@@ -1,6 +1,4 @@
 extends SceneTree
-## Matched airborne corrections with synthetic controller and keyboard inputs.
-## --headless --fixed-fps 60 --path game --script ../tests/turn_sweep.gd -- --no-save
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 var world: Canopy
@@ -26,8 +24,6 @@ func _correct(live: bool, speed: float, degrees: int, strength: float):
 	if not live:
 		for brain in world.session._brains:
 			brain.wait = 100.
-	# Even a neutral coast should run against active opponents. Start
-	# the round before placing the player at the common airborne origin.
 	await physics_frame
 	pad.key(KEY_W,true)
 	await physics_frame

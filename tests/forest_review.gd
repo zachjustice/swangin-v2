@@ -1,8 +1,4 @@
 extends SceneTree
-## Tree contacts and views. --single shows the first oak, --lineup three angles per
-## oak, --arena landmarks and --assets geometry counts.
-## --timing measures flight. Add --canopy for leaf overdraw. --profile isolates timber,
-## plants and foliage.
 
 const Forest = preload("res://scripts/forest.gd")
 const Arena = preload("res://scripts/grove.gd")
@@ -123,7 +119,6 @@ func _check():
 			if hit.is_empty() or hit.normal.y < .78 or absf(hit.position.y - p.y) > .43:
 				push_error("Unsafe floor at landing %d, %s" % [i, pos])
 				failed = true
-		# Reach wood from each start without firing through a branch.
 		var eye := p + Vector3.UP * 1.02
 		var reachable := 0
 		for point in anchors:
@@ -136,8 +131,6 @@ func _check():
 		if reachable < 3:
 			push_error("Too few grips visible from start %d" % i)
 			failed = true
-	# Both gaps must stay open at playing height. Test the empty space
-	# between the free tips and porches, including decorative twigs.
 	var gap := BoxShape3D.new()
 	gap.size = Vector3(11., 7., 5.)
 	room.shape = gap
@@ -146,14 +139,12 @@ func _check():
 		if physics.intersect_shape(room, 1):
 			push_error("Branch across the %s gap" % ("west" if sign_z>0. else "east"))
 			failed = true
-	# Check flexible tips at face and hand height on the turn above the fork.
 	room.collision_mask = Forest.Oak.LENS_LAYER
 	gap.size = Vector3(2., 3., 3.)
 	room.transform.origin = Vector3(-14., 10., -.5)
 	if physics.intersect_shape(room, 1):
 		push_error("Branch across the climb above the fork")
 		failed = true
-	# A fast turn carries the climber around the far side before the descent.
 	gap.size = Vector3(3., 3., 3.)
 	room.transform.origin = Vector3(-18.5, 14.5, -4.)
 	if physics.intersect_shape(room, 1):
@@ -164,8 +155,6 @@ func _check():
 
 
 func _check_trunks(physics: PhysicsDirectSpaceState3D):
-	# A coarser hull once let a manually aimed line end well short of the
-	# visible trunk. Compare contact with the actual triangles used by boots.
 	for i in Arena.TRUNKS.size():
 		var sampled := 0
 		for level: float in [-8.5, .75, 11.5]:

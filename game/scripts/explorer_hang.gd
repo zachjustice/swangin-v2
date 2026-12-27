@@ -1,5 +1,4 @@
 extends RefCounted
-## When the winch stalls, face the bark to prevent jitter. Turn only the rig.
 
 const Actor := preload("res://scripts/actor.gd")
 const IK := preload("res://scripts/explorer_ik.gd")
@@ -48,7 +47,6 @@ func _wall(actor: Actor) -> Vector3:
 
 func follow(actor: Actor, facing: float, offset: float, pivot: Pivot, dt: float) -> float:
 	var suspended := actor.hooked and not actor.grounded and actor.dash_cooldown<.46
-	# Enter below 5.5 m/s, leave above 7.3 m/s so a sliding hold persists.
 	var slow := suspended and actor.velocity.length_squared()<(53.29 if weight>.0 else 30.25)
 	if not slow and weight==.0 and _recover==.0:
 		_touch = .0
@@ -78,13 +76,10 @@ func follow(actor: Actor, facing: float, offset: float, pivot: Pivot, dt: float)
 	var goal := heading-.72*lean
 	var unbraced := angle_difference(facing,actor.rotation.y+offset)
 	var change := clampf(angle_difference(facing,goal),-8.2*dt,8.2*dt)
-	# Release wrists before turning hips. Near-vertical drops take a few ticks to
-	# settle on a heading.
 	release = smoothstep(.005,.225,_recover) if not actor.hooked and not actor.grounded else .0
 	var steer := maxf(smoothstep(.0,.74,weight),smoothstep(.25,.94,release))
 	var cap := lerpf(17.,7.6,smoothstep(.0,.16,_recover))
 	var step := clampf(lerpf(unbraced,change,steer),-cap*dt,cap*dt)
-	# Let a level line clear the shoulder before the off hand takes weight.
 	var behind := pull.dot(Vector3.BACK.rotated(UP,facing+step))
 	load = smoothstep(.08,.65,weight)*(1.-smoothstep(.28,.74,behind))
 	pivot.turn = step/dt
@@ -93,7 +88,6 @@ func follow(actor: Actor, facing: float, offset: float, pivot: Pivot, dt: float)
 	return angle_difference(actor.rotation.y,facing+step)
 
 
-# Probe below the chest. Hold until out of reach, then lower the knee and retry.
 func _footing(actor: Actor, yaw: float, heading: float, caught: bool, dt: float):
 	_next -= dt
 	var turn := angle_difference(yaw,heading)
@@ -142,7 +136,6 @@ func knee(s: float, pole: Vector3) -> Vector3:
 	return pole.lerp(Vector3(.94*s,.55,-.09),pressure*weight)
 
 
-# Place both hands on the rope within the shorter arm’s reach to clear the face.
 func _hold(chest: Transform3D, anchor: Vector3, pivot: Vector3, palm: Vector3):
 	var toward := (anchor-pivot).normalized()
 	var rise := smoothstep(.20,.74,toward.y)
@@ -152,7 +145,6 @@ func _hold(chest: Transform3D, anchor: Vector3, pivot: Vector3, palm: Vector3):
 	for i in 2:
 		var s := float(2*i-1)
 		var wrist := pivot+_axis*.049*s-IK.handle(_axis,s,true)*(palm*Vector3(s,1,1))
-		# Approximate the lifted clavicles with a 2 cm reach allowance.
 		var shoulder := chest*Vector3(.165*s,.212+.024*s,0)
 		var start := wrist-shoulder
 		var free := sqrt(maxf(.0,.54*.54-start.slide(_axis).length_squared()))
@@ -164,8 +156,6 @@ func grip(chest: Transform3D, anchor: Vector3, s: float, palm: Vector3,
 		descent: float, physical: bool) -> Transform3D:
 	var pivot := chest*Vector3(0,.205,0)
 	var line := (anchor-pivot).normalized()
-	# Bring both hands out in front of the muzzle as the second hand
-	# takes the load. Keep the knuckles stacked along the line to the hook.
 	var stack := pivot+line*(.451+.049*s-.013*descent)
 	if not physical:
 		var aim := chest.basis.inverse()*line

@@ -1,6 +1,4 @@
 extends Node
-## Real-time input replay. GPU timestamps arrive asynchronously.
-## Use --short for one stress pass, --passes=N to repeat, or --match for a full bout.
 
 const Controls := preload("res://scripts/playback.gd")
 const Duel := preload("res://scripts/duel.gd")
@@ -107,7 +105,6 @@ func bout(pad: Controls):
 
 
 func canopy(pad: Controls):
-	# Stress the canopy from below, then orbit a horizontal grapple.
 	phase = "ramp"
 	world.start(false)
 	for f in 476:

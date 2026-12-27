@@ -1,4 +1,3 @@
-// Part nearby plants and cloth at the centre of the shoulder view. Preserve the edges.
 uniform vec3 climber = vec3(0.,0.,1.);
 
 bool covers_climber(vec3 p, vec2 pixel) {

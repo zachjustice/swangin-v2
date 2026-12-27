@@ -25,7 +25,6 @@ void vertex() {
 	float breeze = .68*sin(TIME*1.73+phase) + .32*sin(TIME*2.61+.42*phase);
 	float flutter = sin(TIME*4.48+phase*3.17+seed*6.28);
 	float lean = COLOR.a*wind*(.74+.61*seed)*(breeze+.21*flutter);
-	// Bend consistently in world space even across rotated clusters.
 	vec3 displacement = vec3(.092,-.013*abs(lean),.039)*lean;
 	VERTEX += displacement*mat3(MODEL_MATRIX);
 	NORMAL.x -= .036*lean;

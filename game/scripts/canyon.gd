@@ -1,6 +1,4 @@
 extends "res://scripts/grove.gd"
-## Open practice arena. The middle lane has a clear floor and a string of
-## overhead catches. Turn west for the oaks, east for the high dive.
 
 const Actor := preload("res://scripts/actor.gd")
 const LAUNCH := Vector3(0,14,78)
@@ -13,7 +11,6 @@ const CROSSING := [
 const BLOCK_SIZE := Vector3(10,5,7)
 const GROVE_OFFSET := Vector3(-42,12,-18)
 const CLIFFS := [
-	# x, summit, z, radius. Leave the main crossing open in both directions.
 	Vector4(-22,39,59,8), Vector4(-25,45,39,11), Vector4(-20,27,18,7),
 	Vector4(24,23,48,8), Vector4(19,39,30,8), Vector4(22,29,16,6),
 	Vector4(-20,32,-38,8), Vector4(-25,47,-58,11), Vector4(-12,24,-74,6),
@@ -33,8 +30,6 @@ static func facing_out(at: Vector3, forward: Vector3) -> bool:
 	return forward.z*signf(at.z)>.5 and pad.grow(.3).has_point(at)
 
 
-# Either end block can be the first or last grip. Check the player's
-# heading too, so a backswing on the opening rope keeps the swing hint.
 static func approaching_pad(p: Actor) -> bool:
 	if not p.hooked or p.grounded:
 		return false
@@ -44,7 +39,6 @@ static func approaching_pad(p: Actor) -> bool:
 	var block: Vector3 = CROSSING[0] if side>.0 else CROSSING[-1]
 	if not AABB(block-BLOCK_SIZE*.5,BLOCK_SIZE).grow(.01).has_point(p.anchor):
 		return false
-	# A glancing swing can carry on to a column beside the lane.
 	var pad := LAUNCH_PAD if side>.0 else FAR_PAD
 	var edge := pad.position.z if side>.0 else pad.end.z
 	var time := (edge-p.position.z)/p.velocity.z
@@ -74,7 +68,6 @@ func _ready():
 	_stone.set_shader_parameter("strata",STRATA)
 	_stone.set_shader_parameter("moss",MOSS)
 
-	# The far cliffs and pines sit beyond the playable rim.
 	for i in 25:
 		var axis := Vector3.FORWARD.rotated(Vector3.UP,TAU*i/25.)
 		ridge.bluff(axis*(148.+7.*sin(i*7.))+Vector3.UP*(27.+18.*cos(i*3.7)),i*2.4,1.65)
@@ -90,15 +83,10 @@ func _ready():
 		var verge := Verge.new()
 		verge.trail(section)
 		verge.plant(self,plants,null,1.65)
-	# The edge of the launch pad leaves room for a running jump or dash.
 	_block(LAUNCH_PAD.get_center(),LAUNCH_PAD.size)
-	# Point the painted arrow back along the crossing.
 	_block(FAR_PAD.get_center(),FAR_PAD.size).rotate_y(PI)
-	# The first grip is directly in front of the start. Each next one can
-	# be caught on the rise, leaving a clear line for the return swing.
 	for p: Vector3 in CROSSING:
 		_block(p,BLOCK_SIZE)
-	# Staggered cubes in the bowl offer routes up to the eastern spire.
 	_block(Vector3(36,5,59),Vector3(10,10,10))
 	_block(Vector3(49,15,41),Vector3(9,9,9))
 	_block(Vector3(40,27,22),Vector3(11,11,11))
@@ -120,8 +108,6 @@ func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3):
 
 
 func _column(top: Vector3, radius: float, plants: Forest.Plants):
-	# Taper and twist each stack a little, keeping the summit flat and the
-	# sides close to vertical so the climber can run right up to the rim.
 	const SIDES := 12
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -149,7 +135,6 @@ func _column(top: Vector3, radius: float, plants: Forest.Plants):
 			_face(st,above[j],ring[j],above[next])
 			_face(st,above[next],ring[j],ring[next])
 			if j%2==0:
-				# The hint is inside the rendered triangle, never on its seam.
 				anchors.append(center+above[j]*.47+above[next]*.46+ring[j]*.07)
 			if i==rows:
 				_face(st,Vector3.DOWN*half,ring[next],ring[j])
@@ -171,7 +156,6 @@ func _block(at: Vector3, size: Vector3) -> MeshInstance3D:
 
 
 func _solid(at: Vector3, mesh: Mesh, carved: bool, floor_slab := false) -> MeshInstance3D:
-	# Share the exact same surface between collision, grips and hand/foot IK.
 	var body := StaticBody3D.new()
 	body.position = at
 	add_child(body)
@@ -190,8 +174,6 @@ func _solid(at: Vector3, mesh: Mesh, carved: bool, floor_slab := false) -> MeshI
 	return skin
 
 
-# Keep the growth low at the takeoff edge. The clear middle of the trail
-# and breaks between tufts give a sense of ground speed under a low swing.
 class Verge extends "res://scripts/forest_garden.gd":
 	func rim(a: Vector3, b: Vector3):
 		var face := Vector3.UP.cross(b-a).normalized()

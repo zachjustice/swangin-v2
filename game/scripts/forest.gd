@@ -1,5 +1,4 @@
 extends Node3D
-## The lookout oaks and the taller canopy share bark, foliage and light.
 
 const Giant = preload("res://scripts/forest_giant.gd")
 const Oak = preload("res://scripts/forest_tree.gd")
@@ -19,8 +18,6 @@ func follow_sun(sun: DirectionalLight3D):
 	_update_light()
 
 
-# When the shoulder camera reaches the climber's eyes the opening should
-# follow the reticle instead of parting leaves for a body out of view.
 func clear_aim(close: float):
 	var cone := Vector4(.162,.171,7.2,1.).lerp(Vector4(.0,.05,9.5,.36),close)
 	for surface in _lit_materials:

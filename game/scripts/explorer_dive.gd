@@ -1,5 +1,4 @@
 extends RefCounted
-## Wind up in midair with knee, hips and shoulder. The strike takes over at contact.
 
 var weight := .0
 var reach := .0
@@ -35,7 +34,6 @@ func follow(warning: float, focus: Vector3, frame: Transform3D, air_time: float,
 		weight = move_toward(weight,0.,dt*9.7)
 	else:
 		return
-	# Follow through until the strike takes over at contact.
 	reach = smoothstep(.0,.88,weight)
 	shift = Vector3(.037,.145,-.098)*weight
 	hip = Vector3(-.172,.54*_turn+.135,-.12)*weight
@@ -61,6 +59,5 @@ func arm(i: int) -> Basis:
 	if i==0:
 		return Basis.from_euler(Vector3(.72,.28,-.51).lerp(Vector3(-.87,.11,-.62),_drive))
 	var fist := Vector3(-.64,-.32,.83).lerp(Vector3(1.74,.06,.58),_drive)
-	# The elbow clears the raised knee on the way through.
 	fist.z += .91*sin(_drive*PI)
 	return Basis.from_euler(fist)

@@ -1,6 +1,4 @@
 extends SceneTree
-## Sweep in through open air, then hold a real recovery cast through the slide.
-## --samples=2500 tries 10,000 approaches. Each side has its own stable sequence.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
@@ -59,7 +57,6 @@ func _cast(start: Vector3, velocity: Vector3, lead: int) -> bool:
 	hero._coyote_time = .0
 	hero.velocity = velocity
 	var prior := hero.global_transform
-	# A short sweep can begin and end inside the same one-sided trunk.
 	var approach := velocity.normalized()*18.
 	prior.origin -= approach
 	if hero.test_move(hero.global_transform,Vector3.ZERO,null,.001,true) or hero.test_move(prior,approach):
@@ -112,7 +109,6 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 				and depth> -Landing.REAR-.53 and depth<Landing.FRONT+.53)
 		entered = entered or under
 		var travel := before.distance_to(hero.position)
-		# A trapped climber can bounce back and forth several centimetres.
 		if not under or mark.distance_to(hero.position)>.28:
 			mark = hero.position
 			stalled = 0
@@ -129,7 +125,6 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 			break
 	if override!=KEY_NONE:
 		pad.key(override,false)
-		# Hold the same line past the apex and land on the high bough.
 		for tick in 120:
 			run._control(DT)
 		if interrupt<0 or not hero.hooked or not hero.grounded or hero.position.y<=.0:
@@ -143,8 +138,6 @@ func _recover(site: int, start: Vector3, velocity: Vector3, lead: int, label: St
 	pad.key(KEY_ALT,false)
 
 
-# Taking in line cancels auto-climb. Hold through the low crest over
-# empty air and the return to the brace on the same line.
 func _dash_reel(yellow := false):
 	var ready := _cast(YELLOW_START,YELLOW_VELOCITY,23) if yellow else _cast(BLUE_START,BLUE_VELOCITY,3)
 	if not ready:
@@ -191,7 +184,6 @@ func _dash_reel(yellow := false):
 			if run.low_grip>.0 and hero.velocity.y<.0:
 				hud._recovery(DT)
 				hud._recovery_hint(.0,.0,false)
-		# The long yellow line swings free after clearing the side crook.
 		returned = returned or hero.position.y< -Landing.RIM_DEPTH
 		if yellow and returned and hero.position.y>.0:
 			pad.press(KEY_R)
@@ -215,8 +207,6 @@ func _dash_reel(yellow := false):
 	pad.key(KEY_ALT,false)
 
 
-# Boots on the crook, boards overhead. Test both letting go before the
-# assisted turn and keeping the same line after a manual reel.
 func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
 	if not _cast(YELLOW_START,YELLOW_VELOCITY,23):
 		failures += 1
@@ -275,7 +265,6 @@ func play():
 		rng.seed = 42+side
 		for i in samples:
 			trial(side,i)
-	# Shallow and fast approaches that used to stop or chatter at a brace.
 	for tick in [-1,30,34]:
 		_recover(1,Vector3(-.41641,-4.910529,-30.73202),Vector3(11.60334,-.066742,18.12456),5,
 				"blue trunk %d"%tick,true,KEY_NONE,tick)
@@ -283,10 +272,8 @@ func play():
 	for tick in [-1,20,25]:
 		_recover(0,YELLOW_START,YELLOW_VELOCITY,23,"yellow trunk %d"%tick,true,KEY_NONE,tick)
 	_recover(1,BLUE_START,BLUE_VELOCITY,3,"low wheel",true,KEY_NONE,10)
-	# A brief steer, brake or dash pauses an exit without losing the held F cast.
 	for key: Key in [KEY_NONE, KEY_S, KEY_V, KEY_SHIFT]:
 		_recover(1,BLUE_START,BLUE_VELOCITY,3,"low cast "+OS.get_keycode_string(key),true,key)
-	# Dash and take in line together, then hold on around the rear crook.
 	var yaw := world.camera.yaw
 	for direction in [PI,PI/2.,-PI/2.]:
 		world.camera.yaw = direction

@@ -9,7 +9,6 @@ varying vec3 tint;
 varying float age;
 
 void vertex() {
-	// Use wrist samples to curve between segment midpoints. Anchor the ends to the hand.
 	int hand = int(round(VERTEX.x));
 	int base = hand*16;
 	int k = int(floor(VERTEX.y));
@@ -20,14 +19,12 @@ void vertex() {
 	vec3 left = mix(a,b,t);
 	vec3 right = mix(b,c,t);
 	vec3 curve = (mix(left,right,t)+b)*.5;
-	// Follow the posed wrist under the interpolated root. Keep the tail in world space.
 	vec3 palm = (MODEL_MATRIX*vec4(fingers[hand],1.)).xyz;
 	curve += (palm-path[base])*(1.-smoothstep(.0,.58,UV.y));
 	vec3 center = (VIEW_MATRIX*vec4(curve,1.)).xyz;
 	vec2 tangent = (VIEW_MATRIX*vec4(right-left,.0)).xy;
 	vec2 normal = vec2(-tangent.y,tangent.x);
 	normal *= inversesqrt(max(.000001,dot(normal,normal)));
-	// Taper each wrist trail to the actual dash start, even on the first tick.
 	age = min(1.,UV.y / max(reach,.05));
 	float wide = mix(.067,.15,smoothstep(.0,.31,age))*(1.-.91*age*age);
 	float curl = sin(age*5.41+VERTEX.x*3.14)*(.068*age);

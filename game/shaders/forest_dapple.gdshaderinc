@@ -1,5 +1,3 @@
-// Project both canopy layers along the same world-space ray so dappled light crosses
-// wood and plants seamlessly. Mip level sets softness.
 uniform sampler2D shade_map : filter_linear_mipmap, repeat_enable;
 uniform vec3 incident = vec3(.418,.616,-.668);
 uniform vec3 solar_color = vec3(1.,.76,.44);

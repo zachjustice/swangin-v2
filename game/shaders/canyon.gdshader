@@ -24,8 +24,6 @@ void fragment() {
 	float grain = texture(strata,plane*vec2(.19,.072),1.).g;
 	float worn = texture(moss,plane*.38,1.).g;
 	float broad = texture(moss,plane*.045,2.).g;
-	// Long weathered beds run all the way around the column. Break them
-	// up with finer washes so there is a clear scale even on a close pass.
 	float ledge = world.y+.109*world.x-.046*world.z+.83*sin(.26*world.z)+2.1*(broad-.36);
 	float seam = sin(ledge*1.32)+.55*sin(.49*ledge+1.6);
 	float layer = smoothstep(.11,.62,broad+.17*seam+.27*(grain-.31));
@@ -36,7 +34,6 @@ void fragment() {
 	rock = mix(rock,vec3(.145,.18,.099),1.-smoothstep(.0,2.6,world.y-4.6*(broad-.23)));
 	if (carved) {
 		rock = mix(vec3(.054,.137,.146),vec3(.09,.224,.221),layer);
-		// Weathered ochre bands distinguish hanging grips from the cliffs.
 		float line = min(abs(edge-.44)-.142,abs(foot-.22)-.064);
 		line = min(line,abs(edge-.79)-.044);
 		float across = abs(n.x) > .5 ? local.z : local.x;
@@ -56,7 +53,6 @@ void fragment() {
 		float fleck = smoothstep(.4,.47,worn+.39*(grain-.37));
 		turf = mix(turf,vec3(.574,.351,.159)*(.72+.4*worn+.27*fleck),dry);
 	} else if (carved) {
-		// Planks and worn lane markings give a running start a sense of scale.
 		float plank = world.z*2.25+.03*grain;
 		float joint = abs(fract(plank+.5)-.5);
 		float board = smoothstep(.014,.024+fwidth(plank),joint);

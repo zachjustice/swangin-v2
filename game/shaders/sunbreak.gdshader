@@ -16,7 +16,6 @@ void vertex() {
 	visibility = smoothstep(.22, .67, light.w);
 }
 
-// Angular gaps between clumps of overhead leaves.
 float clumps(float x) {
 	vec2 r = fract((floor(x) + vec2(.0, 1.)) * .1031);
 	r *= r + 33.33;
@@ -38,8 +37,6 @@ void fragment() {
 	float area = 1. - smoothstep(.10, 1.22, r);
 	float amount = 0.;
 	if (visibility * area > .001) {
-		// Integrate open ray segments. Shafts need visible sky near the sun. Full
-		// cover leaves haze.
 		float jitter = fract(52.982*fract(dot(FRAGCOORD.xy, vec2(.06711,.00584))));
 		float sky = 0.;
 		float source = 0.;
@@ -58,14 +55,11 @@ void fragment() {
 		float dust = clumps(angle * 63. + TIME*.084);
 		float beam = (.63*holes+.29*bits+.08*dust);
 		beam = smoothstep(.27, .86, beam) * smoothstep(.0,.16,r);
-		// Keep the sharp shafts through branches. In open sky the sun
-		// scatters more evenly and the moon has a smooth halo.
 		beam *= 1. - mix(.59, 1., moon) * smoothstep(.70, .99, sky);
 		float aureole = .25 * exp(-r*4.1) + .24 * exp(-r*r*124.);
 		float depth = textureLod(scene_depth,SCREEN_UV,0.).r;
 		float weight = 1. - .88 * smoothstep(.0018,.011,depth);
 		weight *= 1. - smoothstep(.011,.039,depth);
-		// Limit glare on near silhouettes so the full halo builds behind them.
 		amount = aureole * (.084 + .91*source) * mix(.125, 1., weight);
 		amount += weight * area * (.039*sky + (.167*beam) * (.09+.91*source));
 		amount += weight * area * area * (.08 * beam + .026) * sky;

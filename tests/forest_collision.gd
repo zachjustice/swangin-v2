@@ -1,5 +1,4 @@
 extends SceneTree
-## Exercise the same capsule, reeling and slide response as a live match.
 
 const Grove := preload("res://scripts/grove.gd")
 const Climber := preload("res://scripts/climber.gd")
@@ -22,7 +21,6 @@ func fail_case(index: int, detail: String):
 func approach(index: int, ray: Vector3):
 	var goal: Vector3 = Grove.STATIONS[index]
 	var entry := goal + ray * 3.55 + Vector3.UP * 3.4
-	# Skip entries inside a trunk or under another limb.
 	if runner.test_move(Transform3D(Basis.IDENTITY, entry), Vector3.ZERO, null, .01, true):
 		return
 	approaches += 1
@@ -52,7 +50,6 @@ func walk(index: int, direction: Vector3):
 	fail_case(index, "blocked on the way to the lip")
 
 
-# Cross the last few metres of an 18 m/s flight with forward still held.
 func touch_down(index: int, attached := false, dashing := false):
 	var goal: Vector3 = Grove.STATIONS[index]
 	runner.spawn(goal+Vector3(0,1,1.8))
@@ -79,7 +76,6 @@ func landing_control():
 	touch_down(3)
 	var first := runner.position
 	for tick in 30:
-		# React 150 ms after reaching the eastern spur.
 		var wish := Vector3.FORWARD if tick<9 else Vector3.ZERO
 		runner.player_step(DT,wish,Vector2.ZERO,false,Vector3.ZERO,.0)
 		if not runner.grounded or runner.position.distance_to(first)>1.45:
@@ -101,8 +97,6 @@ func landing_control():
 			fail_case(0,"preserve speed for "+mode)
 
 
-# A ring on the right spot should leave time to release forward. Include
-# rails and shelters here and count only actual arrivals near the target.
 func landing_sweep(speed: float):
 	var arrivals := 0
 	var stayed := 0
@@ -140,8 +134,6 @@ func landing_sweep(speed: float):
 	print("Landing %.0f m/s  stayed %d/%d  mean drift %.2f m"%[speed,stayed,arrivals,drift/maxi(1,arrivals)])
 
 
-# A stalled winch must not store excess momentum or drag the body through
-# timber. Catch the underside, steer past the lip and climb on the same line.
 func winch(index: int, grip: Vector3):
 	var peak := .0
 	var debt := .0
@@ -177,7 +169,6 @@ func fly_under():
 					break
 
 
-# Coast past the bell after a long second swing, then jump back from rest.
 func overshoot():
 	for x: float in [-2., .6]:
 		runner.spawn(Vector3(x,2.67,-28.2))
@@ -195,7 +186,6 @@ func overshoot():
 
 
 func check():
-	# Isolate the forest so huts and chests cannot block radial walks.
 	var forest := Grove.Forest.new()
 	root.add_child(forest)
 	var anchors: Array[Vector3] = []

@@ -1,5 +1,4 @@
 #!/bin/sh
-# Create the standalone, locally signed universal app for macOS.
 set -eu
 cd "$(dirname "$0")/.."
 engine=${GODOT:-godot}

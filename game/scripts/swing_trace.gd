@@ -1,11 +1,9 @@
 extends MeshInstance3D
-## One continuous, depth-tested ribbon along the player's current flight.
-## The shader faces the ribbon and its contact mark toward the active camera.
 
 const SwingPath := preload("res://scripts/swing_path.gd")
 const Duel := preload("res://scripts/duel.gd")
-const MARK_SPACING := 4. # Metres along the flight.
-const MARK_SLOTS := 32 # 3 s at 42 m/s needs 31.
+const MARK_SPACING := 4.
+const MARK_SLOTS := 32
 var segment_count := 0
 var returning := false
 var turn_distance := .0
@@ -24,8 +22,6 @@ func _init():
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_ink.shader = preload("res://shaders/swing_trace.gdshader")
 	material_override = _ink
-	# Each pair of edges is shared with the next strip. Half steps round
-	# the bends and the quads carry the tip and distance marks.
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var spans := 2*(SwingPath.MAX_STEPS+1)
@@ -41,7 +37,6 @@ func _init():
 		for index in [0,1,2,2,1,3]:
 			strip.add_index((spans+1)*2+4*i+index)
 	mesh = strip.commit()
-	# A normal swing still takes one forecast and one draw call.
 	if "--release-preview" in OS.get_cmdline_user_args():
 		release_marker = MeshInstance3D.new()
 		release_marker.mesh = QuadMesh.new()
@@ -54,14 +49,12 @@ func _init():
 
 
 func _ready():
-	# Tether places the cable on the interpolated palm between physics steps.
 	process_priority = 1
 	set_process(release_marker!=null and rope!=null)
 	visibility_changed.connect(_clear_hidden_turn)
 
 
 func _clear_hidden_turn():
-	# Pause can hide the trace between physics steps.
 	if not is_visible_in_tree():
 		_rope_turn()
 
@@ -89,12 +82,9 @@ func _process(_dt: float):
 
 
 func prime(at: Vector3):
-	# Draw a zero-length strip behind the opening fade, alongside the
-	# tether. This keeps shader compilation out of the first swing.
 	_priming = true
 	custom_aabb = AABB(at,Vector3.ZERO).grow(1.)
 	if release_marker:
-		# The marker shader starts at zero radius.
 		release_marker.global_position = at
 		release_marker.show()
 	show()
@@ -134,7 +124,6 @@ func update_path(run: Duel):
 	blocked = hit_normal!=Vector3.ZERO and hit_normal.y<cos(hero.floor_max_angle)
 	if release_marker:
 		release_marker.visible = hero.hooked and _preview(run,flight)
-	# The mesh itself contains sample indices. Cull against the actual curve.
 	var bounds := AABB(points[0],Vector3.ZERO)
 	var marks := PackedFloat32Array()
 	var distance := .0
@@ -142,15 +131,12 @@ func update_path(run: Duel):
 		bounds = bounds.expand(points[i])
 		var length := points[i-1].distance_to(points[i])
 		var target := MARK_SPACING*(marks.size()+1)
-		# Even at full speed one sample travels at most 2.1 m.
 		if distance+length>=target:
-			# The shader's quadratic spans are centred on half steps.
 			marks.append(i-.5+(target-distance)/length)
 		distance += length
 	if returning:
 		turn_distance = distance
 		var tip := points[segment_count]
-		# Match the incoming leg and size used by the ribbon's turn glyph.
 		var radius := smoothstep(.4,1.1,points[0].distance_to(tip))
 		_rope_turn(Vector4(tip.x,tip.y,tip.z,radius),tip-points[maxi(segment_count-4,0)])
 	elif was_returning:
@@ -164,16 +150,13 @@ func update_path(run: Duel):
 	_ink.set_shader_parameter("segments",segment_count)
 	_ink.set_shader_parameter("blocked",blocked)
 	_ink.set_shader_parameter("contact",hit_normal!=Vector3.ZERO)
-	# Keep the nearest part equally bright with a shorter look-ahead.
 	_ink.set_shader_parameter("fade_steps",maxf(flight.steps,1.5/SwingPath.INTERVAL))
 	show()
 
 
-# Both marks describe the chest at first contact, never stable footing.
 func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	var hero := run.player as Duel.Climber
 	var steer := run.held_movement()
-	# With a direction held, a tracked rival can change the bearing.
 	if steer!=Vector3.ZERO and run._chase and run._chase.tracking_rival():
 		return false
 	var path := SwingPath.release(hero,steer,run._chase)
@@ -181,10 +164,9 @@ func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 		return false
 	var at := path.points[-1]
 	var impact := path.normal.y<cos(hero.floor_max_angle)
-	var radius := .023 if impact else .017 # Fraction of screen height.
+	var radius := .023 if impact else .017
 	if not _clear_mark(run,held,at,radius):
 		return false
-	# The open diamond is narrower so it fits beside a loaded line.
 	_clearance = run.get_viewport().get_visible_rect().size.y*(.028 if impact else .014)
 	release_marker.global_position = at
 	release_marker.material_override.set_shader_parameter("radius",radius)
@@ -196,7 +178,6 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 	var camera := run._camera
 	if not camera.is_position_in_frustum(at) or run._view_ray(camera.global_position,at):
 		return false
-	# Keep the diamond out of the score, prompts and aim brackets.
 	var box := camera.get_viewport().get_visible_rect()
 	var radius := box.size.y*fraction
 	var pixel := camera.unproject_position(at)
@@ -209,7 +190,6 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 		var aim := run.aim_point
 		if camera.is_position_in_frustum(aim) and pixel.distance_to(camera.unproject_position(aim))<radius+18.:
 			return false
-	# Leave the held outcome clear.
 	var tip := held.points[segment_count]
 	if (held.contact_tick or returning) and camera.is_position_in_frustum(tip):
 		var extent := .042 if returning else .023
@@ -232,7 +212,6 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 			continue
 		var chest := camera.unproject_position(other)
 		var span := chest.distance_to(camera.unproject_position(other+camera.global_basis.x))
-		# Reserve a vertical capsule so a close pass leaves room beside the shoulders.
 		var offset := (pixel-chest).abs()
 		offset.y = maxf(.0,offset.y-span*.5)
 		if offset.length()<radius+span*.6 and (run.clear_view[i] or not run._view_ray(camera.global_position,other)):

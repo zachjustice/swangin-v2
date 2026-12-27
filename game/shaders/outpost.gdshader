@@ -24,7 +24,6 @@ void vertex() {
 	local = VERTEX;
 	foreground = .0;
 	if (shelter) {
-		// Support the roof on the same side of the cut as its posts.
 		vec3 post = clamp(local,vec3(-1.58,-.1,-.789),vec3(1.57,3.4,.795));
 		vec3 bearing = mix(local,post,smoothstep(1.67,2.07,local.y));
 		foreground = dot(cut_plane,MODEL_MATRIX*vec4(bearing,1.));
@@ -40,18 +39,15 @@ void vertex() {
 		float drift = 2.12*t - q*5.26;
 		float gust = 4.03*t - q*11.3 + VERTEX.x*.48;
 		float sail = .34+.11*sin(.68*t+.41*VERTEX.x);
-		// Wear the valley side faster. Cut the centre from some hems.
 		float side = local.x-.106*q;
 		float torn = max(.0,.68*abs(hem.x)+side*hem.x)
 				+hem.y*(1.-smoothstep(.013,.53,abs(side+.04)));
-		// Ease tension up the cloth to prevent gusts from inverting short hems.
 		VERTEX.y += q*q*(1.12-.12*q)*min(torn,1.03);
 		VERTEX.z += q*q*(.15*hem.x+.13*hem.y)*sin(side*5.1+t*.94);
 		VERTEX.z += q*(sail*(.73+.54*sin(drift))+.069*sin(gust));
 		VERTEX.x += q*(.21*sin(drift*.76)+.065*cos(gust)-sail);
 		VERTEX.y += q*(sail*1.16+.11*cos(drift)+.061*cos(gust));
 		NORMAL.y += q*(.33*cos(drift)+.17*cos(gust));
-		// Bend around the seam at constant length. Rotate normals with each curl.
 		if (dot(brush_wind,brush_wind)>.0) {
 			vec2 swing = brush_wind*q;
 			float lift = 1.-sqrt(max(.0,1.-dot(swing,swing)));
@@ -69,7 +65,6 @@ void fragment() {
 	vec3 bronze = vec3(.111,.164,.157);
 	vec3 paint = tint;
 	vec3 glow = vec3(.0);
-	// U is a material index here. Project grain in the model's rest frame.
 	vec2 grain = vec2(local.x+.53*local.z,local.y-.41*local.z);
 	float layer = CLOTH_MAP;
 	float bias = .0;
@@ -84,7 +79,6 @@ void fragment() {
 		METALLIC = .71;
 		paint = bronze;
 	} else if (kind==5.) {
-		// Stripes and crest bend with the cloth, including its torn hem.
 		float v = UV.y;
 		float u = .5+(local.x/1.397+.096*sin(v*5.)*v)/(1.-.109*sin(v*3.4));
 		grain = vec2(u,v)*vec2(2.,4.);

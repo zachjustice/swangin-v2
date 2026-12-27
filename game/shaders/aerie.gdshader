@@ -6,8 +6,6 @@ uniform sampler2D high_sun : filter_linear, repeat_disable;
 uniform sampler2D low_sun : filter_linear, repeat_disable;
 uniform sampler2D ridge : source_color, filter_linear_mipmap, repeat_disable;
 
-// The painted valley is a strip, not a full sphere. Overlap the ends
-// across the rear meridian and fade into clear air at the poles.
 vec3 valley(vec2 uv, vec3 air) {
 	vec2 p = vec2(.92 * fract(uv.x + .66), (uv.y - .5) * 1.54 + .456);
 	float lod = AT_CUBEMAP_PASS ? 1.5 : .0;
@@ -17,7 +15,6 @@ vec3 valley(vec2 uv, vec3 air) {
 		scene = mix(end, scene, smoothstep(.0, .08, p.x));
 	}
 	float luma = dot(scene, vec3(.213, .715, .072));
-	// Keep the snowy ridges cool and tint the bright, west-facing clouds.
 	vec3 sunset = mix(vec3(.22, .13, .26), vec3(1.66, .73, .30), luma);
 	scene = mix(scene, sunset, light.x);
 	scene = mix(scene, vec3(.045,.12,.25) * (luma+.035), light.y);
@@ -29,7 +26,6 @@ vec3 valley(vec2 uv, vec3 air) {
 void sky() {
 	vec3 d = EYEDIR;
 	float azimuth = atan(d.x, -d.z) / TAU;
-	// Rotate the linear EXRs with the key light while the terrain stays put.
 	vec2 uv = vec2(fract(azimuth - atan(sun.x, -sun.z) / TAU + .5), SKY_COORDS.y);
 	float high = smoothstep(.325, .656, sun.y);
 	vec3 radiance = mix(texture(low_sun, uv).rgb, texture(high_sun, uv).rgb, high);
@@ -41,8 +37,6 @@ void sky() {
 	haze = mix(haze, vec3(.056,.12,.21), light.y);
 	vec3 air = mix(haze, radiance, smoothstep(.0, .58, d.y));
 	vec3 landscape = valley(vec2(azimuth, SKY_COORDS.y), air);
-	// Use the probe for indirect lighting, with a little terrain bounce.
-	// Compress the bright horizon in the view so distant grips stand out.
 	vec3 sky = AT_CUBEMAP_PASS ? mix(landscape, radiance, .79)
 			: mix(landscape, radiance / (1. + radiance), .23);
 	float alignment = dot(d, sun);
@@ -50,7 +44,6 @@ void sky() {
 	vec3 halo = mix(vec3(.99,.76,.42), vec3(.21,.41,.61), light.y);
 	sky += halo * (.25*pow(glow,14.) + .73*pow(glow,138.));
 	if (!AT_CUBEMAP_PASS) {
-		// Direct shadowed sunlight already supplies the specular highlight.
 		float disc = smoothstep(.99939,.99955,alignment);
 		sky = mix(sky, mix(vec3(5.,4.3,3.2),vec3(1.3,1.6,2.),light.y), disc);
 	}

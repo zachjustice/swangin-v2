@@ -1,6 +1,4 @@
 extends RefCounted
-## One set of values drives the local runner, the forecast and the pause menu.
-## The order here is the order of the controls in Settings.
 
 enum { TITLE, LOW, HIGH, STEP, DEFAULT, UNIT, TIP }
 const KNOBS := {

@@ -1,6 +1,4 @@
 extends RefCounted
-## Store physical keys with a side for modifiers. Keep menu keys and fixed
-## gameplay actions available while rebinding held controls.
 
 const DEFAULT_LOOK := Vector2i(KEY_CTRL,KEY_LOCATION_LEFT)
 const DEFAULT_CAST := Vector2i(KEY_ALT,KEY_LOCATION_LEFT)
@@ -19,7 +17,6 @@ static func physical(event: InputEventKey) -> Vector2i:
 	var code := event.physical_keycode if event.physical_keycode else event.keycode
 	var side := KEY_LOCATION_UNSPECIFIED
 	if code in [KEY_CTRL,KEY_ALT]:
-		# Some platforms report a single modifier without a left/right location.
 		side = KEY_LOCATION_RIGHT if event.location==KEY_LOCATION_RIGHT else KEY_LOCATION_LEFT
 	return Vector2i(code,side)
 
@@ -64,14 +61,11 @@ func restore(config: ConfigFile):
 		look = free_look
 	if not cast is Vector2i or not available(cast):
 		cast = quick_cast
-	# Old saves may already use V. Move the brake to the vacated key
-	# before restoring an explicit third binding.
 	if look!=cast:
 		assign("free_look",look)
 		assign("quick_cast",cast)
 	if stop is Vector2i and stop!=free_look and stop!=quick_cast:
 		assign("brake",stop)
-	# Keep the swapped key if an older save already used X for another action.
 	var plunge: Variant = config.get_value("bindings","dive",dive)
 	if plunge is Vector2i and plunge not in [free_look,quick_cast,brake]:
 		assign("dive",plunge)

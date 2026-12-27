@@ -1,8 +1,3 @@
-"""Build single-surface GLBs in Godot metres, +Z toward the viewer.
-
-View Paint in Blender's Solid mode. Motion stores surface type in U.
-Blender V is 1 − weight, so Godot V equals weight.
-"""
 from functools import lru_cache
 from math import cos, sin, pi, tau, sqrt
 from pathlib import Path
@@ -38,7 +33,6 @@ def save(name):
 def paint(color):
     if type(color) != str:
         return color
-    # Linear RGB stored in the glTF color stream.
     return tuple((int(color[i:i+2], 16)/255+.055)**2.4/1.055**2.4 for i in (0, 2, 4))
 
 
@@ -89,7 +83,6 @@ class Form:
         def point(u, v):
             radius, height = profile[round(v*(len(profile)-1))]
             return center + axis*height + (e*cos(u*tau)+f*sin(u*tau))*max(radius, .0001)
-        # Walk profile from base up. Normals look outward.
         self.grid(segments, len(profile)-1, point, color, family, weight, loop_u=True)
 
     def orb(self, center, radii, color, family=MATTE, steps=12, rings=7, weight=0):
@@ -125,7 +118,6 @@ class Form:
         self.grid(sides, len(pts)-1, point, color, family, weight, loop_u=True)
 
     def bake_contacts(self, mesh, radius, samples=30):
-        """Bake close ambient shadow into linear colors for distant props."""
         tree = BVHTree.FromPolygons(self.points, self.faces)
         directions = []
         for i in range(samples):
@@ -152,7 +144,6 @@ class Form:
             self.colors[v.index] = tuple(x*(.12+.88*occ) for x in albedo)+(1.,)
 
     def export(self, offset=(0, 0, 0), contact_radius=None):
-        # Weld loops for smooth normals and Godot’s automatic silhouette LODs. Keep one material.
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.points, [], self.faces)
         mesh.update()

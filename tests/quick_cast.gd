@@ -1,7 +1,4 @@
 extends SceneTree
-## Replay directional casts in the live arena. --sweep prints the full matrix
-## for a before/after comparison, --sides tests lateral transfers, --live
-## enables opponents and --cost times switches.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
@@ -68,8 +65,6 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 			await physics_frame
 		pad.move(Vector2(-deg_to_rad(angle)/PIXEL,.0))
 	elif speed:
-		# Controlled approach velocity before casting. Transfers above use
-		# only the momentum earned by the running swing and dash.
 		hero.velocity = Basis(Vector3.UP,yaw)*Vector3.FORWARD*speed
 	var entering := hero.velocity.length()
 	var from := hero.chest()
@@ -118,8 +113,6 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 			_expect(entering>20. and rise>0 and drift<advance*.1,"redirect a fast handoff before the lip "+label)
 		elif switch:
 			_expect(advance>22.,"clear the near branch on the second swing")
-		# On the fork a tempting early cue still led into the same wall.
-		# A replacement must clear it through the whole comparison.
 		if site==2:
 			_expect(not first,"keep the fork route clear after the release cue")
 			if dash or speed==25.:
@@ -141,7 +134,6 @@ func _manual(site: int):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
-# Interrupt a turning transfer while its pull is still arriving.
 func _interrupt(site: int, turn: int, recast: int, delay: int, key: Key):
 	await _start(site,.0)
 	pad.key(KEY_ALT,true)
@@ -240,7 +232,6 @@ func _play():
 		await _cast(1,-20,KEY_W,3,18.)
 		await _cast(2,20,KEY_W,7,18.)
 		await _cast(2,20,KEY_W,7,25.)
-		# A clear but sideways catch once cost 13 m for a one-degree turn.
 		var previous := Vector3.INF
 		for angle in range(10,21):
 			await _cast(2,angle,KEY_W,7,.0,21,true)
@@ -253,8 +244,6 @@ func _play():
 		await _cast(0,20,KEY_E)
 		await _cast(0,20,KEY_W,7,.0,38)
 		await _cast(0,-20,KEY_W,7,.0,21,true)
-		# The first three routes can slide past the edge. The late yellow
-		# transfer stays on top for the contact tick and 30 further ticks.
 		await _cast(0,-20,KEY_E,7,.0,38,false,0)
 		await _cast(0,20,KEY_D,7,.0,38,false,0)
 		await _cast(2,20,KEY_A,7,.0,38,false,0)

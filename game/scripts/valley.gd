@@ -1,5 +1,4 @@
 extends Node3D
-## Blend sky, haze and key light smoothly to keep ropes and rivals readable.
 
 signal lighting(haze: Color, energy: float, phase: Vector3)
 
@@ -34,8 +33,6 @@ func _ready():
 	sky.set_shader_parameter("ridge",preload("res://assets/sky/ridge.png"))
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
-	# The sun moves throughout each crossing. Filter a small cubemap on
-	# changes only, with no camera position or time input in the sky shader.
 	environment.sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	environment.sky.sky_material = sky
@@ -45,8 +42,6 @@ func _ready():
 	environment.ssr_enabled = true
 	environment.ssr_max_steps = 24
 	environment.ssr_depth_tolerance = .18
-	# Resolve small moving contacts between boots, ropes and planks. The
-	# deck atlas and cascaded sun shadows cover offscreen occluders.
 	environment.ssao_enabled = true
 	environment.ssao_radius = .52
 	environment.ssao_intensity = 1.65
@@ -64,7 +59,6 @@ func _ready():
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	# Keep the nearest flight and the next bough legible against the mist.
 	environment.fog_depth_begin = 16.
 	environment.fog_depth_end = 145.
 	environment.fog_depth_curve = 1.42

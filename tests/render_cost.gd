@@ -1,5 +1,4 @@
 extends SceneTree
-## Freeze play, vary one setting, warm pipelines, time Metal and restore the baseline.
 
 const Game := preload("res://scripts/canopy.gd")
 const FRAMES := 68

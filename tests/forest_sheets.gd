@@ -1,6 +1,4 @@
 extends SceneTree
-## Make the visual review boards from 1280 by 720 in-engine captures.
-## Run forest_review.gd -- --lineup and -- --arena, then forest_nursery.gd.
 
 const SOURCE := "res://../build/forest/"
 const TARGET := "res://../docs/review/"
@@ -61,7 +59,6 @@ func plants():
 			var crop := Rect2i(middle - Vector2i.ONE * (SIZE / 2), Vector2i.ONE * SIZE)
 			var column := (plant % 2) * ANGLES + i % ANGLES
 			output.blit_rect(source, crop, Vector2i(column, plant / 2) * (SIZE + GAP))
-	# The last tile shows the same species together in gameplay light.
 	var survey := frame("arena/edge").get_region(Rect2i(0, 245, 1280, 424))
 	survey.resize(SIZE * 3 + GAP * 2, SIZE, Image.INTERPOLATE_LANCZOS)
 	output.blit_rect(

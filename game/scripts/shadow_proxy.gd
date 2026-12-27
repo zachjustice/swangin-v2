@@ -1,5 +1,4 @@
 extends RefCounted
-## Batch the two porches into a single depth mesh. Preserve visible detail.
 
 var _geometry := SurfaceTool.new()
 var _box := BoxMesh.new()

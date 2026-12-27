@@ -1,8 +1,4 @@
 extends SceneTree
-## Fly from under the fork to each low catch. Run at 60 Hz. --timing varies
-## the correction, --sweep varies the approach, --combined varies both.
-## Add --bots to keep rivals active.
-## With a renderer, --mask measures actual screen coverage through the foliage.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
@@ -31,8 +27,6 @@ func expect(ok: bool, label: String):
 		failed = true
 
 
-# A collision ray alone passes through the leaves. Test the uncut leaf cards
-# too, conservatively ignoring gaps in their alpha masks and motion in wind.
 func clear(point: Vector3) -> bool:
 	if not lens.is_position_in_frustum(point) or world.session._view_ray(lens.position,point):
 		return false
@@ -50,8 +44,6 @@ func opening(center: Vector3, across: Vector3) -> bool:
 	return visible>=6
 
 
-# A test-only depth-tested panel occupies the opening over the moss. Count
-# samples in the rendered frame, including any occlusion by the player or HUD.
 func make_panel():
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(2.4,1.7)
@@ -93,8 +85,6 @@ func approach(site: int, delay: int, goal := Goal.LAND, speed := 18., degrees :=
 	for tick in 40:
 		await physics_frame
 
-	# Seed an outward drift. After the first tap the runner coasts wide
-	# unless the player steers back in time. Preserve the same time of flight.
 	var center: Vector3 = Canopy.Grove.STATIONS[site]
 	var yaw := deg_to_rad(degrees)+(.0 if site==BLUE else PI)
 	var forward := Basis(Vector3.UP,yaw)
@@ -141,7 +131,7 @@ func approach(site: int, delay: int, goal := Goal.LAND, speed := 18., degrees :=
 			if opening(center,forward.x):
 				streak += 1
 				if streak==6 and first<0:
-					first = tick+2-streak # Frames are numbered from one.
+					first = tick+2-streak
 			else:
 				streak = 0
 				obscured += 1
@@ -175,8 +165,6 @@ func approach(site: int, delay: int, goal := Goal.LAND, speed := 18., degrees :=
 	return path
 
 
-# The high bough above the yellow porch pins a manually aimed camera to
-# eye height. The shoulder opening used to leave a leaf across the reticle.
 func close_aim():
 	world.start(false)
 	for brain in world.session._brains:
@@ -253,21 +241,18 @@ func play():
 			world._select_view(Canopy.Chase.SwingView.STEADY)
 			hero.tuning.current_path = true
 			if site==YELLOW:
-				await approach(site,30) # A late turn used to move the eye 4 m in a tick.
+				await approach(site,30)
 				await approach(site,39,Goal.MISS)
-				# Late diagonal corrections can overshoot an otherwise visible landing.
 				await approach(site,31,Goal.LAND,12.,10)
 				for angle in [5,10,20]:
 					await approach(site,31,Goal.LAND,18.,angle)
 				await approach(site,31,Goal.LAND,25.,-10)
-				# One tick earlier, the boom skims the underside of the porch.
 				for angle in [-6,-5]:
 					await approach(site,39,Goal.MISS,25.,angle)
 				await approach(site,40,Goal.MISS,25.,-5)
 			else:
-				await approach(site,25,Goal.LAND,18.,75) # Clear side approach to the same limb.
+				await approach(site,25,Goal.LAND,18.,75)
 				await approach(site,31,Goal.LAND,25.,10)
-				# A glancing slide and a clean miss pass the same inside sprig.
 				await approach(site,39,Goal.GRAZE,25.,18)
 				await approach(site,40,Goal.MISS,25.,20)
 	if panel:

@@ -1,6 +1,4 @@
 extends Node3D
-## Active ragdoll with angular velocity, limits and a spring per joint. The controller
-## drives the hip.
 
 const PELVIS := Vector3(0, 0.47, 0)
 const Tumble := preload("res://scripts/tumble.gd")
@@ -53,7 +51,6 @@ func drive(
 ) -> Basis:
 	var a: Vector3 = angle[key]
 	var w: Vector3 = omega[key]
-	# Implicitly damped angular spring, with inertial torque from the parent.
 	var f := frequency * dt
 	w += (goal - a) * frequency * f + inertia * dt
 	w /= 1.0 + 1.24 * f + f * f
@@ -183,7 +180,6 @@ func _physics_process(dt):
 	previous_basis = actor.global_basis
 
 
-# Apply impacts to joint velocities. The capsule carries the mass so hands and feet cannot snag.
 func deflect(key: String, tip: Vector3, radius: float):
 	var pivot: Node3D = parts[key]
 	var arm: Vector3 = pivot.global_basis * tip

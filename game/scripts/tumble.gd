@@ -1,5 +1,4 @@
 extends Node3D
-## On KO, six world-space bodies inherit the puppet’s joint origins and rest transforms.
 const CENTERS := {
 	"Body": Vector3(0, 0.27, 0),
 	"Head": Vector3(0, 0.34, 0),

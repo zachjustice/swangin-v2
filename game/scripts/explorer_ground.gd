@@ -1,5 +1,4 @@
 extends RefCounted
-## Shift weight uphill and fit each sole to the visible surface.
 
 const UP := Vector3.UP
 const SOLE := .107
@@ -54,13 +53,11 @@ func _sample(rig: Node3D, at: Vector3) -> Vector3:
 			hit = skin
 			hit.position += origin
 	if not hit:
-		# Let an unsupported boot drop below the edge.
 		return Vector3(-.29,-.092,0.)*_weight
 	if hit.normal.y<.515:
 		return Vector3.ZERO
 	var n: Vector3 = rig.global_basis.inverse()*hit.normal
 	var height: float = hit.position.y-at.y
-	# Limit travel over small steps. On steep bark, allow for the rotated sole.
 	var step := Vector3(n.z,height,-n.x).limit_length(.48)
 	var tilt := Vector2(n.z,-n.x).limit_length(.666)
 	height += (SOLE/n.y-SOLE-.002)*_weight

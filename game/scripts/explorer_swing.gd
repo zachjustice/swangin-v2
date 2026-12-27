@@ -1,5 +1,4 @@
 extends RefCounted
-## Presentation only. Time the leg drive from motion under the anchor.
 
 const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
@@ -51,8 +50,6 @@ func follow(actor: Actor, handoff: float, hold: float, release: float, lift: flo
 	brace = move_toward(brace,float(braking),dt*8.)
 	contact = clampf(contact+(dt if actor.grounded else -3.*dt),.0,.18)
 	transfer = sin(PI*handoff) if flying and handoff<1. else .0
-	# Throw the right shoulder past the hip, then let the glove take
-	# the load as the rest of the body falls behind it.
 	if flying:
 		var throw := smoothstep(.0,.098,hold)*(1.-smoothstep(.104,.227,hold))
 		var settle := smoothstep(.114,.24,hold)*(1.-smoothstep(.253,.419,hold))
@@ -74,9 +71,6 @@ func follow(actor: Actor, handoff: float, hold: float, release: float, lift: flo
 		if v.y<-.45 and _elapsed>.24:
 			_elapsed = INF
 			trail = running*smoothstep(.0,2.2,-v.y)
-			# The low point is where horizontal travel passes the anchor.
-			# Project the remaining distance onto the actual turn direction,
-			# so a long arc and a short arc have the same kick duration.
 			var ahead := span.dot(flat)/maxf(1.,flat.length_squared())
 			if running>0. and ahead>=.0 and ahead<=WINDUP and lift>0. \
 					and actor.rope_length<=span.length()+.04 and handoff>=1.:
@@ -91,22 +85,18 @@ func follow(actor: Actor, handoff: float, hold: float, release: float, lift: flo
 		_anchor = Vector3.INF
 		_elapsed = INF
 		if free and release>.0:
-			# Carry the high knee through the release before reaching down.
 			opening = rise*(1.-smoothstep(.13,.38,release))
 	load = move_toward(load,trail,dt*9.)
 	kick = move_toward(kick,drive,dt*15.)
 	rise = move_toward(rise,opening,dt*8.)
 
 
-# Once a slack line leaves the weight on the boots, fit the visible
-# stance to the bark independently of the suspended collision pose.
 func settle(actor: Actor, frame: Basis, speed: float, dt: float):
 	var still := actor.grounded and speed<.5
 	var slack := still and actor.hooked and actor.rope_length>actor.chest().distance_to(actor.anchor)+.12
 	toe_time = maxf(.0,toe_time-dt)
 	if not slack and _stance_time==.0:
 		return
-	# Keep the boot down while grip and floor tilt catch up after letting go.
 	if slack:
 		_release = .37
 	elif still and not actor.hooked:
@@ -124,7 +114,6 @@ func settle(actor: Actor, frame: Basis, speed: float, dt: float):
 
 
 func toe_off(previous: Transform3D, target: Transform3D, dt: float) -> Transform3D:
-	# Bound toe travel as the sole rolls from the slope into the air.
 	var turn := previous.basis.get_rotation_quaternion().angle_to(target.basis.get_rotation_quaternion())
 	var travel := previous.origin.distance_to(target.origin)+.21*turn
 	var weight := maxf(travel/(12.*dt),turn/(28.*dt))
@@ -134,15 +123,12 @@ func toe_off(previous: Transform3D, target: Transform3D, dt: float) -> Transform
 func landing_step(boot: Vector3, side: float, leading: bool) -> Vector3:
 	if rim==.0:
 		return Vector3(side*.19,.11,-.245) if leading else Vector3(side*.205,.245,.185)
-	# When travelling sideways the nearest boot may be behind the hips.
 	if boot.z*rim>.19:
 		return Vector3(side*.165,.236,.32*rim)
 	return Vector3(side*.20,.287,-.15*rim)
 
 
 func ankle(at: Vector3, side: float, leading: bool, tension: float) -> Vector3:
-	# Gather the knees gradually as the line tightens. The leading boot
-	# still clears the trunk before extending through the bottom.
 	var draw := smoothstep(.12,.94,tension)
 	var trailing := Vector3(side*.225,.365+.184*draw,.094-.126*draw)
 	if not leading:

@@ -1,5 +1,4 @@
 extends RefCounted
-## One draw per species per tree. Keep sedges at the rim and other ground cover low.
 
 const Sweep := preload("res://scripts/forest_sweep.gd")
 const Plants := preload("res://scripts/forest_plants.gd")
@@ -82,14 +81,12 @@ func _put(kind: String, p: Vector3, direction: Vector3, size: float, roll := 0.,
 
 
 func _groundcover(deck: Landing, slot: int):
-	# Wind-blown litter gathers by the side rails. Clear the center for landing.
 	for sign_x: float in [-1., 1.]:
 		var side := deck.side * sign_x
 		for aft: float in [-1., 1.]:
 			var bank := deck.along * aft
 			var edge := deck.origin + side * rng.randf_range(2.6, 3.4) + bank * (deck.REACH - .3)
 			if slot == 0 and aft < .0 and sign_x < .0:
-				# The hut takes up this corner. Let ivy trail from the rear beam.
 				for i in 4:
 					var at := deck.along * (-deck.REAR - .05) + side * (2.17 + .38 * i)
 					_put("ivy", at, bank, rng.randf_range(.48, .91), .18, -.18)
@@ -113,7 +110,6 @@ func _groundcover(deck: Landing, slot: int):
 
 
 func _clump(foot: Vector3, face: Vector3, size: float):
-	# Short tufts backed against a sill, with a few wisps in the lee.
 	var across := face.cross(Vector3.UP)
 	_put("soil", foot, face, size * .83)
 	_put("grass", foot, face, size)
@@ -143,7 +139,6 @@ func _soil(tree: Sweep, deck: Landing):
 
 
 func _hanging(arm: Sweep):
-	# Seating roots directly on the curved bark keeps moss and grass in step.
 	for i in range(4, arm.rows.size() - 3, 2):
 		var width := arm.rows[i].radius
 		if width < .6:

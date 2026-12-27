@@ -1,6 +1,4 @@
 extends CompositorEffect
-## Transparent cues like the flight path have no velocity of their own.
-## Blur the opaque scene first so they never inherit the motion behind them.
 
 const SHADER := preload("res://shaders/motion_blur.glsl")
 const FORMAT := RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
@@ -36,7 +34,6 @@ func _prepare():
 
 func _notification(what):
 	if what == NOTIFICATION_PREDELETE and is_instance_valid(_device):
-		# Shader dependents (pipeline and uniform sets) are released together.
 		if _shader.is_valid():
 			_device.free_rid(_shader)
 		if _sampler.is_valid():
@@ -44,7 +41,6 @@ func _notification(what):
 
 
 func reset():
-	# Order camera cuts with the draws queued on the rendering thread.
 	if _device:
 		RenderingServer.call_on_render_thread(_mark_cut)
 
@@ -74,7 +70,6 @@ func _render_callback(stage: int, data: RenderData):
 	var size := buffers.get_internal_size()
 	if size.x <= 0 or size.y <= 0:
 		return
-	# Owned by the viewport and automatically recreated on resize or AA changes.
 	if not buffers.has_texture(&"motion_blur", &"result"):
 		if buffers.get_texture_format(&"render_buffers", &"color").format != FORMAT:
 			return

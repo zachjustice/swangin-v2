@@ -1,5 +1,4 @@
 extends Node3D
-## Follow the palm. Reuse one bendable cylinder for casts, taut swings and slack rope.
 
 const Climber := preload("res://scripts/climber.gd")
 const Explorer := preload("res://scripts/explorer.gd")
@@ -36,7 +35,6 @@ static func glint(parent: Node3D, size: float) -> MeshInstance3D:
 func setup(subject: Climber, puppet: Explorer):
 	actor = subject
 	rig = puppet
-	# Match rope visibility to the current lens and rig on the same tick.
 	process_physics_priority = 18
 	var cable := CylinderMesh.new()
 	cable.radial_segments = 9
@@ -82,7 +80,6 @@ func setup(subject: Climber, puppet: Explorer):
 
 
 func _prime():
-	# Warm cable, shadow and glint pipelines during the opening fade to avoid a hitch.
 	_priming = true
 	rope.position = actor.chest()
 	rope.set_instance_shader_parameter("spool",1.)
@@ -106,8 +103,6 @@ func obscure(amount: float):
 func _physics_process(dt: float):
 	if _priming:
 		return
-	# A directional transfer fires the next line without an unhooked frame.
-	# Track the catch even when a steep camera temporarily fades the climber.
 	if actor.hooked:
 		if actor.anchor!=_tip:
 			_time = 0.
@@ -131,8 +126,6 @@ func _process(_dt: float):
 	var travel := minf(1.,_time/SHOT)
 	var line := (actor.anchor-hand)*travel
 	var extent := maxf(.001,line.length())
-	# The hand sits above the chest on a loaded line. That reach isn't
-	# spare rope. Measure slack from the same attachment as the swing.
 	var span := actor.anchor.distance_to(actor.chest())*travel
 	var sag := clampf((actor.rope_length-span)*.23,0.,1.5)*travel
 	var axis := line/extent

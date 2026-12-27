@@ -1,5 +1,4 @@
 extends Node3D
-## Two kites hunt below the ridge flock. Sample paths by distance in metres.
 
 const KITE := preload("res://assets/models/red_kite.glb")
 const PLUMAGE := preload("res://shaders/kite.gdshader")
@@ -94,7 +93,6 @@ func _fly(bird: Flight,dt: float):
 	var speed := bird.speed*(1.-lead.y*.28)
 	var left := back.direction_to(current)
 	var right := current.direction_to(next)
-	# Bank into the curve according to centripetal acceleration.
 	var roll := atan2(left.cross(right).y*speed*speed,21.)
 	bird.bank = lerpf(bird.bank,clampf(roll,-.83,.83),1.-exp(-dt*5.8))
 	bird.t = fposmod(bird.t+dt*speed,path.get_baked_length())

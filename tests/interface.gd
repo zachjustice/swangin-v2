@@ -1,5 +1,4 @@
 extends SceneTree
-## Check menus and pointer hits on a display at --fixed-fps 60. Pass -- --current to skip resizing.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const CaptureInput := preload("./capture_input.gd")
@@ -295,7 +294,6 @@ func tour(capture_profiles: bool):
 	await process_frame
 	click(1)
 	await shot("restart",Page.PLAY,30)
-	# Check three-digit scores on both the live strip and the results table.
 	check(game.session.target==100,"long round target")
 	game.session.scores.assign([98,99,91,93])
 	game.session.falls.assign([100,106,98,105])

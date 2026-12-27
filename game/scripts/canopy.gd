@@ -117,7 +117,6 @@ func _mount_arena():
 
 
 func _switch_arena(next: Grove):
-	# Only one map may contribute collisions, lights and camera exclusions.
 	remove_child(arena)
 	arena.queue_free()
 	arena = next
@@ -140,7 +139,6 @@ func _dress_cast():
 	for i in range(1, rigs.size()):
 		var rival := rigs[i]
 		var usual: String = Explorer.COSTUMES[rival.actor.name].species
-		# The panda fills the open spot when the ranger picks a rival's animal.
 		rival.set_species("panda" if book.species == usual else usual)
 
 
@@ -257,7 +255,6 @@ func _return(index: int):
 
 
 func _process(dt: float):
-	# Expand the far plane behind the opaque respawn fade to spread rendering cost.
 	var step := mini(roundi(_reveal*60.),OPEN_VIEW.size()-1)
 	camera.far = OPEN_VIEW[step]
 	hud.fade = 1.
@@ -276,7 +273,6 @@ func pause(value: bool):
 		hud.fade = .0
 		camera.far = OPEN_VIEW[-1]
 	if value:
-		# Path settings can change while the simulation is stopped.
 		trace.hide()
 	else:
 		session.resume_inputs()
@@ -311,8 +307,6 @@ func _physics_process(dt: float):
 		_launched = null
 	var flight := _launched.chest() if _launched else Vector3.INF
 	arena.outposts.track_player(camera.position,hero.chest(),flight)
-	# Movement, camera and shelter cutaways have advanced since the input
-	# step. Display the grip the next mouse press will actually reach.
 	if session.state==Duel.ACTIVE and session.intro<=.0:
 		session._update_aim()
 	trace.update_path(session)
@@ -341,8 +335,6 @@ func _physics_process(dt: float):
 			_aura[i] = aura
 			for surface: MeshInstance3D in rig.skeleton.get_children():
 				surface.set_instance_shader_parameter("protection",aura)
-		# Player yaw already follows the view. Keep the rig's eyes on the
-		# target without also pivoting the hips toward an assisted grapple.
 		rig.tracking = i==0 and session.lock_index>0 and not session.free_look
 		if portrait:
 			rig.focus = camera.position+Vector3(-.06,.05,0.)

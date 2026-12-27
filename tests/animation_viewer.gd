@@ -1,5 +1,4 @@
 extends "../tools/animations.gd"
-## Deliver gestures through the viewport, including control hit testing.
 
 func _run():
 	root.size = Vector2i(1280,720)

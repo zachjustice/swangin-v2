@@ -14,7 +14,6 @@ void vertex() {
 }
 
 void fragment() {
-	// MSAA extrapolates colour on thin strata. Blend toward the cut plane to prevent streaks.
 	vec3 plane = cross(dFdx(p),dFdy(p));
 	plane *= inversesqrt(max(.000000001,dot(plane,plane)));
 	plane *= sign(dot(plane,facing));
@@ -24,7 +23,6 @@ void fragment() {
 	vec3 cliff = mix(vec3(.151,.199,.219),vec3(.39,.369,.311),smoothstep(.023,.49,COLOR.r));
 	vec3 surface = mix(cliff,vec3(.224,.41,.162),grass);
 	ALBEDO = surface*(.56+.44*smoothstep(-54.,.0,p.y));
-	// Blue air gathers on the shaded foot of the watchtower cliff.
 	if (sunset.w > 0.) {
 		float shade = 1.-smoothstep(-.38,.41,dot(face,sunset.xyz));
 		float depth = 1.-smoothstep(-24.,-1.,p.y);

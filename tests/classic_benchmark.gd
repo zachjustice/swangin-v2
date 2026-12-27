@@ -1,7 +1,6 @@
 extends SceneTree
 
 
-## Wall-clock frame times. Use with --disable-vsync and no video encoder.
 func _initialize():
 	measure.call_deferred()
 

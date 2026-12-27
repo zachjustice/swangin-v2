@@ -1,12 +1,8 @@
 extends SceneTree
-## Fixed input traces for Three Oaks. Run at 60 Hz with --no-save.
-## Add --live for three bots, --hidden for no path, --capture for paired frames.
-## Crossing also has --early-return to yellow and --late-return onto the fork.
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
 const CaptureInput := preload("./capture_input.gd")
 const STATIONS := Canopy.Grove.STATIONS
-# Recast at this tick after turning the view by the specified degrees.
 const RECAST := {"transfer":Vector2i(38,-20),"pivot":Vector2i(38,90),
 	"interrupt":Vector2i(38,90),
 	"shelf":Vector2i(38,20),"outer":Vector2i(38,-20),
@@ -63,8 +59,6 @@ func _check(ok: bool, reason: String):
 		failed = true
 
 
-# Use the same external view on both builds. Stay clear of the porch
-# on takeoff and keep the climber in sight through the fork and return.
 func _external_offset() -> Vector3:
 	match route:
 		"attack": return Vector3(4.94,1.6,-2.85)
@@ -89,7 +83,6 @@ func _prepare():
 	offset = _external_offset()
 	run.bot_random.seed = 2 if return_shift>0 else 16
 	if route=="attack":
-		# Enter from the title using the same opening as the match recorder.
 		return
 	world.start(false)
 	if not live:
@@ -178,8 +171,6 @@ func _prepare():
 func _input_tick(f: int):
 	match route:
 		"crossing":
-			# The two 7-tick taps on each leg are fixed at the baseline
-			# rise +12. Never adapt the input to the build being measured.
 			f = _crossing_tick(f)
 			match f:
 				0,325: pad.key(KEY_ALT,true)
@@ -193,7 +184,6 @@ func _input_tick(f: int):
 			if f==(87 if route=="release" else 70):
 				pad.mouse(MOUSE_BUTTON_LEFT,false)
 		"loaded":
-			# Transfer from the two-handed load, then interrupt the new grip.
 			match f:
 				0: pad.mouse(MOUSE_BUTTON_LEFT,true)
 				63:
@@ -253,7 +243,6 @@ func _input_tick(f: int):
 			elif route=="rim":
 				if f in [16,34]: pad.key(KEY_W,f==16)
 			elif route in ["glance","retry"]:
-				# Try a second press 110 ticks after the jump.
 				if f in [17,29]: pad.key(KEY_W,f==17)
 				if route=="retry" and f in [125,149]: pad.key(KEY_W,f==125)
 			else:
@@ -263,8 +252,6 @@ func _input_tick(f: int):
 		"attack":
 			if f<352:
 				pad.demo(f)
-			# Repeat the baseline mouse sweep in pixels. Aiming at a
-			# world angle every frame would hide camera differences.
 			if f>=352 and f<413:
 				pad.move(Vector2(-19.18137,-1.763827))
 			match f:
@@ -298,8 +285,6 @@ func _input_tick(f: int):
 					if route!="curve": pad.key(KEY_ALT,false)
 
 
-# Shift every input on the way back, including the camera turn. The
-# player has already released at 197 and will not turn until at least 302.
 func _crossing_tick(f: int) -> int:
 	return f if f<280 else f-return_shift
 
@@ -314,8 +299,6 @@ func _check_crossing(f: int):
 	if tick==330:
 		_check(hero.hooked and hero.velocity.z>8.,"failed to launch back")
 	if return_shift>0 and f==519:
-		# Scoring on the way back shortens this leg. The slack rope
-		# stays attached while the player settles on the fork at 489.
 		_check(knocked_out<0 and hits==1 and stable>=31 and hero.position.distance_to(STATIONS[2])<4.,
 				"lost footing on the fork after the hit")
 	if not failed and knocked_out<0:
@@ -347,7 +330,6 @@ func _check_recast(f: int):
 		pressing = f<36
 		if f>=46:
 			key = KEY_E
-	# Alt+E selects a grip without movement or reel.
 	var axis: Vector3 = Canopy.Duel.KEYS.get(key,Vector3.ZERO) if pressing else Vector3.ZERO
 	_check(absf(wrapf(run._heading()-yaw,-PI,PI))<.001,"unexpected heading at tick %d"%f)
 	_check(run.held_movement().distance_to(Basis(Vector3.UP,yaw)*axis)<.001,
@@ -368,8 +350,6 @@ func _check_recast(f: int):
 
 func _observe(f: int):
 	if not failed:
-		# Quick Cast consumes its own Q and E. The scripted reverse inputs
-		# come after release. No drill here requests the independent air brake.
 		_check(world.session.reel_input==.0,"unexpected reel at tick %d"%f)
 		_check(not (hero.hooked and hero.air_braking),"unexpected rope brake at tick %d"%f)
 		var expected := int(route in ["fast","forkdash","cut","stop"] and f>=12)
@@ -378,8 +358,6 @@ func _observe(f: int):
 		_check(dashes==expected,"unexpected dash count at tick %d"%f)
 		_check(not world.session.free_look and (route=="attack" or world.session.lock_index<=0),
 				"unexpected camera input at tick %d"%f)
-	# Desktop focus changes can clear the jump button even in a covered
-	# capture window. Reject that take before it can count as a different arc.
 	if not failed and route in JUMP_HOLD:
 		var hold: Vector2i = JUMP_HOLD[route]
 		_check(world.session._jump_held()==(f>=hold.x and f<hold.y),"jump hold interrupted at tick %d"%f)
@@ -457,7 +435,6 @@ func _observe(f: int):
 				var side := -1. if route=="left" else 1.
 				_check(hero.hooked and side*hero.velocity.x>10.,"no outward turn")
 			if not failed:
-				# The extended turn keeps steering through and past first contact.
 				var sign_x := -1. if route=="left" else 1.
 				var right := Basis(Vector3.UP,world.session._heading()).x
 				var steering := f>=30 and (f<55 or route=="curve")
@@ -482,8 +459,6 @@ func _observe(f: int):
 
 
 func _capture(tick: int):
-	# Render twice without advancing the scene. The camera used for input
-	# is restored before the next tick, even in a covered window.
 	RenderingServer.force_draw(false)
 	var chase := root.get_texture().get_image()
 	world.hud.hide()
@@ -541,7 +516,6 @@ func _play():
 	world.session.scored.connect(func(w,_v,_at): hits+=int(w==0))
 	world.session.dashed.connect(func(i): dashes+=int(i==0))
 	await _prepare()
-	# Seeded starts need the same vulnerability as an ordinary round.
 	if route!="attack":
 		hero.protection = .0
 	hero.tuning.current_path = "--hidden" not in args
@@ -549,15 +523,12 @@ func _play():
 	var rotation_step := .0
 	for f in LENGTHS[route]:
 		_input_tick(f)
-		# Match consumes wheel movement separately from a held reel.
 		if not failed:
 			_check(world.session._wheel==.0,"unexpected wheel at tick %d"%f)
-		# Sample after the previous idle pass updated the rope from the rig.
 		await physics_frame
 		if hero.dead and knocked_out<0:
 			knocked_out = f
 		stable = stable+1 if hero.grounded and not hero.dead else 0
-		# Do not count the title, an intermediate fork touch, or a respawn.
 		var target := route not in ["attack","crossing"] or hero.position.z< -20.
 		if stable==1 and touchdown<0 and knocked_out<0 and target:
 			touchdown = f
@@ -576,8 +547,6 @@ func _play():
 			print(f," ",hero.position," v ",hero.velocity," hook ",hero.hooked," grip ",hero.grip.mode," ground ",stable," hits ",hits," dash ",dashes)
 		if saving:
 			_capture(f)
-	# Keep recording a rival hit after the test. A KO before the intended
-	# recovery always fails, even when the player has respawned by the end.
 	if live and route in ["cut","stop"]:
 		_check(knocked_out<0 or knocked_out>55,"knocked out before recovering")
 	elif not live or (route!="edge" and return_shift<=0):
@@ -605,8 +574,6 @@ func _play():
 		var side := 1. if route=="fast" else -1.
 		_check(first_wall==-1 and hero.hooked and side*hero.position.x>3.,"obstructed or off-course transfer")
 	elif route=="crossing":
-		# The ordinary live return can be intercepted. The earlier one
-		# must actually arrive, without counting the yellow respawn.
 		if not live or return_shift<0:
 			_check(knocked_out<0 and returns==0 and porch_ticks>=31,"yellow porch")
 	else:

@@ -1,5 +1,4 @@
 extends SceneTree
-## Standalone material and silhouette check for the small understory meshes.
 const Plants := preload("res://scripts/forest_plants.gd")
 const Oak := preload("res://scripts/forest_tree.gd")
 const Forest := preload("res://scripts/forest.gd")
@@ -72,7 +71,6 @@ func render():
 			display.add_child(obj)
 			var size := 2.06 / box.size[box.size.max_axis_index()]
 			if label in ["duff", "soil"]:
-				# Reject an edge-on camera for flat ground cover.
 				obj.rotation = [Vector3(.5, .0, .0), Vector3(.78, -.11, -.81), Vector3(.0, .31, .0)][
 					i % 3
 				]

@@ -1,5 +1,4 @@
 extends Node3D
-## Three individually drawn oaks share the sweep, leaf and collision builders.
 
 const Giant = preload("res://scripts/forest_giant.gd")
 const Batch = preload("res://scripts/forest_mesh.gd")
@@ -41,8 +40,6 @@ func build(index: int, seed_value: int, materials: Dictionary, anchors: Array[Ve
 		limbs.append(arm)
 		_root_shadow(trunk, arm)
 		for knot: int in design[1]:
-			# Aim a few centimetres inside a triangle. Rays exactly through
-			# a shared vertex can miss both faces at an oblique angle.
 			var i := knot * arm.subdivisions
 			var j := arm.columns / 2
 			var edge := arm.rows[i].rim[j]
@@ -54,16 +51,12 @@ func build(index: int, seed_value: int, materials: Dictionary, anchors: Array[Ve
 	Garden.new().populate(self, trunk, landing, limbs, materials.plants, palette, seed_value, slot)
 	for limb in limbs:
 		limb.bake(bark, 4, .17)
-		# The rendered top and the footing agree down to the last curled tip.
 		limb.collide(faces, 1)
-	# Extend the lowest ring into the basin without shifting the carved bark
-	# or attachment points along the rest of the trunk.
 	var base := trunk.rows[0]
 	base.arc -= Giant.ROOT_DROP
 	for j in trunk.columns:
 		base.rim[j].y -= Giant.ROOT_DROP
 	trunk.bake(bark, 8, .16)
-	# Manual shots, sliding feet and tree jumps need the same bark contour.
 	trunk.collide(faces, 1)
 	_draw(materials, landing)
 
@@ -76,14 +69,11 @@ func _sweep(design: Array, stem: bool) -> Sweep:
 		points.append(Vector3(p.x, y, p.z) - position)
 		radii.append(p.w)
 	var shape := Sweep.Kind.TRUNK if stem else Sweep.Kind.LIMB
-	# Geometry must not shift when the leaf or plant population changes.
 	var phase := .0 if stem else fposmod(design[0].x * 1.21 + design[1].y * .48, TAU)
 	if stem:
 		phase = rng.randf_range(.0, TAU)
 	var curve := Sweep.new(points, radii, shape, phase, 40 if stem else 24, 5 if stem else 4)
 	if not stem:
-		# Keep the limb broad and gently cambered underfoot. A level transverse
-		# section prevents an inside corner turning into a wall on tight bends.
 		for row in curve.rows:
 			row.side = row.tangent.cross(Vector3.UP).normalized()
 			row.up = Vector3.UP
@@ -98,8 +88,6 @@ func _sweep(design: Array, stem: bool) -> Sweep:
 
 
 func _root_shadow(trunk: Sweep, arm: Sweep):
-	# Let the underside of each large bough cast a cool pocket at its collar,
-	# including in flat light and outside the shadow cascades.
 	var foot := arm.rows[0]
 	var index := 0
 	var closest := INF
@@ -125,8 +113,6 @@ func _root_shadow(trunk: Sweep, arm: Sweep):
 func _sprays(arm: Sweep, limb: int):
 	var tip := arm.rows[-1]
 	var facing := tip.tangent.slide(Vector3.UP).normalized()
-	# Let the low shoots and shoulder tips turn outwards. Preserve the wedge
-	# of open sky between each porch and the free end of the fork.
 	var away := Vector3.BACK if slot == Giant.Site.WEST else Vector3.FORWARD
 	var outlying := slot != Giant.Site.FORK and limb in [2,3]
 	if outlying:
@@ -136,18 +122,12 @@ func _sprays(arm: Sweep, limb: int):
 	var spread := rng.randf_range(1.26, 2.03) * (.77 if outlying else 1.)
 	var turn := .91 if outlying else 1.37
 	if slot == Giant.Site.FORK and limb == 0:
-		# Turn the last spray toward open air. Leave daylight all the way
-		# to the west porch, even when viewed across both trees.
 		facing = (Vector3.RIGHT - Vector3.BACK * .86).normalized()
 		spread *= .77
 		turn = .93
-	# Hang the side shoots below both low catches. A shoot at eye level
-	# can force a camera detour just as the climber plants on the rim.
 	var low := outlying and limb == 3
 	var tip_spread := spread
 	if low and slot == Giant.Site.EAST:
-		# The eastern tip points straight at the fork. Fan the foliage
-		# either side of the landing and keep its central tuft small.
 		facing = away
 		turn = 1.51
 		tip_spread *= .30
@@ -158,16 +138,12 @@ func _sprays(arm: Sweep, limb: int):
 		var dir := facing.rotated(Vector3.UP, s * turn)
 		var rise := .83 if s < .0 else .46
 		_shoot(start, dir, rng.randf_range(.53, 1.12) * spread, -.73 if low else rise)
-	# Small offshoots follow bends and break the silhouette near the trunk.
 	var count := 2 if arm.rows.size() > 21 else 1
 	for i in count:
 		var k := roundi((.31 + i * .29) * arm.rows.size())
 		var sign_x := 1. if (limb + i + slot) % 2 else -1.
-		# Keep the inside sprig near the stem. It used to catch the camera
-		# as the climber slid past the eastern rim on a diagonal approach.
 		if low and slot == Giant.Site.EAST and i == 0:
 			k = roundi(.20 * arm.rows.size())
-		# Keep the starting sightline to the duel on the fork open.
 		if slot == Giant.Site.FORK and limb == 0 and i == 1:
 			k = roundi(.73 * arm.rows.size())
 			sign_x = -1.
@@ -175,12 +151,10 @@ func _sprays(arm: Sweep, limb: int):
 		var side := arm.rows[k].side * sign_x
 		var dir := (side + arm.rows[k].tangent * .38).slide(Vector3.UP).normalized()
 		var strength := rng.randf_range(.89, 1.71)
-		# Keep the outer sprig clear of the drop beside each low bough.
 		if low and i == 1:
 			strength *= .33
 		if slot == Giant.Site.FORK and limb < 2:
 			strength *= .73
-		# Leave the camera room to follow a high catch around the trunk.
 		if slot == Giant.Site.FORK and limb == 4 and i == 0:
 			strength *= .66
 		_shoot(point - side * .21, dir, strength, rng.randf_range(.34, 1.19))
@@ -201,16 +175,12 @@ func _shoot(start: Vector3, facing: Vector3, scale_by: float, rise: float):
 
 
 func _understory(trunk: Sweep):
-	# Dense pockets of sunlit leaves frame the quieter wood below each crown.
-	# Keep the handful nearest the routes close to the stem.
 	for k in [12,15,18,21,23,26,28,30,32,34,35,36]:
 		var row: int = k
 		var phi := row * 2.37 + slot * .73
-		# Nest this spray under the high bough, clear of the climb above the fork.
 		if slot == Giant.Site.FORK and row == 26:
 			row = 25
 			phi = -.4
-		# Lift the next shoot above the turn around the back of the fork.
 		elif slot == Giant.Site.FORK and row == 28:
 			row = 32
 		var dir := Vector3(cos(phi),.0,sin(phi))
@@ -238,14 +208,12 @@ func _draw(materials: Dictionary, landing: Landing = null):
 	body.name = "Heartwood"
 	body.collision_layer = 1
 	add_child(body)
-	# Shape zero is living bark. Climbers can plant on it, but not on the deck or truss.
 	_collider(body, faces)
 	if landing:
 		var deck := PackedVector3Array()
 		landing.build(self, materials.timber, deck)
 		_collider(body, deck)
 		faces.append_array(deck)
-	# Flexible tips block the camera but let climbers and hooks through.
 	var limbs := StaticBody3D.new()
 	limbs.name = "BranchTips"
 	limbs.collision_layer = LENS_LAYER
@@ -254,7 +222,6 @@ func _draw(materials: Dictionary, landing: Landing = null):
 	_collider(limbs, twigs)
 	twigs.clear()
 	var wood := bark.add_mesh(self, "Timber", materials.bark, 0., false)
-	# Use visible bark for boot placement without changing the capsule hull.
 	body.set_meta(&"bark", wood.mesh.generate_triangle_mesh())
 	broad.add_mesh(self, "Leaves", materials.oak, 79.0)
 	crown.add_mesh(self, "Crowns", materials.cluster, 162.0, false)
@@ -272,7 +239,6 @@ func _draw(materials: Dictionary, landing: Landing = null):
 
 
 func _buttress(trunk: Sweep):
-	# Flare the root ribs with existing loops, keeping the trunk axis fixed.
 	var count := 4 if slot % 3 else 5
 	var phase := float(slot) * 2.41
 	for i in 11:
@@ -289,11 +255,7 @@ func _buttress(trunk: Sweep):
 
 
 func _cradle(trunk: Sweep, forward: Vector3):
-	# The rear of each porch sits on a rising crook. Keep the entire forward
-	# half clear underneath so a low catch has headroom to swing back out.
 	var back := -forward
-	# The blue trunk is closer. Bring its crook out under the rim so a
-	# climber rides around the edge instead of wedging against the trunk.
 	var reach := .4 if slot == Giant.Site.EAST else .0
 	var branch := Sweep.new([
 		trunk.rows[12].center,
@@ -357,15 +319,12 @@ func _crown(trunk: Sweep, away: Vector3):
 
 
 func _bouquet(base: Vector3, facing: Vector3, scale_by: float, number: int, close: bool):
-	# Curve the spray and vary tip angles to preserve volume from every view.
 	var target := broad if close else crown
 	var tint := rng.randf_range(.04, .34)
 	var exposure := smoothstep(9., 20., base.y)
 	var branch_align := .025 if close else .14
 	var bright := 1.41 if close else .97
 	var thin_crown := base.y > 21.
-	# Keep the foliage on the low western return compact. Its tip sits below
-	# the western shoulder and should stay distinct from above.
 	if slot == Giant.Site.WEST and base.y < .0 and base.x > 2.:
 		scale_by *= .69
 	for j in number:
@@ -388,7 +347,6 @@ func _bouquet(base: Vector3, facing: Vector3, scale_by: float, number: int, clos
 		elif palette == 2:
 			color = color.lerp(Color(.57, .53, .19), light * .36)
 		var span := rng.randf_range(.95, 1.42)
-		# Move interior cards to the silhouette. Trim after sampling to preserve nearby placements.
 		if thin_crown and radial.dot(facing) < -.89:
 			continue
 		if not close and j % 2 == 0:
@@ -411,7 +369,6 @@ func _bouquet(base: Vector3, facing: Vector3, scale_by: float, number: int, clos
 func _leaf_shadow(
 	base: Vector3, axis: Vector3, side: Vector3, up: Vector3, size: float, tilt: float
 ):
-	# Use opaque sprays across four shadow cascades. Animate cutout shadows only nearby.
 	for sign_x in [-1., 1.]:
 		var direction: Vector3 = axis * (.69 + .16 * sign_x) + side * .38 * sign_x
 		var across: Vector3 = side * .27 - axis * .14 * sign_x

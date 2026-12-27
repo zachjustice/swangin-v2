@@ -1,6 +1,4 @@
 extends SceneTree
-## Compare identical final poses after moving a striped wall or the camera.
-## Keep a green post between them to catch colour leaking across depth edges.
 
 const MotionBlur := preload("res://scripts/motion_blur.gd")
 var failed := false
@@ -39,7 +37,6 @@ func compare(reference: Image, motion: bool, label: String):
 		var after := image.get_pixel(x,y)
 		changed += int(absf(before.r-after.r)>.01)
 		spill = maxf(spill,absf((before.g-before.r)-(after.g-after.r)))
-	# Only the green post and the magenta cue have G != R.
 	if spill>.01 or (changed<image.get_width()/8 if motion else image.get_data()!=reference.get_data()):
 		failed = true
 		push_error("%s: %d pixels changed, %.3f colour spill"%[label,changed,spill])
@@ -50,7 +47,6 @@ func run():
 		push_error("Motion blur review needs a Forward+ display")
 		quit(1)
 		return
-	# Isolate the velocity pass from temporal history and interpolation.
 	root.msaa_3d = Viewport.MSAA_DISABLED
 	root.use_taa = false
 	root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -61,9 +57,6 @@ func run():
 	root.add_child(camera)
 	var wall := plane(20.,-5.,Color.WHITE)
 	plane(.75,-2.,Color.GREEN)
-	# This narrow mark uses the transparent pass like the swing trace.
-	# It should stay crisp even when the wall behind it moves.
-	# A plain patch avoids mixing stripes into the cue when upscaling.
 	var patch := plane(.6,-2.5,Color.WHITE)
 	patch.position.x = -1.
 	patch.reparent(wall)

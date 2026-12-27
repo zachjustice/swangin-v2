@@ -1,8 +1,4 @@
 extends SceneTree
-## After import, check headless playback with
-## godot --headless --path game --fixed-fps 60 --script ../tools/soundtrack_check.gd
-## To record in real time, use --max-fps 60 and append -- /path/to/mix.wav
-## or -- --bout /path/to/bout.wav for the five-KO demo.
 
 const ArenaInput := preload("res://scripts/playback.gd")
 const Soundscape := preload("res://scripts/soundscape.gd")
@@ -71,7 +67,6 @@ func audit():
 	for voice in mix.get_children():
 		expect(not voice.playing and not voice.stream, "Unreleased audio")
 	print("Arena audio check ", "failed" if failed else "passed", " across ", voices, " voices")
-	# The dummy driver drains on its own clock even with --fixed-fps.
 	var until := Time.get_ticks_msec() + 150
 	while Time.get_ticks_msec() < until:
 		await process_frame
@@ -79,7 +74,6 @@ func audit():
 
 
 func check_points(run: Duel, mix: Soundscape):
-	# Exercise each contact on its own so the replay can use any route.
 	run.target = 5
 	run.scores[0] = 1
 	mix._last_hit = null
@@ -96,7 +90,6 @@ func check_points(run: Duel, mix: Soundscape):
 	expect(mix._last_hit==mix.SHOULDER,"Silent aerial strike")
 	run.scored.emit(0, 1, Vector3.ZERO)
 	expect(mix._last_hit==mix.COUNTER,"Repeated hit did not vary")
-	# Endless and music-off wins keep the steel cue alone. Test the signal outside recording.
 	run.scores[0] = 10
 	run.chains[0] = 1
 	run.target = 0
@@ -148,7 +141,6 @@ func exercise(world, run: Duel, mix: Soundscape, input: ArenaInput):
 			contact = contact or voice.stream == mix.BARK
 	expect(spool and wind and contact, "A movement layer failed to play")
 	expect(paused_mix and not paused, "Paused score failed to duck")
-	# Place the swish at the attacker’s bearing from the hero, regardless of camera height.
 	for side: float in [-1.,1.]:
 		var before := mix._next_field
 		var bearing: Vector3 = world.camera.global_basis.x*side
@@ -157,7 +149,6 @@ func exercise(world, run: Duel, mix: Soundscape, input: ArenaInput):
 		var cue := mix._field[before]
 		expect(cue.stream==mix.FLYBY and mix._next_field==(before+1)%mix._field.size(), "Swing warning did not use a single spatial voice")
 		expect(bearing.dot((cue.global_position-world.camera.global_position).normalized())>.99, "Incorrect incoming bearing")
-	# Force a swept win on the start deck to test both ending cues even if the replay ends early.
 	for winner in [0,1]:
 		world.start(false)
 		run.target = 1

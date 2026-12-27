@@ -1,7 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
 
-// A broken pressure wave, drawn as short, tapered brush strokes.
 instance uniform float age = 1.;
 instance uniform bool jump = false;
 instance uniform vec3 direction;
@@ -21,7 +20,6 @@ void vertex() {
 	float width = size*(1.-.74*t);
 	float weight = 1.-smoothstep(.05,.61+.39*size,t);
 	if (jump) {
-		// Lift comes from the boots. Send both halves away from that footprint.
 		float s = sign(cos(angle+.42));
 		float height = sin(angle+.42);
 		float reach = .66*size*u;
@@ -32,7 +30,6 @@ void vertex() {
 		weight *= mix(.58,.93,arc);
 		tone = mix(vec3(.26,.82,.72),vec3(1.28,1.26,.78),arc*size);
 	} else {
-		// Fan out on a forward dash and stream behind a lateral one.
 		vec2 axis = (VIEW_MATRIX*vec4(direction,0.)).xy;
 		angle += mix(-.09*u*u,.95*u*size+.18*open,arc);
 		vec2 radial = vec2(cos(angle),sin(angle));
@@ -45,7 +42,6 @@ void vertex() {
 		center.xy += fan*vec2(1.,1.08);
 		tone = mix(vec3(1.51,.42,.063),vec3(1.86,1.38,.69),size*.91);
 	}
-	// Leave the figure in front of the strokes. Clear a space for the reticle.
 	center.z -= .36;
 	fade = weight*smoothstep(1.31,3.95,-center.z);
 	fade *= smoothstep(.035,.11,length(center.xy)/max(.1,-center.z));

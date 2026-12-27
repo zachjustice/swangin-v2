@@ -1,5 +1,3 @@
-"""Run with python3 -m unittest discover -s tests. No Godot or display needed."""
-
 import csv
 import os
 from pathlib import Path

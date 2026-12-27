@@ -15,7 +15,6 @@ varying vec3 turn_gap;
 
 void vertex() {
 	lengthwise = VERTEX.y+.5;
-	// Fit the grip to the palm. Widen the distant rope to preserve its silhouette.
 	if (local_hero) {
 		VERTEX.xz *= 1.+.266*smoothstep(.16,1.15,lengthwise*spool);
 	}
@@ -23,7 +22,6 @@ void vertex() {
 	sightline = (MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 	turn_gap = vec3(0.);
 	if (local_hero && turn_tip.w>.0 && PROJECTION_MATRIX[3][3]<.5) {
-		// Use the ribbon's projected tangent to locate the center of its U-turn.
 		vec3 p = (VIEW_MATRIX*vec4(turn_tip.xyz,1.)).xyz;
 		vec3 v = mat3(VIEW_MATRIX)*turn_leg;
 		vec2 dir = v.xy*(-p.z)+p.xy*v.z;
@@ -37,7 +35,6 @@ void vertex() {
 
 void fragment() {
 	float fade = occlusion;
-	// Dither only the stretch of the player's rope in front of the turn.
 	if (turn_gap.z<sightline.z && sightline.z<-.01) {
 		float extent = -sightline.z*turn_tip.w;
 		fade = max(fade,1.-smoothstep(.041*extent,.056*extent,length(turn_gap.xy)));

@@ -22,7 +22,6 @@ void fragment() {
 	} else if (tint.g>.5) {
 		base = vec3(.84,.53,.23);
 	} else if (tint.g>.2) {
-		// The deck atlas stores the contact shadow under roots and ferns.
 		vec2 contact_uv = contact_origin + local.xz*vec2(.5,1.)/10.5;
 		float shade = texture(root_mask,contact_uv).r;
 		base = mix(vec3(.46,.235,.093),vec3(.72,.458,.212),tint.b);

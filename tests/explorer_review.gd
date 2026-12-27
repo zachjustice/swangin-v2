@@ -1,6 +1,4 @@
 extends SceneTree
-## Engine turntable and physical animation checks. Run at --fixed-fps 60.
-## The same script runs without a window, skipping only image readback.
 
 const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
@@ -78,7 +76,6 @@ func _view(angle: float, label: String, scale := 2.22, height := 1.02, elevation
 		distance = 9.
 		target.x += .08
 		elevation = maxf(.45,scale*.5-.79)
-	# Keep low shots above the studio floor in the orthographic projection.
 	if elevation>0:
 		elevation = maxf(elevation,scale*.5+.16-target.y)
 	camera.position = target+Vector3(distance*sin(a),elevation,-distance*cos(a))
@@ -87,7 +84,6 @@ func _view(angle: float, label: String, scale := 2.22, height := 1.02, elevation
 	camera.size = scale
 	camera.reset_physics_interpolation()
 	await process_frame
-	# Draw explicitly because macOS may skip presentation for covered windows.
 	RenderingServer.force_draw(false)
 	var image := root.get_texture().get_image()
 	var shot := ProjectSettings.globalize_path(STUDIO).path_join(label+".png")
@@ -183,7 +179,6 @@ func _strike_case(cue: Vector3, label: String) -> void:
 
 
 func _review():
-	# Casting at the apex can briefly align limb, pole and target exactly.
 	for ray: Vector3 in [Vector3.ZERO,Vector3.UP,Vector3.RIGHT,Vector3.FORWARD]:
 		var elbow := IK.bend(ray*.4,ray,.304,.258)
 		_expect(is_equal_approx(elbow.length(),.304),"Upper arm collapsed at pole")
@@ -231,7 +226,6 @@ func _review():
 	rig.greeting = false
 	rig.focus = Vector3(1.55,5.35,-8.65)
 	await _ticks(25)
-	# Turn the spine before the hips without moving the capsule.
 	var first_heading := rig.global_basis.z
 	for angle in [32.,66.,94.,122.,146.,164.,176.]:
 		runner.rotation.y = deg_to_rad(angle)
@@ -326,7 +320,6 @@ func _review():
 	await _view(145,"hang-back",2.25,1.12,.46)
 	await _view(45,"hand-grip",.42,0,.34)
 	await _view(143,"hand-grip-back",.42,0,.21)
-	# Swing the trailing leg through, then release the off hand as the line unloads.
 	var leading := _joint("BootR")
 	var launch := runner.anchor
 	for i in 16:
@@ -368,7 +361,6 @@ func _review():
 	_expect(rig._land<-.06,"Landing did not absorb momentum")
 	await _view(55,"plant")
 	await _ticks(33)
-	# An early cast should interrupt a planted pose and prompt a reaction.
 	runner.launch_hook(Vector3(1.55,5.35,-8.65))
 	runner.grounded = false
 	await _ticks(11)
@@ -420,7 +412,6 @@ func _review():
 		_character(["Sunny","Plum","Mint"][i],Vector3([-1.15,2.29,1.24][i],0,0),Climber.new(),ally)
 		ally.focus = Vector3(.57,1.72,-4.)
 		ally.actor.rotation.y = [-.15,.07,.16][i]
-	# Include the alternate ranger in the studio lineup.
 	var panda := Explorer.new()
 	_character("Panda",Vector3(-2.32,0,0),Climber.new(),panda)
 	panda.set_species("panda")
@@ -481,7 +472,6 @@ func _review():
 
 
 func _planted_turn() -> void:
-	# Before the first input the player can orbit the still character.
 	runner.spawn(Vector3.ZERO)
 	runner.position = Vector3.ZERO
 	runner.grounded = true
@@ -604,8 +594,6 @@ func _heading(joint: StringName) -> float:
 
 
 func _counterdash(side: float):
-	# An opponent crosses the blind spot. Keep looking over the same shoulder as the
-	# shorter turn switches sides.
 	previous = Vector3.ZERO
 	runner.spawn(Vector3(side*4,0.,.0))
 	runner.rotation.y = .0
@@ -627,7 +615,6 @@ func _counterdash(side: float):
 	_expect(side*angle_difference(hips,chest)>.17,"Shoulders missed an approaching rival")
 	_expect(side*angle_difference(chest,head)>.14,"Lost the rival over the shoulder")
 
-	# Face the new impulse at impact while the capsule finishes turning.
 	var capsule := .0
 	var last := rig.global_basis.z
 	runner.grounded = false
@@ -645,7 +632,6 @@ func _counterdash(side: float):
 
 
 func _overhead_guard(side: float):
-	# A faster opponent closes from above and behind after both let go.
 	previous = Vector3.ZERO
 	runner.spawn(Vector3(0.,4.,0.))
 	runner.rotation.y = .0
@@ -687,7 +673,6 @@ func _overhead_guard(side: float):
 
 
 func _wall_hold():
-	# Require capsule contact. Neither a slow turn nor a waist-high gap can support a boot.
 	previous = Vector3.ZERO
 	runner.spawn(Vector3(0.,3.,0.))
 	runner.rotation.y = PI*.91
@@ -736,7 +721,6 @@ func _wall_hold():
 	await _ticks(23)
 	_expect(rig._wall.weight==.0 and rig._assist==.0,"Still hanging after release")
 	_expect(rig._wall.pressure==.0 and rig._wall.release==.0,"Stale wall pose")
-	# A sudden release during the search must abort the attempted step.
 	runner.launch_hook(runner.chest()+Vector3(.6,4.,-2.))
 	for tick in 40:
 		await _lean_into_wall(1)
@@ -756,8 +740,6 @@ func _lean_into_wall(ticks: int):
 		await _ticks(1)
 
 
-# Keep the player rig clear of the studio floor and feed it one continuous
-# release, apex, long descent, held dive and recast.
 func _free_flight():
 	runner.hide()
 	runner = Climber.new()
@@ -842,8 +824,6 @@ func _flight_step(last: Dictionary, tick: int) -> Vector2:
 	return travel
 
 
-# Enter the wall midway up, then skim the top with just the leading
-# edge of the capsule. The hands and knees must finish turning smoothly.
 func _dive_contacts():
 	var wall := StaticBody3D.new()
 	wall.position = Vector3(55,10.5,-9)

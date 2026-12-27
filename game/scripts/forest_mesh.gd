@@ -1,5 +1,4 @@
 extends RefCounted
-## Batch each tree’s details by material. Vertices share a tangent along each row.
 
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -16,7 +15,6 @@ func vertex(p: Vector3, normal: Vector3, color: Color, tex := Vector2.ZERO):
 	uv.append(tex)
 
 
-# Render and collide clockwise. Normals follow columns × rows.
 func grid(rows: int, cols: int, reverse := false):
 	var offset := points.size() - rows * cols
 	grids.append(Vector4i(offset, rows, cols, int(reverse)))
@@ -38,13 +36,11 @@ func grid(rows: int, cols: int, reverse := false):
 
 
 func _reduced(step: int) -> PackedInt32Array:
-	# Preserve strip ends and leaf veins. Grass can drop to two triangles.
 	var indices := PackedInt32Array()
 	for g in grids:
 		var across := g.z - 1
 		var along := g.y - 1
 		var minimum_rows := 1 if across == 1 else 3
-		# Preserve curved roots even when a distant tree fills the skyline.
 		if across >= 24:
 			minimum_rows = 22
 		var vertical := clampi(ceili(float(along) / step), mini(along, minimum_rows), along)
@@ -92,8 +88,6 @@ func surface(material: Material, lod_size := 0.) -> ArrayMesh:
 
 
 func shadow_mesh(solids: PackedVector3Array) -> ArrayMesh:
-	# Batch coarse deck and trunk colliders with opaque sprays for shadows. Omit UVs,
-	# materials and fasteners.
 	var vertices := solids.duplicate()
 	var offset := vertices.size()
 	vertices.resize(offset + triangles.size())

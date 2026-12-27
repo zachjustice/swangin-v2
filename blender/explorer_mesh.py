@@ -1,13 +1,9 @@
-"""Use metres, Blender +Y forward, one skin and one material.
-Vertex RGB stores linear colour. Alpha indexes the finish.
-"""
 import sys
 from math import pi, sin, cos, copysign
 from functools import lru_cache
 from mathutils import Vector
 
 
-# Each explorer has a tailored outfit. Both ranger variants use the green kit.
 HUNTER = "--hunter" in sys.argv
 SCOUT = "--scout" in sys.argv
 IRIS = "--iris" in sys.argv
@@ -17,14 +13,12 @@ SPECIES = {"ranger": "raccoon", "scout": "bear", "hunter": "squirrel", "iris": "
 
 
 def cut(ranger, hunter, scout, iris):
-    """Select a pattern or measurement for the current sculpture."""
     return iris if IRIS else hunter if HUNTER else scout if SCOUT else ranger
 
 
 SHOULDER = cut(.166, .184, .224, .159)
 HIP = cut(.091, .088, .108, .101)
 
-# Keep the finish indices in sync with explorer.gdshader.
 (COTTON, SHIRT, NECK_FUR, SKIN, ARM_FUR, LEATHER, BRASS, EYE, GLINT, SILK, DENIM,
  LINEN, BAG, BLANKET, PAW_FUR, STITCH) = range(16)
 V = Vector
@@ -66,7 +60,6 @@ def weights(a, b, t):
 
 
 def spline(keys, steps=2):
-    """Interpolating cubic through tuples of section parameters."""
     if steps == 1:
         return list(keys)
     out = []
@@ -82,7 +75,6 @@ def spline(keys, steps=2):
 
 
 class Piece:
-    """One named, editable part of the outfit in the source .blend."""
 
     def __init__(self, label, joint):
         self.label = label
@@ -117,7 +109,6 @@ class Piece:
             self.faces.append(face[::-1] if flip else face)
 
     def patch(self, cols, rows, fn, color, skin=None, flip=False):
-        """Rectangular parametric surface. Normal follows d/du cross d/dv."""
         prev = None
         for j in range(rows+1):
             line = []
@@ -130,9 +121,6 @@ class Piece:
             prev = line
 
     def loft(self, rings, n, color, skin=None, warp=None, caps=True):
-        """Join (origin, width axis, depth axis, roundness) sections.
-        Optional warp(point, section_fraction, angle) reshapes each ring.
-        """
         prev = None
         along = 0
         for i, (center, u, v, power) in enumerate(rings):
@@ -158,7 +146,6 @@ class Piece:
             self.faces.append(tuple(prev))
 
     def stack(self, path, color, n=16, skin=None, power=1, x=0, y=0, steps=1, warp=None, caps=True):
-        """Vertical profile specified by (height, width, depth, y offset, x offset)."""
         rings = []
         for z, rx, ry, *offset in spline(path, steps):
             dy, dx = (offset + [0, 0])[:2]
@@ -167,7 +154,6 @@ class Piece:
 
     def puff(self, center, radii, color, n=12, rows=7, power=1, skin=None,
              axes=(X,Y,Z), warp=None):
-        """Soft box or ellipsoid in a local frame."""
         a, b, c = (axis*r for axis, r in zip(axes, radii))
         rings = []
         for i in range(rows+1):
@@ -178,9 +164,6 @@ class Piece:
 
     def sweep(self, path, r, color, n=7, steps=1, skin=None, guide=None,
               power=1, warp=None, twist=0):
-        """Parallel-transport a section along the path. Each knot takes a radius
-        or (width, depth). The guide sets the initial width axis.
-        """
         keys = []
         for i, p in enumerate(path):
             size = r[i] if isinstance(r, list) else r
@@ -204,7 +187,6 @@ class Piece:
 
     def loop(self, center, half, radius, color, axes=(X,Z), power=.36, n=16,
              skin=None, segments=5):
-        """A continuous buckle, seam or cord around a plane."""
         u, v = axes
         normal = u.cross(v).normalized()
         line = [V(center) + half[0]*u*spow(cos(2*pi*j/n),power) +

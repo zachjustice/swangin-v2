@@ -1,5 +1,4 @@
 extends SceneTree
-## Drive real key, mouse and camera inputs in an unobstructed version of the match.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
@@ -36,7 +35,6 @@ func start():
 	world.start(false)
 	for brain in run._brains:
 		brain.wait = 100.
-	# Park the fork's defender on the low limb so impacts cannot deflect the tests.
 	run.actors[2].spawn(STATIONS[4])
 	await ticks(12)
 
@@ -84,7 +82,6 @@ func handoff():
 	var first := hero.anchor
 	expect(hero._steer.length()>.9,"a direction already held keeps steering during the cast")
 	var first_speed := hero.velocity.length()
-	# An echo or an immediate change of mind must not stack launch kicks.
 	var echo := InputEventKey.new()
 	echo.physical_keycode = KEY_D
 	echo.pressed = true
@@ -208,8 +205,6 @@ func tap_to_rise(length: int):
 
 
 func tap_crossing():
-	# Tap for 83–200 ms and react to each upswing instead of replaying a
-	# perfect frame. Giving those taps steering used to overshoot the porch.
 	for taps in [Vector2i(5,12),Vector2i(7,7),Vector2i(12,5)]:
 		await start()
 		run.actors[1].spawn(STATIONS[5])
@@ -222,8 +217,6 @@ func tap_crossing():
 		expect(hero.grounded and not hero.dead and hero.position.z< -20. and hero.position.y>-.5,
 				"settle on the blue side after two taps %s"%taps)
 		if taps==Vector2i(7,7):
-			# Recenter from the actual landing. An off-axis second catch used
-			# to carry the player sideways beyond the yellow porch.
 			pad.press(KEY_C)
 			await ticks(8)
 			pad.key(KEY_ALT,true)
@@ -243,7 +236,6 @@ func tap_crossing():
 
 
 func long_landing():
-	# A long crossing can end on the bough beyond the blue porch.
 	await start()
 	hero.spawn(Vector3(.55,1.78,-30.14))
 	run.nearest_pad = 1
@@ -290,7 +282,6 @@ func transfers():
 		pad.key(KEY_ALT,false)
 		pad.key(KEY_W,false)
 
-	# Switch just as release lift is available, then alternate directions.
 	await start()
 	pad.key(KEY_ALT,true)
 	pad.key(KEY_W,true)
@@ -313,12 +304,8 @@ func transfers():
 	pad.key(KEY_ALT,false)
 
 
-# At the fork the new grip is already behind the moving capsule.
-# A taut catch used to turn the whole velocity by 42 degrees in one tick.
 func sideways_transfer():
 	await _retarget(2,38,false,7,8.,11.)
-	# A high-speed catch can run out of pull long before the rope
-	# goes taut at tick 18. Check both a tap and continued steering.
 	for hold in [7,40]:
 		await _retarget(0,25,true,hold,7.,7.)
 		await _retarget(0,28,true,hold,14.,14.)
@@ -420,7 +407,6 @@ func recovery():
 
 
 func return_to_porch():
-	# A short steer toward the boards after rising clears the overhang.
 	for quick in [true,false]:
 		await start()
 		var floor_hit := run._ray(Vector3(.4,-2.,-20.4),Vector3(.4,-9.,-20.4))
@@ -480,8 +466,6 @@ func deep_catch():
 
 func full_length_swing():
 	await start()
-	# Start on a low trunk with the full rope paid out. Swing down through
-	# the former spherical boundary and rise on the other side.
 	var grip := run._ray(Vector3(20,-42,39),Vector3(-14,-42,39))
 	expect(not grip.is_empty(),"low trunk within reach")
 	if grip.is_empty():
@@ -527,7 +511,6 @@ func aimed_cast():
 	await ticks(47)
 	target = run.aim_point
 	expect(run.grip_available() and old.distance_to(target)>5.,"another pivot in view on the rise")
-	# A quick mouse release and recast can fit in one physics tick.
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 	pad.mouse(MOUSE_BUTTON_LEFT,true)
 	await ticks(1)
@@ -541,7 +524,6 @@ func aimed_cast():
 
 
 func trajectory_input():
-	# A large turn can also change the shelter cutaway on the same frame.
 	for pixels in [20.,500.]:
 		await start()
 		pad.move(Vector2(pixels,0))
@@ -751,7 +733,6 @@ func brake():
 	expect(hero.velocity.y>9.,"hold preserved the air jump")
 	await ticks(36)
 	expect(hero.air_brake_left==hero.tuning.brake_capacity,"recharge caps at full")
-	# Reserve a full thirty seconds of clear vertical travel for the glide.
 	hero.position.y = 35.
 	pad.key(KEY_V,true)
 	await ticks(30*60)

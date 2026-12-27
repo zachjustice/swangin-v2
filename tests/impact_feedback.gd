@@ -1,6 +1,4 @@
 extends SceneTree
-## Match movement cues to the actual takeoff, strike and contact ticks.
-## godot --headless --path game --fixed-fps 60 --script ../tests/impact_feedback.gd -- --no-save
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
@@ -22,8 +20,6 @@ func _check(valid: bool, label: String):
 		failed = true
 
 
-# Count cues from the mixer’s bounded pool. Sample starts are independent
-# of wall-clock audio playback, even on a fast headless run.
 func _ticks(count: int) -> Array:
 	var cues := []
 	for i in count:
@@ -83,7 +79,6 @@ func _jump_dash():
 
 
 func _dash_contact():
-	# One tick later the exact same left dash clips bark on its first step.
 	for lead in [22,23]:
 		await _start()
 		hero.spawn(Vector3(-7.,8.,-1.6))
@@ -144,8 +139,6 @@ func _wall():
 
 
 func _brace():
-	# Enter from the rear of the blue porch. Its brace and ceiling both
-	# push against the reel during the same slide.
 	await _start()
 	hero.spawn(Vector3(3.576882,-2.578618,-25.79234))
 	hero._coyote_time = .0
@@ -159,7 +152,6 @@ func _brace():
 	cues = await _ticks(32)
 	_check(cues.count(Sound.BARK)==1,"one continuous scrape played %d thuds"%cues.count(Sound.BARK))
 	pad.key(KEY_ALT,false)
-	# A new cast can immediately drive the climber into the boards.
 	await _start()
 	hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
 	hero.velocity = Vector3(4.334986,2.50915,-14.93324)

@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
 
-uniform vec3 path[61]; // SwingPath.MAX_STEPS plus the chest.
-uniform float marks[32]; // SwingTrace.MARK_SLOTS, zero for spare quads.
+uniform vec3 path[61];
+uniform float marks[32];
 uniform int segments;
 uniform float fade_steps = 1.;
 uniform bool contact;
@@ -15,7 +15,6 @@ varying float progress;
 varying float clearance;
 varying float tip_gap;
 
-// Differentiate the perspective divide for steep dives and end-on views.
 vec2 projected(vec3 p, vec3 tangent, mat3 view) {
 	vec3 v = view*tangent;
 	return v.xy*(-p.z)+p.xy*v.z;
@@ -24,7 +23,6 @@ vec2 projected(vec3 p, vec3 tangent, mat3 view) {
 void vertex() {
 	marker = VERTEX.z;
 	offset = VERTEX.xy;
-	// The renderer can flip the projection's Y axis. Widths stay positive.
 	float scale = abs(PROJECTION_MATRIX[1][1]);
 	vec3 end = (VIEW_MATRIX*vec4(path[segments],1.)).xyz;
 	vec3 p = end;
@@ -38,14 +36,11 @@ void vertex() {
 			vec3 leg = path[segments]-path[max(segments-4,0)];
 			vec2 dir = projected(p,leg,mat3(VIEW_MATRIX));
 			vec2 along = dir*inversesqrt(max(.00000001,dot(dir,dir)));
-			// Align the incoming stem with the ribbon, with the bend at the tip.
 			corner = vec2(along.y,-along.x)*(offset.x+.36)+along*(offset.y-.54);
 			radius = .052*smoothstep(.4,1.1,distance(path[0],path[segments]));
 		}
 		p.xy += corner*radius*max(.0,-p.z)/scale;
 	} else {
-		// Join quadratic spans at their midpoints. Clamp spare vertices
-		// onto the final sample, keeping both ends at the exact forecast.
 		float step_index = marker>1. ? marks[int(marker)-2] : VERTEX.x;
 		int k = min(int(step_index),segments);
 		float t = min(1.,step_index-float(k));
@@ -61,8 +56,6 @@ void vertex() {
 		vec2 along = dir*inversesqrt(max(.00000001,dot(dir,dir)));
 		vec2 normal = vec2(-along.y,along.x);
 		progress = clamp((step_index-.5)/fade_steps,.0,1.);
-		// In a dive, start under the boots. Leave room to read even a
-		// one-metre glide at minimum look-ahead and braking speed.
 		vec3 delta = center-path[0];
 		float reach = length(delta);
 		float dive = smoothstep(.6,.96,-delta.y/max(.001,reach));
@@ -73,7 +66,6 @@ void vertex() {
 		}
 		float near_eye = 1.-smoothstep(4.,25.,-p.z);
 		if (marker>1.) {
-			// Fade chevrons where foreshortening stacks several together.
 			float spread = length(dir)*scale/max(.001,p.z*p.z*length(tangent));
 			vec2 pixels = p.xy*scale*VIEWPORT_SIZE.y*.5/max(.01,-p.z);
 			float aim = distance(pixels,vec2(.0,clamp(pixels.y,-26.,.0)));
@@ -82,8 +74,6 @@ void vertex() {
 			float radius = step_index>0. ? .021+.014*near_eye : .0;
 			p.xy += (normal*offset.x+along*offset.y)*radius*max(.0,-p.z)/scale;
 		} else {
-			// Reserve three pixels of ink per side at small render sizes.
-			// Thinner outlines blend into bright clouds under temporal AA.
 			float width = max(.0058+.0045*near_eye,10.2/VIEWPORT_SIZE.y)+(blocked ? .001 : .0);
 			p.xy += normal*offset.y*width*max(.0,-p.z)/scale;
 		}
@@ -103,7 +93,6 @@ void fragment() {
 			stroke = max(abs(offset.y-.37+q.x)*.707,length(offset)-.68);
 			width = .16;
 		} else if (returning) {
-			// A hairpin pointing back down the incoming leg.
 			vec2 u = vec2(offset.x,offset.y-.18);
 			float bend = abs(length(vec2(u.x,max(u.y,.0)))-.36);
 			float stem = max(bend,-offset.y-.52);

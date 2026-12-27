@@ -1,7 +1,3 @@
-"""Check four GLB colour variants in the runner.blend studio without saving it.
-
-blender -b --factory-startup -P blender/runner_lineup.py
-"""
 from math import radians
 from pathlib import Path
 

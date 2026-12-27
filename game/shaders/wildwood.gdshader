@@ -34,13 +34,10 @@ void vertex() {
 }
 
 void fragment() {
-	// Split the distant firs into overlapping tiers, with the two sides
-	// hanging at different heights. Leave the highest shoot unbroken.
 	float x = UV.x-.5+lean*.092*(.83-UV.y);
 	vec2 p = vec2(abs(x),UV.y);
 	float tier = fract(p.y*(4.7+lean*.52)+.19*sign(x)+.43*lean);
 	float fir = p.x-p.y*(.40+.045*lean) - min(.13,p.y*.5)*tier;
-	// Give hardwoods one higher windward crown and two broad side boughs.
 	float side = lean*sign(x);
 	float top = length(vec2(1.12*p.x,p.y-.306))-.302;
 	float shoulder = length(p-vec2(.187+.025*side,.421+.094*side))-.251;
@@ -53,7 +50,6 @@ void fragment() {
 	if ((shape>.0 || p.y>bottom) && !trunk) {
 		discard;
 	}
-	// Two large patches of colour read as dapple from across the gorge.
 	float plane = mix(x+.19*tier+.07*lean,.64*x+.9*(shoulder-top),broadleaf);
 	float light = smoothstep(.04,.14,plane+.36*(.53-p.y));
 	vec3 color = mix(vec3(.039,.179,.165),vec3(.098,.273,.175),broadleaf);

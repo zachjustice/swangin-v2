@@ -1,5 +1,4 @@
 extends Node3D
-## Shared runner contacts and Cloud Circuit rules. Canopy overrides round and bot logic in duel.gd.
 
 signal burst(at: Vector3, color: Color)
 signal notice(message: String)
@@ -75,7 +74,6 @@ func setup(arena, camera: Camera3D) -> void:
 
 
 func resume_inputs() -> void:
-	# Ignore releases missed while paused. An uninterrupted hold keeps a swing.
 	for key in _pressed.keys():
 		if not Input.is_physical_key_pressed(key):
 			_pressed.erase(key)
@@ -182,7 +180,6 @@ func _free_grip(hit: Dictionary, end: Vector3) -> void:
 		and not hit.is_empty()
 		and player.chest().distance_to(aim_point) <= Actor.MAX_ROPE
 	)
-	# The camera can see around corners that block the hook.
 	if can_grapple:
 		var blocker := _ray(player.chest(), aim_point)
 		can_grapple = blocker.is_empty() or blocker.position.distance_to(aim_point) < 0.4
@@ -226,7 +223,6 @@ func _cycle_sky() -> void:
 func _respawn(i: int) -> void:
 	var point: Vector3 = _arena.spawn_points[i]
 	if i > 0:
-		# Avoid dropping a fresh opponent on the local runner.
 		if point.distance_to(player.global_position) < 6.0:
 			point = _arena.spawn_points[0]
 		_pilots[i] = Pilot.new()
@@ -261,14 +257,12 @@ func _contacts(previous: Array[Vector3]) -> void:
 			var pair := Vector2i(i, j)
 			if a.dead or b.dead or _time < _next_contact.get(pair, 0.0):
 				continue
-			# Sweep relative motion because dashers can cross between ticks.
 			var start := previous[i] - previous[j]
 			var finish := a.chest() - b.chest()
 			var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, start, finish)
 			closest.y = move_toward(closest.y, 0.0, 0.82)
 			if closest.length_squared() > 1.08 * 1.08:
 				continue
-			# Walls and decks block hits even when the capsules overlap.
 			if _ray(a.chest(), b.chest()):
 				continue
 			_next_contact[pair] = _time + 0.4
@@ -278,7 +272,6 @@ func _contacts(previous: Array[Vector3]) -> void:
 			if (
 				maxf(speed_a, speed_b) >= LETHAL_SPEED
 				and absf(speed_a - speed_b) > TIE_SPEED
-				# Shielded runners can neither score nor concede a knockout.
 				and maxf(a.protection, b.protection) <= 0.0
 			):
 				_eliminate(loser, a if loser == b else b)
@@ -303,7 +296,6 @@ func _pilot(i: int, delta: float) -> void:
 		pilot.intercepting = false
 		pilot.wait = bot_random.randf_range(0.55, 1.25)
 		runner.hooked = false
-		# Commit to a fixed aim point so players can dodge, jump or counterdash.
 		if (
 			_active
 			and _time >= _next_charge
@@ -352,7 +344,6 @@ func _pilot(i: int, delta: float) -> void:
 			intercept.y = 0.0
 			runner.step(delta, intercept.normalized(), jump, Vector3.ZERO, 0.0)
 			return
-		# Leave the orb on a second tether, picking a landing pad ahead.
 		pilot.intercepting = false
 		pilot.elapsed = 0.0
 		var landing := runner.position + runner.velocity * 0.55
@@ -386,7 +377,6 @@ func _pilot(i: int, delta: float) -> void:
 
 
 func _swing_to(runner: Actor, goal: Vector3) -> void:
-	# High anchors sit above cardinal pads. Swing from one at a pad and toward one from a corner.
 	var point := runner.position
 	if (absf(point.x) > 8.0 and absf(point.z) > 8.0) or point.y < 0.0:
 		point = goal

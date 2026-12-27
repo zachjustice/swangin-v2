@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Keep named gameplay captures and live frame timings under build/evidence/."""
 
 import argparse
 import csv
@@ -31,7 +30,6 @@ def ffmpeg():
         from imageio_ffmpeg import get_ffmpeg_exe
         return get_ffmpeg_exe()
     except ImportError:
-        # The project tools environment may have its own bundled encoder.
         for path in (ROOT / "build/tools/lib").glob("python*/site-packages/imageio_ffmpeg/binaries/ffmpeg-*"):
             if os.access(path, os.X_OK):
                 return path
@@ -68,7 +66,6 @@ def drills(path):
                     raise ValueError(f"Missing tick or frame in {key}")
             eyes = [[float(r["eye_" + a]) for a in "xyz"] for r in rows]
             jumps = [math.dist(a, b) for a, b in zip(eyes, eyes[1:])]
-            # Godot counts the current process frame. The movie starts at frame zero.
             largest = max(jumps)
             result[name(key)] = dict(start=start - 1, ticks=len(rows),
                                      eye_step_m=round(largest, 3), eye_tick=jumps.index(largest) + 1)
@@ -122,7 +119,7 @@ def report(folder, data, old):
         (folder / "summary.json").write_text(json.dumps(data, indent=2) + "\n")
     template = Path(__file__).with_name("evidence.html").read_text()
     payload = json.dumps([old, data] if old else [data]).replace("<", "\\u003c")
-    (folder / "index.html").write_text(template.replace("/*RECORDINGS*/", payload))
+    (folder / "index.html").write_text(template.replace("__RECORDINGS__", payload))
     print(f"{data['result']}\nSee {folder}/index.html and {folder}/summary.json")
 
 
@@ -173,7 +170,7 @@ def profile(folder):
 
 def main():
     os.chdir(ROOT)
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Keep named gameplay captures and live frame timings under build/evidence/.')
     sub = parser.add_subparsers(dest="action", required=True)
     capture = sub.add_parser("record", help="Capture movement or repeat a previous run for comparison")
     capture.add_argument("name")

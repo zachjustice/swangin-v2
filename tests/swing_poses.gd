@@ -1,5 +1,4 @@
 extends "./traversal.gd"
-## Test the rendered joints, soles and rope ends on the same input as the films.
 
 var rig: Canopy.Explorer
 var failures := 0
@@ -24,7 +23,6 @@ func _rope(tick: int, stacked := false):
 	_expect(link.rope.visible==hero.hooked,"line visibility at %d"%tick)
 	if not hero.hooked:
 		return
-	# Headless runs have no drawing pass between physics ticks.
 	link._process(.0)
 	var a := link.rope.global_transform*(Vector3.DOWN*.5)
 	var b := link.rope.global_transform*(Vector3.UP*.5)
@@ -52,8 +50,6 @@ func _sole_gap() -> float:
 
 
 func _on_bark(boot: Transform3D) -> bool:
-	# The capsule can stand on a curved lip while a toe clips the visible
-	# bark. Sample heel, midsole and toe of the same boot against its mesh.
 	var up := Vector3.UP*.35
 	for point in [Vector3(0,-.107,.031),Vector3(0,-.107,0),
 			Vector3(0,-.102,-.148),Vector3(0,-.097,-.182)]:
@@ -200,7 +196,6 @@ func _loaded_transfer(tick: int, key: Key):
 	pad.mouse(MOUSE_BUTTON_LEFT,false)
 
 
-# Clip the sloping bough while rising in a dash, then tumble off the fork.
 func _graze():
 	route = "graze"
 	await _prepare()
@@ -229,7 +224,6 @@ func _graze():
 		_expect(_joint(key).origin.y<.25,key+" carried the tumble into respawn")
 
 
-# Jump at the bottom of a hard landing, while the chest is still folded.
 func _rebound():
 	route = "rebound"
 	await _prepare()
@@ -259,7 +253,6 @@ func _play():
 	pad = Playback.new(root,world)
 	hero = world.session.player
 	rig = world.rigs[0]
-	# Small scale drift in a composed arm frame must not snap the wrist to identity.
 	var previous := Basis(Vector3.UP,.9).scaled(Vector3.ONE*1.00002)
 	for pinned in [false,true]:
 		var arm := Canopy.Explorer.IK.follow_arm(previous,Basis(Vector3.UP,2.1),pinned,1./60.)

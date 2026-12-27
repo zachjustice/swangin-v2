@@ -61,7 +61,6 @@ func _draw():
 	var bottom := size.y - 43
 	var right := size.x - 29
 	var speed: float = a.velocity.length()
-	# Two-color printed wordmark with a dropped outline.
 	draw_set_transform(Vector2(29, 54), -0.056)
 	label(Vector2.ZERO, "SWANGIN", 37, PAPER, 5)
 	label(Vector2(TYPE.get_string_size("SWANGIN", 0, -1, 37).x + 4, 0), "V2", 26, YELLOW, 4)
@@ -76,7 +75,6 @@ func _draw():
 		draw_line(skull + Vector2(side * 3, 13), skull + Vector2(side * 3, 18), INK, 2)
 	label(Vector2(right - 81, 56), "KOs", 20, YELLOW)
 	label(Vector2(right - 27, 59), str(session.kills), 32, PAPER, 0, true)
-	# Segments become gold at the lethal speed threshold.
 	pill(Vector2(26, bottom + 4), 198, 55, SHADOW)
 	pill(Vector2(26, bottom), 198, 55, INK)
 	label(Vector2(43, bottom + 11), "%02d" % roundi(speed), 32, YELLOW if speed >= 10 else PAPER)

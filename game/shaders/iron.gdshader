@@ -43,7 +43,6 @@ void fragment() {
 		ALBEDO = mix(vec3(.93,.121,.061),vec3(1.,.74,.38),step(.84,UV.y));
 		EMISSION = ALBEDO * .25;
 	} else if (kind == 1. || kind >= 4.) {
-		// Golden loops and banding contrast with deep blue iron.
 		float luster = smoothstep(.39,.48,NORMAL.y);
 		vec3 brass = mix(honey, vec3(1.,.75,.26), luster);
 		ALBEDO = (kind == 1. || kind == 6. || kind == 9.) ? brass : ink;

@@ -10,7 +10,6 @@ varying float falloff;
 void vertex() {
 	vec4 p = MODELVIEW_MATRIX[3];
 	float d = -p.z;
-	// Place the glow just in front of the glass. Depth-test against decks and branches.
 	p.z += .184;
 	p.xy += VERTEX.xy * (2.38+max(.0,d)*.038);
 	POSITION = PROJECTION_MATRIX*p;

@@ -4,7 +4,6 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 #include "res://shaders/forest_wind.gdshaderinc"
 uniform sampler2D spray : source_color, filter_linear_mipmap, repeat_disable;
 uniform float wind = 1.0;
-// Centre per metre of depth, far range and inverse width of the clearing.
 uniform vec4 sightline = vec4(.162,.171,7.2,1.);
 varying vec3 paint;
 
@@ -23,13 +22,9 @@ void vertex() {
 }
 
 void fragment() {
-	// Coverage-preserving mips keep the canopy dense at a distance. The
-	// same cutout shadows the ground and shows sky between nearby leaves.
 	vec4 leaves = texture(spray,UV,.28);
-	// Fade edge-on cards before their mip forms a bright needle between leaves.
 	vec3 plane = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	float coverage = smoothstep(.013,.16,abs(dot(plane,VIEW)));
-	// Dither at the lens and in the shoulder cone. Stable screen coordinates prevent popping.
 	float z = -VERTEX.z;
 	if (z<sightline.z && PROJECTION_MATRIX[3][3]<.5) {
 		vec2 offset = VERTEX.xy+z*sightline.xy;

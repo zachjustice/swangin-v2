@@ -1,6 +1,4 @@
 extends SceneTree
-## Use the live viewport so key capture, mouse motion and stick input reach the
-## same camera and physics steps as a real round.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Controls := preload("res://scripts/playback.gd")
@@ -234,8 +232,6 @@ func _stick(value: Vector2):
 		root.push_input(event)
 
 
-# After a fast release, a firmer five-degree correction should never
-# slow the player more. Check either side of the full-stick threshold.
 func dash_trim():
 	lens.auto_pan = false
 	var speed := .0
@@ -270,7 +266,6 @@ func dash_trim():
 
 func camera_modes():
 	lens.auto_pan = false
-	# The chord wins over a rebound digit. A digit on its own still works.
 	run.bindings.assign("free_look",Vector2i(KEY_2,KEY_LOCATION_UNSPECIFIED))
 	var reference := Vector3.ZERO
 	var speed := Vector3.ZERO

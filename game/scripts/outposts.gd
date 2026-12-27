@@ -1,5 +1,4 @@
 extends Node3D
-## Crates and roofs take grapples and landings. Keep banners below the capsule.
 
 const SHACK := preload("res://assets/models/lean_to.glb")
 const FLAG := preload("res://assets/models/windrag.glb")
@@ -9,7 +8,6 @@ const BELL := preload("res://assets/models/alarm_bell.glb")
 const TOWER := preload("res://assets/models/watchtower.glb")
 const Finish := preload("res://scripts/outpost_finish.gd")
 
-# A yellow trailhead opposite a blue lookout.
 const FLAGS := [2, 1]
 const HUT := Vector3(-3.08, 0., 1.61)
 const BOX := Vector3(2.73, 0., -1.94)
@@ -37,7 +35,6 @@ class Banner:
 	var side := 1.
 
 	func stir(runners: Array,dt: float):
-		# Lift the hem ahead of contact. Fade the impulse as it reaches the corners.
 		var force := Vector2.ZERO
 		var wake := .0
 		var centre := cloth.position+Vector3.DOWN*2.3
@@ -139,7 +136,6 @@ func _fade_post(post: StaticBody3D, value: float):
 			part.set_instance_shader_parameter("pole_fade",value)
 
 
-# Fade the post and light together to avoid a camera jump. Retain the shadow.
 func _posts(eye: Vector3, chest: Vector3, launched: Vector3):
 	var selected: StaticBody3D
 	var opacity := .0
@@ -156,7 +152,6 @@ func _posts(eye: Vector3, chest: Vector3, launched: Vector3):
 		var near := Geometry3D.get_closest_point_to_segment(light,eye,face)
 		var cover := .0
 		var gap := minf(mast,near.distance_to(light))
-		# The gable and bell extend past the post on both sides.
 		var lintel := foot+Vector3.UP*2.67
 		var half := post.basis.x*1.06
 		var roof := Geometry3D.get_closest_points_between_segments(lintel-half,lintel+half,eye,chest)
@@ -164,14 +159,12 @@ func _posts(eye: Vector3, chest: Vector3, launched: Vector3):
 		gap = minf(gap,roof[0].distance_to(roof[1])-.35)
 		gap = minf(gap,Geometry3D.get_closest_point_to_segment(bell,eye,chest).distance_to(bell)-.15)
 		if launched.is_finite():
-			# Clear the rival’s flight path until the lens passes the eaves.
 			var flight := Geometry3D.get_closest_points_between_segments(lintel-half,lintel+half,eye,launched)
 			var edge := flight[0].distance_to(flight[1])
 			var distance := eye.distance_to(lintel)
 			cover = 1.-smoothstep(.43,1.44,maxf(edge,distance-3.))
 			cover = maxf(cover,1.-smoothstep(1.98,2.38,distance))
 		var strength := maxf(cover,1.-smoothstep(.43,.823,gap))
-		# The interpolated camera can still be behind last tick’s post.
 		var fade := maxf(strength,_last_fade) if post==faded_post else strength
 		if fade>opacity:
 			current = strength
@@ -186,7 +179,6 @@ func _posts(eye: Vector3, chest: Vector3, launched: Vector3):
 	pole_fade = opacity
 
 
-# Cut only the intervening roof. Leave neighbouring roofs intact from above.
 func track_player(eye: Vector3, target: Vector3, launched := Vector3.INF):
 	_posts(eye,target,launched)
 	var nearest: StaticBody3D
@@ -209,7 +201,6 @@ func track_player(eye: Vector3, target: Vector3, launched := Vector3.INF):
 			_cut(cutaway,true)
 	if not cutaway:
 		return
-	# Keep low cuts vertical. Follow steep pitch and ease the cut away as the lens clears.
 	var line := (eye-target).normalized()
 	var flat := line.slide(Vector3.UP)
 	var normal := line.lerp(flat.normalized(),smoothstep(.23,.79,flat.length())).normalized()
@@ -219,7 +210,6 @@ func track_player(eye: Vector3, target: Vector3, launched := Vector3.INF):
 	_haze.set_shader_parameter("cut_plane",clip)
 
 
-# A wide shoulder offset can aim at the jamb even when the hand clears it.
 func doorway(at: Vector3) -> float:
 	for hut in huts:
 		if at.distance_squared_to(hut.position)>19.:

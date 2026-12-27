@@ -1,6 +1,4 @@
 extends SceneTree
-## godot --path game --no-focus --fixed-fps 60 --disable-render-loop --audio-driver Dummy --resolution 1280x720 --script ../tests/movement_review.gd -- --no-save
-## Append --flight, --brake, --impact or --climb. Add --game-only to skip external views.
 
 const Canopy := preload("res://scripts/canopy.gd")
 const CaptureInput := preload("./capture_input.gd")
@@ -35,8 +33,6 @@ func _check(valid: bool, message: String):
 
 
 func _render(name: String):
-	# Explicit draws also work when the window is covered. Switching cameras
-	# between draws keeps the same physics tick, pose and rope in every view.
 	RenderingServer.force_draw(false)
 	var image := root.get_texture().get_image()
 	var path := folder.path_join(name+".png")
@@ -47,8 +43,6 @@ func _render(name: String):
 
 
 func _check_line(image: Image, label: String):
-	# In these wide views the middle of the arc is in open air. Sample
-	# between the physics points too, so dots or a lone endpoint fail.
 	var route := SwingPath.predict(hero).points
 	var hits := 0
 	var radius := ceili(image.get_height()/480.)
@@ -90,10 +84,9 @@ func _capture(name: String, yaw := .0):
 	lens.make_current()
 	var target := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
 	if name.begins_with("climb-"):
-		# Stay outside the wood when inspecting hand and foot contacts.
 		var deck := name.begins_with("climb-deck")
 		if name=="climb-deck-lift":
-			target.y -= .44 # Keep the trailing foot in view during the crouch.
+			target.y -= .44
 		var profile := Vector3(1.34,.35,-3.7) if deck else Vector3(.76,.24,3.7)
 		_angle(name+"-side",target,profile,41.)
 		_angle(name+"-oblique",target,Vector3(2.35,1.7,2.9),39.)
@@ -110,7 +103,6 @@ func _capture(name: String, yaw := .0):
 
 
 func _swing():
-	# Cross both gaps with real key events, then release into free flight.
 	var first := Vector3.INF
 	for frame in SWING_FRAMES[-1]+1:
 		match frame:
@@ -183,8 +175,6 @@ func _flight():
 
 
 func _brake():
-	# Brake while swinging and let go over the gap. Use normal input for
-	# the brake and its release, seeding only the low-reserve case.
 	pad.key(KEY_ALT,true)
 	pad.key(KEY_W,true)
 	await _ticks(24)
@@ -276,7 +266,6 @@ func _grab(at: Vector3, velocity: Vector3, label: String):
 
 func _climb():
 	world.session.actors[2].spawn(Canopy.Grove.STATIONS[5])
-	# Move once to leave the opening pose before approaching the first edge.
 	pad.key(KEY_W,true)
 	await physics_frame
 	pad.key(KEY_W,false)
@@ -338,7 +327,6 @@ func _review():
 	hero = world.session.player
 	world.session.bot_random.seed = 16
 	world.start(false)
-	# Leave the live match intact and keep the fork clear of opponents.
 	for brain in world.session._brains:
 		brain.wait = 100.
 	world.session.actors[2].spawn(Canopy.Grove.STATIONS[4])

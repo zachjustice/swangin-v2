@@ -1,5 +1,4 @@
 extends RefCounted
-## Parallel transport keeps bark UVs, moss, colliders and attachments on one curved surface.
 
 enum Kind { TRUNK, LIMB, BRANCH, ROOT }
 
@@ -59,7 +58,6 @@ func _append(p: Vector3, r: float):
 	row.radius = r
 	if rows.size():
 		row.arc = rows[-1].arc + rows[-1].center.distance_to(p)
-	# Scale up trunk flutes and continue them across hand-placed bends.
 	var scale := 0.38 if kind == Kind.TRUNK else 0.95
 	row.phase = phase + sin(row.arc * scale) * 0.18 + row.arc * 0.108
 	rows.append(row)
@@ -115,7 +113,6 @@ func angle_at(row: int, direction: Vector3) -> float:
 
 
 func shelter(row: float, theta: float, reach: float, darkness: float, lichen := 0.):
-	# Use the same falloff for contact shade and lichen below branches and vines.
 	var center := point(row, theta)
 	var middle := roundi(theta * columns / TAU)
 	for i in range(maxi(0, floori(row) - 3), mini(rows.size(), ceili(row) + 4)):
@@ -148,8 +145,6 @@ func bake(batch: Batch, repeats: int, along: float):
 			var theta := TAU * j / columns
 			var u := float(j) / columns
 			var v := row.arc * along + phase
-			# Repeat the grain around each complete limb. The longitudinal
-			# term follows its ridges while the normals follow the actual section.
 			u = u * repeats + (row.phase - phase) * repeats / TAU
 			var top := normal.y
 			var tone := 0.71 + top * 0.14 + 0.07 * cos((theta + row.phase) * 5.0)
