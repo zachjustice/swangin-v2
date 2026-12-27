@@ -1,0 +1,589 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Grapple · Tucked release</title>
+<style>
+  body {
+    margin: 0;
+    background: #e6e9e9;
+    color: #182d40;
+    font: 16px system-ui;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+  }
+  main {
+    width: min(100%, 1280px);
+    background: #faf9f5;
+    box-shadow: 0 12px 60px #20354918;
+  }
+  canvas {
+    width: 100%;
+    display: block;
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 16px 3%;
+    border-top: 1px solid #ccd2d1;
+  }
+  button,
+  select {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid #bbc5c6;
+    padding: 7px 12px;
+    border-radius: 6px;
+  }
+  button:hover,
+  button[aria-pressed="true"],
+  #play {
+    background: #183449;
+    color: white;
+  }
+  input {
+    accent-color: #d34a2a;
+    width: 100%;
+  }
+  button {
+    cursor: pointer;
+  }
+  section {
+    padding: 1% 3%;
+    border-top: 1px solid #ccd2d1;
+  }
+  h1 {
+    margin-bottom: 0;
+    font-size: 1.5rem;
+  }
+  p {
+    line-height: 1.5;
+  }
+  a {
+    color: #006a6b;
+  }
+  .plate {
+    position: relative;
+  }
+  .plate img {
+    width: 100%;
+    display: block;
+  }
+  #targets {
+    position: absolute;
+    inset: 0;
+    display: flex;
+  }
+  #targets button {
+    flex: 1;
+    border: 0;
+    border-radius: 0;
+  }
+  #targets button:hover,
+  #targets button:focus-visible {
+    background: #007f8010;
+    box-shadow: inset 0 -4px #007f80;
+  }
+  #marks {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #marks button {
+    font-size: 14px;
+    padding: 6px;
+  }
+</style>
+<main>
+  <canvas width="1280" height="720" id="screen"></canvas>
+  <nav>
+    <input id="timebar" type="range" min="0" max="120" value="0" aria-label="Frame" />
+    <button id="play">Pause</button><button id="prev">−1</button><button id="next">+1</button>
+    <select id="speed" aria-label="Speed">
+      <option value="1">1×</option>
+      <option selected value=".5">½×</option>
+      <option value=".25">¼×</option>
+    </select>
+    <button id="view">Full arc</button><button id="guides" aria-pressed="true">Forces</button>
+    <span id="marks"></span>
+  </nav>
+  <section>
+    <h1>Two-handed swing with a tucked release</h1>
+    <p>
+      Use this approved study to judge the silhouette and timing. Choose a pose below to pause on that frame. Use the arrow keys to step through the swing or Space
+      to resume.
+    </p>
+    <div class="plate">
+      <img
+        src="poses.png"
+        alt="Five two-handed swing poses. The feet stay behind through the bottom, then both knees lift toward the chest."
+      />
+      <div id="targets"></div>
+    </div>
+    <p>
+      Follow the feet at frames 39 and 57. They still trail as the hands pass under the anchor. The lead
+      knee rises first. Both heels stay tucked through release at frame 84. The hands open on the next frame, then the lead leg unfolds in flight.
+    </p>
+    <p><a href="swing.mp4">Half-speed video</a> · <a href="poses.png">Full-size illustration</a> · <a href="sketch.png">Original sketch</a></p>
+  </section>
+</main>
+<script>
+  const c = screenCanvas(),
+    ink = "#172d41",
+    teal = "#007f80",
+    red = "#d44026",
+    paper = "#faf9f5"
+  function screenCanvas() {
+    return document.querySelector("canvas").getContext("2d")
+  }
+  const rad = Math.PI / 180,
+    add = ([x, y], [a, b]) => [x + a, y + b],
+    sub = ([x, y], [a, b]) => [x - a, y - b],
+    mul = ([x, y], s) => [x * s, y * s],
+    mix = (a, b, t) => add(a, mul(sub(b, a), t)),
+    unit = (a) => mul(a, 1 / Math.hypot(...a)),
+    up = (a, l) => [l * Math.sin(a * rad), -l * Math.cos(a * rad)],
+    down = (a, l) => up(180 - a, l)
+  const keys = [
+    [-18, 28, 22, 72, 32, 0, 0, -9, 54, -30, 52, -10],
+    [-9, 38, 34, 65, 18, 0, 0, -36, 36, -48, 38, -13],
+    [0, 53, 60, 55, 8, 0, 0, -66, 14, -78, 16, -14],
+    [6, 52, 58, 51, 5, 0, 0, -70, 10, -83, 11, -10],
+    [14, 43, 49, 43, 4, 0, 0, -59, 9, -72, 10, -5],
+    [21, 34, 39, 35, 4, 0, 0, -45, 8, -55, 9, 0],
+    [31, 22, 31, 25, 5, 0, 0, -35, 7, -45, 9, 1],
+    [39, 13, 23, 16, 6, 0, 0, -24, 8, -35, 10, 1],
+    [44, 7, 12, 8, 6, 0, 0, -6, 21, -21, 19, 2],
+    [52, -5, -9, -5, 6, 0, 0, 68, 89, 31, 79, 4],
+    [58, -21, -29, -23, 6, 30, 14, 101, 112, 64, 104, 6],
+    [66, -40, -55, -44, 6, 78, 23, 134, 137, 101, 133, 9],
+    [70, -42, -58, -47, -4, 85, 17, 136, 139, 106, 135, 12],
+    [81, -31, -39, -44, -44, 76, 13, 104, 69, 64, 110, 12],
+    [94, -6, -13, -30, -95, 84, 9, 67, 33, 2, 71, 8],
+    [102, 9, 2, -25, -113, 79, 13, 50, 18, -24, 61, 9],
+  ]
+  function angles(t) {
+    let i = 0
+    while (i < keys.length - 2 && keys[i + 1][0] < t) i++
+    let a = keys[Math.max(0, i - 1)],
+      b = keys[i],
+      d = keys[i + 1],
+      e = keys[Math.min(keys.length - 1, i + 2)],
+      h = d[0] - b[0],
+      u = (t - b[0]) / h
+    return b
+      .map(
+        (x, j) =>
+          x +
+          (d[j] - x) * u * u * (3 - 2 * u) +
+          h *
+            u *
+            (1 - u) *
+            (((1 - u) * (d[j] - a[j])) / (d[0] - a[0]) - (u * (e[j] - x)) / (e[0] - b[0])),
+      )
+      .slice(1)
+  }
+  const poses = []
+  function body(t) {
+    return poses[t] ?? solve(t)
+  }
+  function solve(t, rope = down(-55, 1)) {
+    let [ch, bel, arm, bend, free, flex, far, fk, near, nk, look] = angles(t)
+    look -= Math.max(0, Math.min(1, (85 - t) / 34, (t + 18) / 17)) * 21
+    let H = [0, 0],
+      B = up(bel, 0.22),
+      S = add(B, up(ch, 0.32)),
+      N = add(add(S, up(look, 0.205)), [0.05, 0.006]),
+      E = add(S, up(arm + bend / 2, 0.31)),
+      G = add(E, up(arm - bend / 2, 0.345)),
+      target = add(G, mul(rope, 0.145)),
+      delta = sub(target, S),
+      reach = Math.hypot(...delta),
+      axis = Math.atan2(delta[0], -delta[1]) / rad,
+      elbowAngle = Math.acos((reach ** 2 + 0.31 ** 2 - 0.345 ** 2) / (0.62 * reach)) / rad,
+      handAngle = Math.acos((reach ** 2 + 0.345 ** 2 - 0.31 ** 2) / (0.69 * reach)) / rad,
+      progress = Math.min(1, Math.max(0, -t / 18, (t - 66) / 27)),
+      blend = progress ** 2 * (3 - 2 * progress),
+      upper = (axis + elbowAngle) * (1 - blend) + (t < 0 ? 149 : 180 - free) * blend,
+      lower = (axis - handAngle) * (1 - blend) + (t < 0 ? 65 : 180 - free - flex) * blend,
+      A = add(S, up(upper, 0.31)),
+      F = add(A, up(lower, 0.345)),
+      K = down(near, 0.44),
+      P = add(K, down(near - nk, 0.43)),
+      J = down(far, 0.44),
+      Q = add(J, down(far - fk, 0.43))
+    let M = [
+      [B, 28],
+      [S, 15],
+      [H, 9],
+      [N, 8],
+      [E, 3],
+      [G, 2],
+      [A, 3],
+      [F, 2],
+      [K, 5],
+      [J, 5],
+      [mix(H, K, 0.35), 6],
+      [mix(H, J, 0.35), 6],
+      [P, 4],
+      [Q, 4],
+    ].reduce((m, [p, w]) => add(m, mul(p, w / 100)), H)
+    return { H, B, S, N, E, G, A, F, K, P, J, Q, M, look, ch, bel, near, nk, far, fk }
+  }
+  let arc = [],
+    a = 0.95,
+    v = 1
+  for (let i = 0; i <= 66; i++) {
+    let d = down(-a / rad, 1),
+      rope = d
+    for (let pass = 0; pass < 5; pass++) {
+      let b = solve(i, rope),
+        r = sub(b.G, b.M),
+        k = d[0] * r[0] + d[1] * r[1]
+      arc[i] = mul(d, Math.sqrt(3.12 ** 2 + k * k - r[0] ** 2 - r[1] ** 2) - k)
+      rope = unit(add(arc[i], r))
+      poses[i] = b
+    }
+    v += ((9.81 / 4.3) * Math.sin(a)) / 60
+    a -= v / 60
+  }
+  for (let t of [0, 66]) {
+    let b = poses[t],
+      rope = unit(add(arc[t], sub(b.G, b.M)))
+    for (let i = 1; i <= 36; i++) {
+      let j = t === 0 ? -i : t + i
+      if (j >= -18) poses[j] = solve(j, rope)
+    }
+  }
+  function path(t) {
+    if (t >= 0 && t <= 66) return arc[t]
+    let i = t < 0 ? 0 : 66,
+      s = t < 0 ? 1 : -1
+    return add(add(arc[i], mul(sub(arc[i + s], arc[i]), (t - i) * s)), [0, 4.905 * ((t - i) / 60) ** 2])
+  }
+  function line(p, q, w, color) {
+    c.beginPath()
+    c.moveTo(...p)
+    c.lineTo(...q)
+    c.lineWidth = w
+    c.strokeStyle = color
+    c.stroke()
+  }
+  function dot(p, r, color) {
+    c.beginPath()
+    c.arc(...p, r, 0, 7)
+    c.fillStyle = color
+    c.fill()
+  }
+  function label(x, y, s, size, color = ink, weight = 600) {
+    c.fillStyle = color
+    c.font = weight + " " + size + "px Arial"
+    c.fillText(s, x, y)
+  }
+  function local(p, q, fn) {
+    c.save()
+    c.translate(...p)
+    let [x, y] = sub(q, p)
+    c.rotate(Math.atan2(y, x))
+    fn(Math.hypot(x, y))
+    c.restore()
+  }
+  function shape(d, color, w = 0.006) {
+    let p = new Path2D(d)
+    c.fillStyle = color
+    c.fill(p)
+    if (w) {
+      c.strokeStyle = ink
+      c.lineWidth = w
+      c.stroke(p)
+    }
+  }
+  function limb(p, q, r, h, color) {
+    local(p, q, (l) => {
+      let g = c.createLinearGradient(0, -r, 0, r)
+      g.addColorStop(0, color)
+      g.addColorStop(0.38, color)
+      g.addColorStop(1, "#657583")
+      shape(
+        "M0 " +
+          -r +
+          " Q " +
+          l * 0.42 +
+          " " +
+          -r * 1.15 +
+          " " +
+          l +
+          " " +
+          -h +
+          " a " +
+          h +
+          " " +
+          h +
+          " 0 0 1 0 " +
+          2 * h +
+          " Q " +
+          l * 0.43 +
+          " " +
+          r * 1.28 +
+          " 0 " +
+          r +
+          " a " +
+          r +
+          " " +
+          r +
+          " 0 0 1 0 " +
+          -2 * r,
+        g,
+      )
+    })
+  }
+  function drawBody(b, t) {
+    let { H, B, S, N, E, G, A, F, K, P, J, Q, look, ch, bel, near, nk, far, fk } = b
+    let skin = "#efb889",
+      shade = "#c59171"
+    function leg(k, p, ang, col) {
+      limb(H, k, 0.09, 0.051, col)
+      limb(k, p, 0.054, 0.032, col)
+      limb(H, mix(H, k, 0.54), 0.114, 0.089, ink)
+      line(mix(H, k, 0.22), mix(H, k, 0.59), 0.014, "#577187")
+      local(p, add(p, down(ang * 0.78 + 70, 1)), () => {
+        shape("M-.056 -.047 L.045 -.04 Q.11 .002 .161 .005 Q.208 .008 .19 .055 L-.06 .055 Z", paper)
+        line([-0.056, 0.05], [0.187, 0.05], 0.018, ink)
+        line([0.04, -0.015], [0.09, 0.002], 0.017, teal)
+      })
+    }
+    limb(S, A, 0.055, 0.035, shade)
+    limb(A, F, 0.042, 0.024, shade)
+
+    leg(K, P, near - nk, shade)
+    limb(S, N, 0.071, 0.061, skin)
+    c.save()
+    c.translate(...N)
+    c.rotate(look * rad)
+    shape(
+      "M-.08 .032 Q-.15 -.13 .01 -.13 Q.094 -.13 .09 -.034 L.12 .011 L.095 .02 L.084 .088 Q.065 .116 -.014 .08 Z",
+      skin,
+    )
+    shape(
+      "M-.076 .068 Q-.158 -.086 -.066 -.123 L-.1 -.142 Q.035 -.135 .087 -.151 L.071 -.13 Q.128 -.116 .087 -.061 L.028 -.07 L-.017 .012 L-.043 .012 Z",
+      ink,
+    )
+    dot([-0.025, 0.009], 0.023, skin)
+    line([0.047, -0.025], [0.086, -0.021], 0.011, ink)
+    dot([0.071, -0.01], 0.005, ink)
+    line([0.073, 0.048], [0.091, 0.047], 0.005, ink)
+    c.restore()
+    let off = (p, a, r) => add(p, up(a + 90, r))
+    let pts = [
+      off(H, bel, -0.108),
+      off(B, bel, -0.097),
+      off(S, ch, -0.132),
+      add(S, up(ch, 0.063)),
+      off(S, ch, 0.12),
+      off(B, ch, 0.137),
+      off(H, bel, 0.11),
+    ]
+    let str = (p) => p.join(" ")
+    shape(
+      "M" +
+        str(pts[0]) +
+        " Q" +
+        str(pts[1]) +
+        " " +
+        str(pts[2]) +
+        " Q" +
+        str(pts[3]) +
+        " " +
+        str(pts[4]) +
+        " Q" +
+        str(off(mix(B, S, 0.53), ch, 0.179)) +
+        " " +
+        str(pts[5]) +
+        " L" +
+        str(pts[6]) +
+        " Z",
+      "#e4e8e6",
+    )
+    line(off(H, bel, -0.065), off(B, bel, -0.066), 0.033, "#a3b1b6")
+    line(off(B, bel, -0.066), off(S, ch, -0.082), 0.033, "#a3b1b6")
+    leg(J, Q, far - fk, skin)
+    limb(S, E, 0.071, 0.037, skin)
+    limb(E, G, 0.045, 0.026, skin)
+    hand(G, E, skin, red, t)
+    hand(F, A, shade, teal, t)
+  }
+  function hand(G, E, skin, band, t) {
+    let u = unit(sub(G, E)),
+      open = Math.min(1, Math.max(0, -t / 4, (t - 66) / 3))
+    dot(G, 0.045, ink)
+    dot(G, 0.039, skin)
+    for (let i = -1; i <= 1; i++)
+      limb(
+        add(G, mul([-u[1], u[0]], i * 0.018)),
+        add(
+          add(G, mul(u, 0.026 + open * (0.101 - 0.014 * Math.abs(i)))),
+          mul([-u[1], u[0]], i * (0.018 + 0.024 * open)),
+        ),
+        0.012,
+        0.009,
+        skin,
+      )
+    line(add(G, mul(u, -0.085)), add(G, mul(u, -0.057)), 0.077, band)
+  }
+  let wide = false,
+    show = true,
+    playing = true,
+    f = 0
+  const phases = [
+    [-18, "Reach"],
+    [0, "01 · Stretch"],
+    [21, "02 · Descent"],
+    [39, "03 · Bottom"],
+    [52, "04 · Fold"],
+    [66, "05 · Tuck"],
+    [78, "Flight"],
+  ]
+  function arrow(p, d, col, s, z) {
+    let q = add(p, d),
+      u = unit(d),
+      n = [-u[1], u[0]]
+    line(p, q, 3 / z, col)
+    for (let i of [-1, 1]) line(q, add(q, mul(add(mul(u, -1), mul(n, i * 0.48)), 10 / z)), 3 / z, col)
+    label(q[0] + 9 / z, q[1] + 5 / z, s, 17 / z, col, 700)
+  }
+  function draw(frame, full = wide) {
+    let t = frame - 18,
+      b = body(t),
+      m = path(t),
+      g = add(m, sub(b.G, b.M)),
+      z = full ? 100 : 195
+    c.fillStyle = paper
+    c.fillRect(0, 0, 1280, 720)
+    c.lineCap = "round"
+    c.lineJoin = "round"
+    c.save()
+    c.translate(full ? 568 : 640, full ? 91 : 365)
+    c.scale(z, z)
+    if (!full) c.translate(-m[0], -m[1])
+    for (let x = -7; x <= 9; x++) for (let y = -1; y <= 7; y++) dot([x, y], 2 / z, "#bdc9ca")
+    if (show) {
+      c.setLineDash([6 / z, 8 / z])
+      for (let i = -18; i < 102; i += 6) line(path(i), path(i + 6), 1.6 / z, "#71b2af")
+      c.setLineDash([])
+    }
+    let grip = (i) => {
+      let o = body(i)
+      return add(path(i), sub(o.G, o.M))
+    }
+    let end =
+      t < 0 ? mul(grip(0), 1 + t * 0.004) : t > 66 ? mul(grip(66), Math.max(0, 1 - (t - 66) * 0.034)) : g
+    end = mul(end, 1 + 0.205 / 3.12)
+    if (t < 0) {
+      c.beginPath()
+      c.moveTo(0, 0)
+      c.quadraticCurveTo(end[0] * 0.5, end[1] * 0.5 - t * 0.018, ...end)
+      c.lineWidth = 0.023
+      c.strokeStyle = ink
+      c.stroke()
+    } else line([0, 0], end, 0.023, ink)
+    dot([0, 0], 0.078, ink)
+    dot([0, 0], 0.033, paper)
+    c.save()
+    c.translate(...sub(m, b.M))
+    drawBody(b, t)
+    c.restore()
+    if (show) {
+      arrow(m, [0, 70 / z], red, "W", z)
+      arrow(m, mul(sub(path(t + 1), path(t - 1)), 360 / z), teal, "v", z)
+      if (t >= 0 && t <= 66)
+        arrow(g, mul(unit(g), -(48 + 24 * Math.sin((t / 78) * Math.PI)) / z), red, "T", z)
+      dot(m, 8 / z, ink)
+      dot(m, 5 / z, paper)
+      dot(m, 2 / z, ink)
+    }
+    c.restore()
+    c.fillStyle = paper
+    c.fillRect(0, 0, 1280, 66)
+    c.fillRect(0, 653, 1280, 67)
+    label(
+      36,
+      42,
+      "GRAPPLE    /    " +
+        phases
+          .filter((p) => p[0] <= t)
+          .at(-1)[1]
+          .toUpperCase(),
+      23,
+    )
+    label(1055, 42, "F " + String(frame).padStart(3, "0") + "   /   120", 21)
+    line([36, 65], [1244, 65], 1, "#b9c5c5")
+    line([36, 654], [1244, 654], 1, "#b9c5c5")
+    line([36, 654], [36 + (1208 * frame) / 120, 654], 4, red)
+    label(36, 695, "Two-handed swing   /   Tucked release", 19)
+    if (show) {
+      label(620, 695, "T   Rope tension", 17, red)
+      label(794, 695, "W   Weight", 17, red)
+      label(934, 695, "v   Velocity", 17, teal)
+      label(1060, 695, "⊙   Center of mass", 17)
+    }
+    timebar.value = frame
+  }
+  function seek(i) {
+    playing = false
+    play.textContent = "Play"
+    f = Math.max(0, Math.min(120, i))
+    draw(f)
+  }
+  play.onclick = () => {
+    playing = !playing
+    play.textContent = playing ? "Pause" : "Play"
+  }
+  prev.onclick = () => seek(Math.floor(f) - 1)
+  next.onclick = () => seek(Math.floor(f) + 1)
+  view.onclick = () => {
+    wide = !wide
+    view.textContent = wide ? "Follow" : "Full arc"
+    draw(Math.floor(f))
+  }
+  guides.onclick = () => {
+    show = !show
+    guides.setAttribute("aria-pressed", show)
+    draw(Math.floor(f))
+  }
+  timebar.oninput = () => seek(+timebar.value)
+  for (let [i, s] of phases) {
+    let el = document.createElement("button")
+    el.textContent = s
+    el.onclick = () => seek(i + 18)
+    marks.append(el)
+    if (i >= 0 && i <= 66) {
+      const target = document.createElement("button")
+      target.setAttribute("aria-label", "Jump to " + s)
+      target.onclick = () => {
+        seek(i + 18)
+        document.querySelector("canvas").scrollIntoView({ block: "nearest" })
+      }
+      targets.append(target)
+    }
+  }
+  onkeydown = (e) => {
+    if (["ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault()
+      ;({ ArrowLeft: prev, ArrowRight: next, Space: play })[e.code].click()
+    }
+  }
+  let last = performance.now()
+  function tick(now) {
+    if (playing) {
+      f = (f + (now - last) * 0.06 * speed.value) % 121
+      draw(Math.floor(f))
+    }
+    last = now
+    requestAnimationFrame(tick)
+  }
+  draw(0)
+  requestAnimationFrame(tick)
+</script>
