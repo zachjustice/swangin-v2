@@ -1,17 +1,13 @@
 ---
 name: create-game-asset
-description: Create or update game assets with delegated implementation, independent adversarial review, and in-game verification. Use when the user wants a big change to game assets.
+description: Use for major game asset changes requiring delegated implementation, independent review and in-game verification.
 ---
 
-# Create a game asset 
+1. Define acceptance criteria and regressions to guard against from the brief, references and existing game. Delegate implementation with distinct ownership. Collect changed paths, evidence and gaps.
+2. Give a separate read-only agent the brief, references, criteria and integrated build. Ask them to disprove each criterion in game and explicitly approve or request changes with locations, evidence and repro steps.
+   - Check import, silhouette and reference fidelity at gameplay distance, in motion and representative light. Check character fit, clipping, rig and animation.
+   - Exercise controls, feedback, transitions, edge cases and adjacent mechanics through normal play.
+3. Have implementers fix findings. Repeat independent review after every material change until approved.
+4. Personally run relevant checks and play through the normal entry point. Reopen the fix and review loop for regressions.
 
-The lead agent owns the final result. Use the user's brief and references, project conventions, and existing behavior to define what success looks like. Identify what should change and which nearby behaviors and visual qualities should be preserved. Use the project's normal asset pipeline, gameplay entry points, and available checks.
-
-1. **Delegate implementation.** Spawn one or more implementing sub-agent(s) with the brief, references, acceptance criteria, and relevant project guidance. If more implementers would help, give them distinct areas of ownership and coordinate integration. Ask implementers to report changed files, evidence, and any gaps.
-2. **Commission independent adversarial review.** Spawn a separate, read-only review agent. Give it the original brief and references, the integrated changes, and the means to inspect and run them. Ask it to actively try to disprove the acceptance criteria using the actual deliverable. Require an explicit approval or changes requested, with locations, evidence, and reproduction steps where applicable.
-   - For visuals, check reference fidelity, silhouette and readability at gameplay camera angles and distances, and appearance under representative lighting and in motion. For characters, also check outfit fit, clipping, rigging, and animation. Check import and scene integration where relevant.
-   - For mechanics, exercise the normal gameplay loop, relevant edge cases and state transitions, and interactions with adjacent systems. Check controls, feedback, and animation when they affect play. Compare against existing behavior outside the requested change.
-3. **Fix and re-review.** Have the implementer address actionable findings. Return the revised integrated result to an independent reviewer to verify fixes and look for regressions. Repeat until the reviewer explicitly approves the version being delivered. Send any subsequent material changes back through review.
-4. **Verify the result as lead.** Personally run the relevant project checks and play or exercise the integrated change in the game through its normal entry point. Look at assets in context and in motion and exercise mechanics through representative play. Confirm the requested outcome and check for visual and gameplay regressions. If this pass finds a problem, reopen the fix and review loop.
-
-Report what shipped, the independent review outcome, and what you personally verified. If tooling or a concrete blocker prevents independent review or in-game verification, name the missing check and the blocker and state what remains unverified.
+Report changes, independent verdict, personal verification and any blocked checks with reasons.

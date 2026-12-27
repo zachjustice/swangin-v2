@@ -1,6 +1,6 @@
 # Cloud Circuit assets
 
-Use metres and unit scale. Godot is Y-up, −Z forward. Blender is Z-up, +Y forward. Keep editable scenes in `blender/source/` and Y-up GLBs in `game/assets/models/`.
+Metres, unit scale. Blender Z-up +Y forward (`blender/source/`) → Godot Y-up −Z forward (`game/assets/models/`).
 
-- **Runner** — 1.9 m tall, origin at feet, left along −X. At rest, `Body`, `Head`, `ArmL/R` and `LegL/R` are siblings with identity rotations. Pivot at hips, neck, shoulders and hips respectively. Parent both ears to `Head`. Tint only `Suit`.
-- **Arena** — Use rounded forms, ink trim and sport markings. Set the launch origin at deck height and centre other props. Match the colliders in `arena.gd`. Decks and targets use layer 1, runners layer 2.
+- Runner (layer 2) — 1.9 m, feet origin, left −X. Identity siblings `Body`, `Head`, `ArmL/R`, `LegL/R` pivot at hips, neck, shoulders, hips respectively. Parent ears to `Head`. Tint only `Suit`.
+- Arena — Rounded forms, ink trim, sport markings. Centre props except launch origin at deck height. Match `arena.gd` colliders. Decks and targets use layer 1.
