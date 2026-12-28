@@ -2,7 +2,7 @@ extends "../tests/motion_lab.gd"
 
 const CLIPS := {
 	"idle":"Idle", "walk":"Walk", "single":"Jump", "jump":"Double jump",
-	"swing":"Grapple swing", "dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle",
+	"swing":"Grapple swing", "dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle", "stride":"Running jump",
 }
 const EXTRA := {"idle":120, "walk":82, "single":105}
 const SPEEDS := [.1,.25,.5,1.]
@@ -355,7 +355,7 @@ func _controls():
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(gap)
 	_button(top,"Front",_snap.bind(0.,0.))
-	_button(top,"Side",_snap.bind(PI/2,0.))
+	_button(top,"Side",func(): _snap(-PI/2 if drill=="stride" else PI/2,0.))
 	_button(top,"Back",_snap.bind(PI,0.))
 	_button(top,"Top",_snap.bind(0.,PI/2))
 	_button(top,"Fit",_fit)

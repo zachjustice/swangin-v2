@@ -118,6 +118,17 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		fingers = lerpf(fingers,1.47,guard)
 	var palm := Vector3(-.053,0,.04*s)
 	palm += Vector3(-.082+.175*s*cos(TAU*rig._gait.phase-1.1),-.078*s,.04*s)*run
+	if rig._run_jump.weight>.0:
+		var drive := rig._run_jump.arm(i)
+		var open := lerpf(.29,.072,smoothstep(-.74,.87,drive.x))
+		var high := Basis.from_euler(Vector3(drive.x,.0,s*drive.z))
+		var fore := Basis.from_euler(Vector3(drive.y,.0,s*open))
+		high = rig._run_jump.upper[i].slerp(high,rig._run_jump.takeoff)
+		fore = rig._run_jump.fore[i].slerp(fore,rig._run_jump.takeoff)
+		upper_basis = upper_basis.slerp(clavicle.basis.inverse()*high,rig._run_jump.weight)
+		fore_basis = fore_basis.slerp(high.inverse()*fore,rig._run_jump.weight)
+		fingers = lerpf(fingers,1.12+.2*rig._run_jump.effort,rig._run_jump.weight)
+		palm = palm.lerp(Vector3(-.09,-.045*s,.032*s),rig._run_jump.weight)
 	if footing>0:
 		palm += Vector3(-.45,s*.85,.34*s)*footing*maxf(.0,-rig._ground.incline.x*s)
 	if i==1 and rig._burst>0:

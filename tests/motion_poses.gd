@@ -216,10 +216,35 @@ func _footwork():
 
 
 func _stride():
+	var hip := _joint(&"Hip").origin
+	var left := _joint(&"BootL").origin
+	var right := _joint(&"BootR").origin
+	var feet := right.z-left.z
+	if tick>=13 and tick<=84:
+		_follow([&"Head",&"HandL",&"HandR",&"BootL",&"BootR"],tick>13,.95)
+	if tick==24:
+		_expect(_joint(&"KneeL").origin.y>hip.y+.05 and feet>.75,"drive the left knee above the belt on takeoff")
+		_expect(_joint(&"HandR").origin.y>_joint(&"ArmR").origin.y,"lift the opposite fist with the knee")
+	if tick>=24 and tick<=74:
+		if _lead*feet<.0:
+			_steady += 1
+			_expect(abs(tick-43)<=3 and right.y-left.y>.39,"pass the bent leg above the long leg near the apex")
+		if feet!=.0:
+			_lead = feet
+	if tick==52:
+		_expect(_joint(&"KneeR").origin.y>hip.y+.03,"drive the other knee through after the exchange")
+	if tick==58:
+		_expect(feet< -1.17,"open the stride on the way down")
 	if tick>=66 and tick<=75:
 		var hands := _joint(&"HandR").origin.z-_joint(&"HandL").origin.z
-		var feet := _joint(&"BootR").origin.z-_joint(&"BootL").origin.z
 		_expect(hands*feet<-.14,"lost opposing arm drive before touchdown")
+	if tick==75:
+		_expect(_steady==1 and feet<-.6,"land on the right after one airborne step")
+		_hip = hip
+	if tick==78:
+		_expect(_hip.y-hip.y>.075,"absorb the landing over the planted boot")
+	if tick==84:
+		_expect(hip.y>_hip.y+.035 and feet>.55,"push through into the next running step")
 	if tick>=86 and tick<=94:
 		_low = minf(_low,_joint(&"Hip").origin.y)
 	if tick==106:

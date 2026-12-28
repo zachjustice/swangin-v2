@@ -55,6 +55,7 @@ var _primary := false
 var _arc := preload("res://scripts/explorer_swing.gd").new()
 var _air := preload("res://scripts/explorer_air.gd").new()
 var _leap := preload("res://scripts/explorer_leap.gd").new()
+var _run_jump := preload("res://scripts/explorer_running_jump.gd").new()
 var _gait := preload("res://scripts/explorer_stride.gd").new()
 var _pivot := preload("res://scripts/explorer_stance.gd").new()
 var _wall := preload("res://scripts/explorer_hang.gd").new()
@@ -138,11 +139,17 @@ var _drop := 0.0
 var _spin := Vector3.ZERO
 
 
+func _launch(kind: int):
+	if _run_jump.launch(self,kind):
+		_lead = _run_jump.drive
+	_leap.launch(kind)
+
+
 func setup(subject: Actor, scene: PackedScene = MODELS.raccoon) -> void:
 	actor = subject
 	_primary = actor is Climber and actor.player_controlled
 	if _primary:
-		actor.launched.connect(_leap.launch)
+		actor.launched.connect(_launch)
 		actor.struck.connect(_leap.contact)
 	var palette: Dictionary = COSTUMES.get(actor.name,{})
 	if not palette.is_empty():
@@ -212,6 +219,13 @@ func set_species(choice: String) -> void:
 
 func foot_phase() -> float:
 	return _gait.phase
+
+
+func running_sole() -> Vector3:
+	if _run_jump.weight<1.:
+		return Vector3.INF
+	var boot := _frames[_bones["Boot"+LABEL[1-_run_jump.drive]]]
+	return to_global(boot*_run_jump.TOE)
 
 
 func climb_phase() -> float:
@@ -337,6 +351,9 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.x += .22*_drop*cos(_air_time*5.4)
 	look.x += .15*_leap.drive-.17*_leap.tuck-.23*_leap.shock
 	look.z -= .108*_leap.drive*_leap.side
+	if _run_jump.weight>.0:
+		look.x = lerpf(look.x,-.085+1.15*_land,_run_jump.weight)
+		look.z = lerpf(look.z,-.06*_run_jump.turn,_run_jump.weight)
 	look.z += .084*_arc.kick-.055*_arc.rise
 	var horizon := Vector3(.06+.18*_arc.load+.11*_arc.rise,-.27*_arc.pull.x,.08)
 	look = look.lerp(horizon,_arc.weight*(1.-_wall.weight)*smoothstep(.12,.42,_hold_time))
@@ -384,6 +401,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var joy := .024*hang+.36*_arc.rise
 	joy += .54*_leap.second*(_leap.weight-_leap.drive)
 	effort = maxf(effort,.81*_leap.tuck+.41*_leap.drive)
+	effort = maxf(effort,_run_jump.effort*_run_jump.weight)
 	effort = maxf(effort,.37*_gait.sprint*_gait.pace*(1.-_flight)+.23*_gait.stop)
 	effort = maxf(effort,.64*_arc.load+.29*_arc.kick+.51*_arc.brace)
 	if _menu>0:
@@ -446,6 +464,9 @@ func _secondary(wind: float, hang: float, dt: float):
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
 	pitch = clampf(pitch,-.11,.15)+.69*_air.weight*_air.pitch_weight
 	pitch -= .56*_arc.weight*_arc.hip.x
+	if _run_jump.weight>.0:
+		turn = lerpf(turn,-_run_jump.sweep,_run_jump.weight)
+		pitch = lerpf(pitch,.19+.46*load+.04*wave,_run_jump.weight)
 	var root := _tail.follow(Vector3(pitch,turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)

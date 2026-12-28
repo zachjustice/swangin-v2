@@ -197,12 +197,25 @@ func _launch(kind: int):
 		_lift.position = hero.position+(kick-hero.position).limit_length(.62)
 		_lift.reset_physics_interpolation()
 	elif kind==Jump.GROUND and hero.grounded and _session.dash_direction==Vector3.ZERO:
-		_throw(hero.position+Vector3.UP*.04,Vector3.UP,.42,true)
+		var at := hero.position
+		var sole := _rigs[0].running_sole()
+		if sole.is_finite():
+			if sole.y-at.y>.18:
+				return
+			at += (sole-at).slide(hero.get_floor_normal())
+		_throw(at+Vector3.UP*.04,Vector3.UP,.42,true)
 
 
 func _terrain(at: Vector3, normal: Vector3, speed: float):
-	if speed>4.5:
-		_throw(at+normal*.045,normal,lerpf(.38,1.,smoothstep(4.5,19.,speed)),true)
+	if speed<=4.5:
+		return
+	if normal.y>=cos(_session.player.floor_max_angle) and _rigs[0].running_sole().is_finite():
+		await get_tree().physics_frame
+		var sole := _rigs[0].running_sole()
+		if not sole.is_finite():
+			return
+		at += (sole-at).slide(normal)
+	_throw(at+normal*.045,normal,lerpf(.38,1.,smoothstep(4.5,19.,speed)),true)
 
 
 func _ink(strength: float):

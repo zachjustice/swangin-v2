@@ -11,6 +11,7 @@ var _catch_point := Vector3.ZERO
 var _reach_from := Vector3.ZERO
 var _handoff := 1.
 var _arrival := KinematicCollision3D.new()
+var _floor_time := INF
 var _celebration := 0.0
 var _held := false
 var _launches := 0
@@ -58,6 +59,7 @@ func _physics_process(dt: float) -> void:
 		if _air_time>.08 and _old_velocity.y < -2.5:
 			_impact_load = smoothstep(2.5,17.,-_old_velocity.y)
 			_land_rate = -lerpf(2.46,7.7,_impact_load)
+			_lead = _run_jump.landing_lead(_lead)
 			_gait.phase = .5*_lead
 			_impact_time = 0
 			_support = to_global(Vector3(.19*(_lead*2-1),0,-.245))
@@ -89,6 +91,8 @@ func _physics_process(dt: float) -> void:
 	_burst = move_toward(_burst,dash,dt*(10.5 if dash>_burst else 7.9))
 	if _primary:
 		_extend = _burst*smoothstep(.025,.17,elapsed)*(1.-smoothstep(.19,.44,elapsed))
+		var interrupted := (_burst>.0 or _stagger>.0 or _strike.weight>.0 or _leap.shock>.0 or _warning>.0)
+		_run_jump.follow(actor,_floor_time,_impact_time,interrupted,dt)
 		var busy := maxf(maxf(landing,_burst),maxf(_leap.weight,_leap.shock))
 		_air.follow(actor,global_basis,_lead,_release_time>.0,maxf(busy,_arc.brace),dt)
 	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
@@ -104,7 +108,7 @@ func _physics_process(dt: float) -> void:
 		_locomotion(speed,dt)
 	if (_primary and visible and not (actor.dead or greeting or celebrating or actor.hooked)
 			and actor.dash_cooldown<Actor.DASH_PERIOD and is_physics_interpolated_and_enabled()):
-		var supported: bool = actor.grounded or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE
+		var supported: bool = actor.grounded or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE or _run_jump.weight==1.
 		_contact_blend = 1. if supported else move_toward(_contact_blend,.0,dt*CONTACT_FADE)
 	else:
 		_contact_blend = .0
@@ -187,6 +191,7 @@ func _swing(dt: float):
 func _prepare_landing(dt: float) -> float:
 	var amount := 0.0
 	var approach := .0
+	_floor_time = INF
 	if not actor.grounded and actor.velocity.y < (1. if actor.hooked else -1.) and not actor.dead:
 		var arrival := 1.
 		var horizon := .32
@@ -220,6 +225,7 @@ func _prepare_landing(dt: float) -> float:
 				normal = hit.normal
 		approach = 1.-smoothstep(.09,horizon,arrival)
 		if normal.y>.55:
+			_floor_time = arrival
 			amount = 1.-smoothstep(.01,.18,arrival)
 			if actor.hooked and amount>.0 and _arc.landing==.0:
 				_arc.rim = rim if normal.y<.9 else .0
@@ -255,6 +261,7 @@ func _reset_motion():
 	_first = true
 	_strike.reset()
 	_leap.reset()
+	_run_jump.reset()
 	_air.reset()
 	_dive.reset()
 	_pivot.reset()
@@ -394,6 +401,9 @@ func _locomotion(speed: float, dt: float):
 	var soaring := _air.weight*(1.-_strike.weight)
 	hip = hip.lerp(_air.hip,soaring)
 	shift.y += .09*soaring*_air.pitch_weight
+	if _run_jump.weight>.0:
+		hip = hip.lerp(_run_jump.hip,_run_jump.weight)
+		shift = shift.lerp(_run_jump.shift,_run_jump.weight)
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
 	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
 	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
@@ -454,6 +464,10 @@ func _locomotion(speed: float, dt: float):
 		lean = lerpf(lean,_climb.lean,_climb.weight)
 		counter = lerpf(counter,_climb.twist,_climb.weight)
 		tilt = lerpf(tilt,_climb.roll,_climb.weight)
+	if _run_jump.weight>.0:
+		lean = lerpf(lean,_run_jump.spine.x,_run_jump.weight)
+		counter = lerpf(counter,_run_jump.spine.y,_run_jump.weight)
+		tilt = lerpf(tilt,_run_jump.spine.z,_run_jump.weight)
 	_angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))

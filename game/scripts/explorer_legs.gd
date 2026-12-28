@@ -95,6 +95,13 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 			recover.z = lerpf(recover.z,.11,smoothstep(.0,.15,rig._impact_time)*(1.-smoothstep(.4,2.4,speed)))
 			ankle = ankle.lerp(recover,weight)
 			angles = angles.lerp(Vector3(-.43*(1-t),-s*.13,0),weight)
+	var jump := rig._run_jump.weight
+	var bound := Vector4.ZERO
+	if jump>.0:
+		bound = rig._run_jump.boot(i,hip,rig.global_transform)
+		if rig.actor.grounded:
+			ankle = ankle.lerp(Vector3(bound.x,bound.y,bound.z),jump)
+			angles = angles.lerp(Vector3(bound.w,.0,.0),jump)
 	if rig.actor.grounded and not rig.actor.hooked and rig._warning<.01 and rig._preplant<.01 and rig._wall.weight<.01:
 		var rest := Vector3(s*rig._stance.x,0.,-s*rig._stance.y)
 		ankle = foot.place(rig.global_transform,ankle,angles,speed,rig._plant[1-i],rest,rig._impact_time,dt)
@@ -104,6 +111,7 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,rig._first or rig._impact_time<.002)
 	var offset := ankle-hip
 	var pole := (FORWARD+RIGHT*s*.24).rotated(UP,rig._pivot.foot[i]*.66)
+	pole = pole.lerp(RIGHT.cross(offset).normalized(),jump)
 	if rig._air.weight>.0:
 		pole = pole.rotated(RIGHT,-2.12*rig._air.pitch_weight*rig._air.weight)
 	pole = rig._wall.knee(s,pole)
@@ -131,9 +139,14 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 			var swap := rig._leap.second*rig._leap.tuck*(1.-rig._leap.drive)
 			shape.y -= .27*swap*(1.-rig._air.weight)*free
 		angles += Vector3(0,.19*s,-.07*s)*lifted*free
+		if jump>.0:
+			shape = shape.lerp(Vector3(bound.x,bound.y,bound.z),jump)
+			angles = angles.lerp(Vector3(bound.w,.0,.0),jump)
 		if follow and not rig._first:
 			shape = previous.move_toward(shape,(14. if swing else 12.)*dt)
 		pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),(1.-pow(1.-rig._flight,5.))*free)
+		if jump>.0:
+			pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),jump)
 		boot = _solve_leg(rig,label,pelvis,shape-hip,pole,rig._ground.orient(i,angles),true)
 	elif follow and (rig.actor.hooked or rig._arc.planted>.0):
 		var stance := ankle
