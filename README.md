@@ -26,6 +26,20 @@ Select **Running swing** and **Side** for the running catch, low pass and rising
 
 Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. Step through the leg exchange at the apex and the first stride after landing.
 
+### Packaged launch timing
+
+Launch the macOS app with Finder or `open` so Launch Services applies the Metal shader loading setting. To compare fresh and repeat launches, run the following from the repository root. Reuse `profile` for the second launch and create a new directory for each fresh pair. This isolates game data while leaving the system Metal cache intact.
+
+```sh
+profile=$(mktemp -d "$PWD/build/launch.XXXXXXXX")
+python3 -c 'import time; print(time.time())'
+open -n -W --env "HOME=$profile" --stdout "$profile/launch.log" --stderr "$profile/errors.log" \
+    "build/delivery/Canopy Adventure.app" --args --windowed --resolution 1920x1080 -- --no-save --profile-arena --launch
+cat "$profile/launch.log" "$profile/errors.log"
+```
+
+Check for `Metal shader loading lazy`, a changed ranger, movement and a clean exit. Subtract the printed start time from each Unix timestamp. The probe sends Right after the first draw, then Enter and W. It reports the next drawn picker frame and the first active frame after the ranger moves 20 cm. Input can register while the title fades in. For replay timings, replace `--launch` with `--short` or `--match`. Match the hook, knockout and restore ticks to the rows in `profile/frames.csv` under the game data directory.
+
 ### Gameplay evidence
 
 Use fresh names and FFmpeg or `imageio-ffmpeg`. Record before editing, then repeat with matching inputs.
