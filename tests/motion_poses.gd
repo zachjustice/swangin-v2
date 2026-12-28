@@ -261,6 +261,9 @@ func _running_swing():
 		var low := _joint("HandL")*(rig.PALM*Vector3(-1,1,1))
 		var line := high.direction_to(rig.to_local(hero.anchor))
 		var spread := (high-low).dot(line)
+		for side in ["L","R"]:
+			var hand := _joint("Hand"+side)
+			_expect((-hand.basis.z).angle_to(line)<.23,"wrist follows the loaded line")
 		_expect(spread>.065 and spread<.15 and (high-low).slide(line).length()<.025,
 				"both gloves stay on the loaded rope")
 	if tick==145:
@@ -281,7 +284,7 @@ func _running_swing():
 		if elapsed>=-1 and elapsed<=3:
 			_expect(knee.y>hip.y+.015 and hip.distance_to(boot)<.47,"carry the tuck across release")
 			var curl := _joint("Hand"+side).basis.y.angle_to(_joint("Grip"+side).basis.y)
-			_expect(curl>.9 if elapsed<0 else curl<.85,"open both hands on release")
+			_expect(curl>1. if elapsed<0 else curl<.35,"open both hands on release")
 		if elapsed==14 and (side=="R")==(_lead>.0):
 			_expect(boot.z<hip.z-.44 and hip.distance_to(boot)>.60,"unfold the leading leg into flight")
 

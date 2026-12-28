@@ -62,11 +62,13 @@ func _physics_process(dt: float) -> void:
 			_land_rate = -lerpf(2.46,7.7,_impact_load)
 			_lead = _run_jump.landing_lead(_lead)
 			_gait.phase = .5*_lead
+			_swing_toe = Vector3.ZERO if _release_time>.0 and not actor.hooked else Vector3.INF
 			_impact_time = 0
 			_support = to_global(Vector3(.19*(_lead*2-1),0,-.245))
 			_preplant = 0
 		_air_time = 0
 	else:
+		_swing_toe = Vector3.INF
 		_air_time += dt
 		_impact_time = 1
 	_swing(dt)
@@ -109,6 +111,8 @@ func _physics_process(dt: float) -> void:
 	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
 	_land_rate += (-_land*286-_land_rate*18)*dt
 	_land = clampf(_land+_land_rate*dt,-.185,.055)
+	var impact := minf(.0,_land)*(1.-maxf(_run_jump.weight,_vertical.weight))
+	_shoulder_drop = lerpf(_shoulder_drop,.36*impact,1.-exp(-25.*dt))
 	var target_accel := global_basis.inverse()*((velocity-_old_velocity)/dt)
 	var turn := clampf(_pivot.turn,-8.,8.)
 	_turned = lerpf(_turned,turn,1-exp(-13*dt))
@@ -297,7 +301,9 @@ func _reset_motion():
 	_extend = .0
 	_land = 0
 	_land_rate = 0
+	_shoulder_drop = .0
 	_impact_time = 1
+	_swing_toe = Vector3.INF
 	_impact_load = .0
 	_landing_fold = .0
 	_brace = 0.

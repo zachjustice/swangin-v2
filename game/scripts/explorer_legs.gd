@@ -180,6 +180,15 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		if not rig._first:
 			stance = previous.move_toward(stance,14.*dt)
 		boot = _solve_leg(rig,label,pelvis,stance-hip,pole,desired,true)
+	if leading and rig._swing_toe.is_finite() and not rig.actor.hooked and rig._impact_time<.14:
+		var toe := boot*Vector3(0,-.102,-.148)
+		if rig._impact_time==.0:
+			rig._swing_toe = rig.to_global(toe)
+		else:
+			var lock := rig.to_local(rig._swing_toe)-toe
+			var hold := (1.-smoothstep(.07,.14,rig._impact_time))*(1.-smoothstep(.05,.16,lock.length()))
+			if hold>.0:
+				boot = _solve_leg(rig,label,pelvis,boot.origin+lock*hold-hip,pole,boot.basis,true)
 	var carry := rig._strike.weight>.0
 	if rig.actor.grounded:
 		carry = carry or (rig._flight>.0 and rig._impact_time>.21 and not rig.actor.hooked)
