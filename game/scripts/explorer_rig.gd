@@ -53,6 +53,7 @@ var tips: Array[Vector3] = []
 var _primary := false
 
 var _arc := preload("res://scripts/explorer_swing.gd").new()
+var _vertical := preload("res://scripts/explorer_vertical.gd").new()
 var _air := preload("res://scripts/explorer_air.gd").new()
 var _leap := preload("res://scripts/explorer_leap.gd").new()
 var _run_jump := preload("res://scripts/explorer_running_jump.gd").new()
@@ -144,6 +145,7 @@ func _launch(kind: int):
 	var running := _run_jump.launch(self,kind)
 	if kind==Climber.Jump.GROUND:
 		_lead = _run_jump.drive if running else _gait.jump_lead(_swing_lead)
+	_vertical.launch(actor,kind,-_land)
 	_leap.launch(kind)
 
 
@@ -229,6 +231,14 @@ func running_sole() -> Vector3:
 		return Vector3.INF
 	var boot := _frames[_bones["Boot"+LABEL[1-_run_jump.drive]]]
 	return to_global(boot*_run_jump.TOE)
+
+
+func landing_sole() -> Vector3:
+	if _vertical.weight<1.:
+		return running_sole()
+	var left := _frames[_bones.BootL]*_vertical.TOE
+	var right := _frames[_bones.BootR]*_vertical.TOE
+	return to_global((left+right)*.5)
 
 
 func climb_phase() -> float:
@@ -366,6 +376,7 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 		look.x = lerpf(look.x,-.18,smoothstep(.0,.24,_release_time)*_flight)
 	look.x = lerpf(look.x,-.22-1.43*_air.pitch_weight,_air.weight)
 	look.z += .19*_air.bank*_air.weight
+	look.x = lerpf(look.x,_vertical.look,_vertical.weight)
 	look = look.lerp(_strike.gaze,.95*_strike.weight)
 	look.y = _pivot.watch(look.y)
 	look = look.lerp(_climb.look,_climb.weight)
@@ -404,6 +415,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 	dazed *= 1-_alarm
 	var effort := maxf(maxf(_burst,.76*_warning),.38*hang)
 	effort = maxf(effort,.71*_air.pitch_weight*_air.weight)
+	effort = maxf(effort,_vertical.effort*_vertical.weight)
 	effort = maxf(effort,_strike.weight)
 	effort = maxf(effort,_climb.weight*(.36+.49*sin(PI*_climb.mantle)))
 	var joy := .024*hang+.36*_arc.rise
@@ -475,6 +487,9 @@ func _secondary(wind: float, hang: float, dt: float):
 	if _run_jump.weight>.0:
 		turn = lerpf(turn,-_run_jump.sweep,_run_jump.weight)
 		pitch = lerpf(pitch,.19+.46*load+.04*wave,_run_jump.weight)
+	if _vertical.weight>.0:
+		turn = lerpf(turn,_vertical.tail.y,_vertical.weight)
+		pitch = lerpf(pitch,_vertical.tail.x,_vertical.weight)
 	var root := _tail.follow(Vector3(pitch,turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)

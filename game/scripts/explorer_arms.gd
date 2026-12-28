@@ -135,6 +135,14 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 		fore_basis = fore_basis.slerp(high.inverse()*fore,rig._run_jump.weight)
 		fingers = lerpf(fingers,1.12+.2*rig._run_jump.effort,rig._run_jump.weight)
 		palm = palm.lerp(Vector3(-.09,-.045*s,.032*s),rig._run_jump.weight)
+	if rig._vertical.weight>.0:
+		var lift := rig._vertical.arm(s)
+		var arm := Basis.from_euler(Vector3(lift.x,-rig._vertical.sweep*s,lift.z*s))
+		var bend := Basis.from_euler(Vector3(lift.y,.04*s,-.12*s))
+		upper_basis = upper_basis.slerp(clavicle.basis.inverse()*arm,rig._vertical.weight)
+		fore_basis = fore_basis.slerp(bend,rig._vertical.weight)
+		fingers = lerpf(fingers,rig._vertical.fingers,rig._vertical.weight)
+		palm = palm.lerp(Vector3(-.13,-.14*s,.08*s),rig._vertical.weight)
 	if footing>0:
 		palm += Vector3(-.45,s*.85,.34*s)*footing*maxf(.0,-rig._ground.incline.x*s)
 	if i==1 and rig._burst>0:
@@ -278,6 +286,8 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 	if not rig._first and smooth and (wall or rig._climb.weight<1. or rig.actor.grip.mode==Climber.SurfaceGrip.Mode.FREE):
 		var pinned := rig.actor.hooked and reaching>=.999
 		var sweep := dt
+		if rig._vertical.weight==1.:
+			sweep *= 1.-.36*rig._vertical.push
 		if cast and not pinned:
 			var trailing := rig._frames[rig._bones.HandR].origin.z-rig._frames[rig._bones.ArmR].origin.z
 			sweep *= lerpf(1.14,1.,smoothstep(.1,.2,trailing))

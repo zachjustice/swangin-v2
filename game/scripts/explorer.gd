@@ -98,8 +98,12 @@ func _physics_process(dt: float) -> void:
 	_burst = move_toward(_burst,dash,dt*(10.5 if dash>_burst else 7.9))
 	if _primary:
 		_extend = _burst*smoothstep(.025,.17,elapsed)*(1.-smoothstep(.19,.44,elapsed))
-		var interrupted := (_burst>.0 or _stagger>.0 or _strike.weight>.0 or _leap.shock>.0 or _warning>.0)
-		_run_jump.follow(actor,_floor_time,_impact_time,interrupted,dt)
+		var interrupted := _burst>.0 or _strike.weight>.0 or _leap.shock>.0
+		var reaction := maxf(_stagger,_warning)
+		_run_jump.follow(actor,_floor_time,_impact_time,interrupted or reaction>.0,dt)
+		var occupied := interrupted or reaction>.01 or _run_jump.weight>.0 or _release_time>.0 or _climb.weight>.0
+		occupied = occupied or _air.dive>.0 or _wall.weight>.0
+		_vertical.follow(actor,_air_time,_floor_time,_impact_time,_impact_load,occupied,dt)
 		var busy := maxf(maxf(landing,_burst),maxf(_leap.weight,_leap.shock))
 		_air.follow(actor,global_basis,_lead,_release_time>.0,maxf(busy,_arc.brace),dt)
 	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
@@ -116,6 +120,7 @@ func _physics_process(dt: float) -> void:
 	if (_primary and visible and not (actor.dead or greeting or celebrating or actor.hooked)
 			and actor.dash_cooldown<Actor.DASH_PERIOD and is_physics_interpolated_and_enabled()):
 		var supported: bool = actor.grounded or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE or _run_jump.weight==1.
+		supported = supported or _vertical.weight==1.
 		_contact_blend = 1. if supported else move_toward(_contact_blend,.0,dt*CONTACT_FADE)
 	else:
 		_contact_blend = .0
@@ -270,6 +275,7 @@ func _reset_motion():
 	_strike.reset()
 	_leap.reset()
 	_run_jump.reset()
+	_vertical.reset()
 	_air.reset()
 	_dive.reset()
 	_pivot.reset()
@@ -421,6 +427,9 @@ func _locomotion(speed: float, dt: float):
 	if _run_jump.weight>.0:
 		hip = hip.lerp(_run_jump.hip,_run_jump.weight)
 		shift = shift.lerp(_run_jump.shift,_run_jump.weight)
+	if _vertical.weight>.0:
+		hip = hip.lerp(_vertical.hip,_vertical.weight)
+		shift = shift.lerp(_vertical.shift,_vertical.weight)
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
 	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
 	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
@@ -487,6 +496,10 @@ func _locomotion(speed: float, dt: float):
 		lean = lerpf(lean,_run_jump.spine.x,_run_jump.weight)
 		counter = lerpf(counter,_run_jump.spine.y,_run_jump.weight)
 		tilt = lerpf(tilt,_run_jump.spine.z,_run_jump.weight)
+	if _vertical.weight>.0:
+		lean = lerpf(lean,_vertical.spine.x,_vertical.weight)
+		counter = lerpf(counter,_vertical.spine.y,_vertical.weight)
+		tilt = lerpf(tilt,_vertical.spine.z,_vertical.weight)
 	_angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))

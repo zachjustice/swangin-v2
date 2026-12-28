@@ -31,6 +31,8 @@ func _planted():
 		point = _joint(&"HandL")*Vector3(.024,-.08,0)
 	elif drill=="footwork" and tick>=59 and tick<=60:
 		point = _joint(&"BootL")*Vector3(0,-.106,.045)
+	elif drill in ["single","fall"] and _touch>=0 and tick>_touch and tick<=_touch+9:
+		point = _joint(&"BootL")*Vector3(0,-.102,-.148)
 	elif drill=="stride" and tick>=76 and tick<=78:
 		point = _joint(&"BootR")*Vector3(0,-.102,-.148)
 	else:
@@ -108,6 +110,48 @@ func _airborne_legs():
 		var hip := _joint("Thigh"+s).origin.x
 		_expect(absf(_joint("Knee"+s).origin.x-hip)<.045,"knee swung outside hip "+s)
 		_expect(absf(_joint("Boot"+s).origin.x-hip)<.075,"boot splayed out "+s)
+
+
+func _vertical():
+	var hip := _joint(&"Hip").origin
+	var head := _joint(&"Head").origin
+	var lean := atan2(hip.z-head.z,head.y-hip.y)
+	if drill=="single" and tick==25:
+		for s in ["L","R"]:
+			_expect(_joint("Hand"+s).origin.y>_joint("Arm"+s).origin.y+.1,"drive both arms up")
+	if drill=="single" and tick==41:
+		for s in ["L","R"]:
+			_expect(_joint("Knee"+s).origin.y>hip.y-.27,"gather both knees at the top")
+		var split := _joint(&"BootL").origin.z-_joint(&"BootR").origin.z
+		_expect(absf(split)<.35 and absf(split)>.12,"read both boots without a running split")
+	if drill=="fall" and tick==9:
+		var split := _joint(&"BootL").origin.z-_joint(&"BootR").origin.z
+		_expect(absf(split)<.42,"avoid a running step at the start of a drop")
+	if drill=="fall" and tick>=42 and tick<=54:
+		var boots := _joint(&"BootR").origin-_joint(&"BootL").origin
+		_expect(absf(boots.dot(Vector3(1,0,1).normalized()))>.23,"separate the boots from behind the left shoulder")
+		_expect(_joint(&"HandR").origin.z>head.z-.065,"keep the near glove clear of the eyes in profile")
+	if hero.velocity.y< -4.:
+		_expect(lean<deg_to_rad(42.),"passive descent tipped into a dive")
+		if not hero.air_braking:
+			_expect(_joint(&"HandL").origin.distance_to(_joint(&"HandR").origin)>.92,"open the arms for balance")
+		_hip = hip
+	if hero.grounded and _touch<0 and _hip!=Vector3.ZERO:
+		_touch = tick
+	if _touch<0:
+		return
+	var age := tick-_touch
+	_low = minf(_low,hip.y)
+	if age<=9:
+		for s in ["L","R"]:
+			var toe := _joint("Boot"+s)*Vector3(.0,-.102,-.148)
+			_expect(absf(toe.y)<.025,"both toes should bear weight on contact")
+			if age==0: _last[s] = toe
+			_expect(toe.distance_to(_last[s])<.023,"toe slid through compression")
+	if age==6:
+		_expect(_hip.y-_low>.14 and lean>deg_to_rad(25.),"absorb the landing")
+	if age==30:
+		_expect(hip.y>_low+.14 and absf(lean)<.12,"settle back into stance")
 
 
 func _jump():
@@ -342,13 +386,13 @@ func _stride():
 		_expect(_joint(&"Hip").origin.y-_low>.055,"abrupt stop without weight transfer")
 
 
-func _follow(labels: Array, check: bool, turn_limit: float):
+func _follow(labels: Array, check: bool, turn_limit: float, step_limit := .32):
 	for label: StringName in labels:
 		var limb := _joint(label)
 		if check and _last.has(label):
 			var last: Transform3D = _last[label]
 			var turn := limb.basis.get_rotation_quaternion().angle_to(last.basis.get_rotation_quaternion())
-			_expect(turn<turn_limit and last.origin.distance_to(limb.origin)<.32,"sudden change in "+label)
+			_expect(turn<turn_limit and last.origin.distance_to(limb.origin)<step_limit,"sudden change in "+label)
 		_last[label] = limb
 
 
@@ -362,9 +406,14 @@ func _sample_pose(draw: bool):
 		_steady = 0
 		_touch = -1
 		_low = INF
+		_hip = Vector3.ZERO
 		_lead = .0
 		_fist = .0
-	if drill in ["jump","swing","grapple","held","relay","dash"]:
+	if drill in ["single","fall"]:
+		_vertical()
+	if drill=="drift":
+		_follow([&"BootL",&"BootR"],tick>=36 and tick<=47,.55,.12)
+	if drill in ["single","fall","jump","swing","grapple","held","relay","dash"]:
 		_airborne_legs()
 	if drill in ["grapple","held"]:
 		_running_swing()

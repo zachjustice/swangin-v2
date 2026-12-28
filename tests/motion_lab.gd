@@ -4,6 +4,7 @@ const Canopy := preload("res://scripts/canopy.gd")
 const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
+const PORCH_VIEW := Vector3(4.,.2,-.46)
 const RECOVERY_TICK := {"yellow":12, "blue":26, "underpass":28}
 const RUNNING_CAST := 32
 const RISING_RELEASE := 185
@@ -11,7 +12,7 @@ const LENGTH := {
 	"footwork":150, "jump":152, "relay":144, "swing":206, "dash":116,
 	"trunk":158, "mantle":104, "leap":108, "drop":104, "rail":94, "crash":120,
 	"yellow":180, "blue":180, "underpass":197, "stride":120,
-	"grapple":235, "held":1045,
+	"grapple":235, "held":1045, "single":105, "fall":110, "drift":100,
 }
 var args := OS.get_cmdline_user_args()
 var world: Canopy
@@ -88,6 +89,9 @@ func _start():
 	offset = Vector3(4.,.26,.75)
 	var yaw := .0
 	match drill:
+		"single","fall","drift":
+			if drill=="fall": hero.spawn(Vector3(0,14.,24.))
+			offset = PORCH_VIEW
 		"footwork": offset = Vector3(1.4,.36,-3.8)
 		"grapple","held":
 			yaw = Canopy.Chase.YAW
@@ -166,6 +170,9 @@ func _drive():
 			_key(KEY_D,60,75)
 			_key(KEY_W,89,103)
 			_key(KEY_S,103,119)
+		"single","drift":
+			_key(KEY_SPACE,12,17)
+			if drill=="drift": _key(KEY_W,36,53)
 		"jump":
 			_key(KEY_W,7,12)
 			_key(KEY_SPACE,13,17)
@@ -234,6 +241,18 @@ func _score():
 				58: _expect(hero.grounded and v.x< -11.,"run left")
 				116: _expect(hero.grounded and v.z>.0,"reverse on wood")
 				146: _expect(hero.grounded and v.length()<.1,"stop")
+		"single":
+			match tick:
+				12: _expect(v.y>10. and v.slide(Vector3.UP).is_zero_approx(),"jump immediately from rest")
+				41: _expect(absf(v.y)<.01 and hero.position.y>2.5,"standing apex")
+				71: _expect(hero.grounded and fresh and before.y< -10.,"return to the porch")
+		"drift":
+			if tick==35: _expect(v.y>.0 and v.slide(Vector3.UP).is_zero_approx(),"rise vertically")
+			if tick==46: _expect(v.z< -9. and v.y<.0,"steer forward through the apex")
+			if tick==88: _expect(not hero.grounded and v.y< -15.,"fall beyond the porch")
+		"fall":
+			if tick==51: _expect(v.y< -17. and not hero.diving,"unassisted fall")
+			if tick==68: _expect(hero.grounded and fresh and before.y< -23.,"recover from a high drop")
 		"jump":
 			match tick:
 				13: _expect(v.y>9. and fresh,"launch on press")

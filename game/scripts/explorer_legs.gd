@@ -101,13 +101,17 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 			recover.z = lerpf(recover.z,.11,smoothstep(.0,.15,rig._impact_time)*(1.-smoothstep(.4,2.4,speed)))
 			ankle = ankle.lerp(recover,weight)
 			angles = angles.lerp(Vector3(-.43*(1-t),-s*.13,0),weight)
-	var jump := rig._run_jump.weight
+	var jump := maxf(rig._run_jump.weight,rig._vertical.weight)
 	var bound := Vector4.ZERO
-	if jump>.0:
+	var yaw := .0
+	if rig._run_jump.weight>.0:
 		bound = rig._run_jump.boot(i,hip,rig.global_transform)
-		if rig.actor.grounded:
-			ankle = ankle.lerp(Vector3(bound.x,bound.y,bound.z),jump)
-			angles = angles.lerp(Vector3(bound.w,.0,.0),jump)
+	elif rig._vertical.weight>.0:
+		bound = rig._vertical.boot(s,hip,rig._stance)
+		yaw = -s*rig._stance.z
+	if jump>.0 and rig.actor.grounded:
+		ankle = ankle.lerp(Vector3(bound.x,bound.y,bound.z),jump)
+		angles = angles.lerp(Vector3(bound.w,yaw,.0),jump)
 	if rig.actor.grounded and not rig.actor.hooked and rig._warning<.01 and rig._preplant<.01 and rig._wall.weight<.01:
 		var rest := Vector3(s*rig._stance.x,0.,-s*rig._stance.y)
 		ankle = foot.place(rig.global_transform,ankle,angles,speed,rig._plant[1-i],rest,rig._impact_time,dt,rig._gait.power)
@@ -117,7 +121,7 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,rig._first or rig._impact_time<.002)
 	var offset := ankle-hip
 	var pole := (FORWARD+RIGHT*s*.24).rotated(UP,rig._pivot.foot[i]*.66)
-	pole = pole.lerp(RIGHT.cross(offset).normalized(),maxf(rig._gait.power,jump))
+	pole = pole.lerp(RIGHT.cross(offset).normalized(),maxf(rig._gait.power,rig._run_jump.weight))
 	if rig._air.weight>.0:
 		pole = pole.rotated(RIGHT,-2.12*rig._air.pitch_weight*rig._air.weight)
 	pole = rig._wall.knee(s,pole)
@@ -150,7 +154,7 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		angles += Vector3(0,.19*s,-.07*s)*lifted*free
 		if jump>.0:
 			shape = shape.lerp(Vector3(bound.x,bound.y,bound.z),jump)
-			angles = angles.lerp(Vector3(bound.w,.0,.0),jump)
+			angles = angles.lerp(Vector3(bound.w,yaw,.0),jump)
 		if follow and not rig._first:
 			shape = previous.move_toward(shape,(14. if swing else 12.)*dt)
 		pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),(1.-pow(1.-rig._flight,5.))*free)

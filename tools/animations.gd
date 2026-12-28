@@ -1,12 +1,12 @@
 extends "../tests/motion_lab.gd"
 
 const CLIPS := {
-	"idle":"Idle", "walk":"Walk", "single":"Jump", "jump":"Double jump",
+	"idle":"Idle", "walk":"Walk", "single":"Standing jump", "jump":"Double jump", "fall":"Fall",
 	"grapple":"Running swing", "held":"Held swing", "swing":"Recast",
 	"dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle",
 	"stride":"Running jump",
 }
-const EXTRA := {"idle":120, "walk":82, "single":105}
+const EXTRA := {"idle":120, "walk":82}
 const SPEEDS := [.1,.25,.5,1.]
 
 class Stage extends Control:
@@ -128,13 +128,13 @@ func _run():
 					elif world.controller.move==Vector3.ZERO:
 						_axis(JOY_AXIS_LEFT_X,.0)
 						_axis(JOY_AXIS_LEFT_X,.41)
-				"single": _key(KEY_SPACE,12,17)
 				_: _drive()
 			await physics_frame
 			frames.append(Frame.new(world.rigs[0],world.lines[0]))
-			if drill=="single" and not hero.grounded:
-				if hero.velocity.y>4.: poses["Jumping"] = [key,f]
-				if hero.velocity.y< -4.: poses["Falling"] = [key,f]
+			if drill=="single" and absf(hero.velocity.y)<.01 and not hero.grounded:
+				poses["Jumping"] = [key,f]
+			if drill=="fall" and hero.velocity.y< -14. and world.rigs[0]._floor_time==INF:
+				poses["Falling"] = [key,f]
 			if drill=="grapple" and hero.rope_acceleration>0. and "Grappling" not in poses:
 				poses["Grappling"] = [key,f]
 		clips[key] = frames
@@ -213,6 +213,14 @@ func _snap(angle: float, elevation: float):
 	yaw = rig.actor.rotation.y+angle
 	pitch = elevation
 	_fit()
+
+
+func _side():
+	if drill in ["single","fall"]:
+		var angles := Basis.looking_at(PORCH_VIEW).get_euler()
+		_snap(angles.y,angles.x)
+	else:
+		_snap(-PI/2 if drill in ["grapple","held","stride"] else PI/2,0.)
 
 
 func _fit():
@@ -360,7 +368,7 @@ func _controls():
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(gap)
 	_button(top,"Front",_snap.bind(0.,0.))
-	_button(top,"Side",func(): _snap(-PI/2 if drill in ["grapple","held","stride"] else PI/2,0.))
+	_button(top,"Side",_side)
 	_button(top,"Back",_snap.bind(PI,0.))
 	_button(top,"Top",_snap.bind(0.,PI/2))
 	_button(top,"Fit",_fit)

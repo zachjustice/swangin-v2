@@ -43,6 +43,13 @@ func _run():
 	_expect(not playing and cursor==0.,"step backward")
 	_keypress(KEY_SPACE)
 	_expect(playing,"play shortcut")
+	_expect(poses.get("Jumping")==["single",41],"jump shortcut at the standing apex")
+	_expect(poses.has("Falling") and poses.Falling[0]=="fall" and poses.Falling[1]<60,"fall shortcut before landing")
+	for key in ["single","fall"]:
+		_select(key,71 if key=="single" else 68,false)
+		_side()
+		var target := rig.actor.position+Vector3.UP
+		_expect(target.direction_to(lens.position).is_equal_approx(PORCH_VIEW.normalized()),"match the porch camera")
 	_check_cast()
 	var line := world.lines[0]
 	_seek(RISING_RELEASE-1)

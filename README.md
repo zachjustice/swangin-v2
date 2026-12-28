@@ -18,6 +18,8 @@ See [AGENTS.md](AGENTS.md) for code pointers and checks. `make check-tools` runs
 
 `make animations` records fresh 60 Hz clips on launch. Pause with Space, step with ←/→ and toggle Arena to inspect contacts.
 
+Select **Standing jump** or **Fall** and choose **Side** to see the [two-foot jump and 14 m drop](docs/art/standing-jump/decisions.md). **Jumping** and **Falling** pause at the apex and during descent.
+
 Select **Running swing** and **Side** for the running catch, low pass and rising release. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
 
 Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. Step through the leg exchange at the apex and the first stride after landing.
