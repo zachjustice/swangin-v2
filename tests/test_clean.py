@@ -23,7 +23,7 @@ class CleanTests(unittest.TestCase):
 
     def make(self, target, *args, success=True):
         result = subprocess.run(
-            ["make", target, f"PYTHON={sys.executable}", *args],
+            ["make", "--no-print-directory", target, f"PYTHON={sys.executable}", *args],
             cwd=self.root, capture_output=True, text=True,
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)

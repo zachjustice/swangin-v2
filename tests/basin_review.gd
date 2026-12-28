@@ -2,7 +2,6 @@ extends SceneTree
 
 const Basin := preload("res://scripts/basin.gd")
 const Valley := preload("res://scripts/valley.gd")
-const OUTPUT := "res://../build/gauntlet"
 const VIEWS := [
 	[Vector3(1,2,17), Vector3(-3,-35,-23), 0],
 	[Vector3(-17,-8,-9), Vector3(29,-34,9), 0],
@@ -24,7 +23,7 @@ func shoot():
 	root.add_child(light)
 	root.add_child(basin)
 	root.add_child(camera)
-	var folder := ProjectSettings.globalize_path(OUTPUT)
+	var folder := preload("./review_paths.gd").folder("gauntlet")
 	DirAccess.make_dir_recursive_absolute(folder)
 	basin.build()
 	basin.seal()

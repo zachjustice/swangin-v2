@@ -1,6 +1,7 @@
 from collections import defaultdict
 from pathlib import Path
 from math import radians, sin, cos, pi, sqrt
+import os
 import sys
 
 import bpy
@@ -17,7 +18,8 @@ import explorer_face
 BASENAME = 'explorer' + ('_'+TITLE if TITLE != 'ranger' else '')
 SOURCE = ROOT / 'blender/source' / (BASENAME+'.blend')
 MODEL = ROOT / 'game/assets/models' / (BASENAME+'.glb')
-VIEWS = ROOT / 'build/explorer' / TITLE
+STUDIO = Path(os.environ.get('STUDIO_DIR', ROOT / 'build/explorer'))
+VIEWS = STUDIO / TITLE
 for path in (SOURCE.parent, MODEL.parent, VIEWS):
     path.mkdir(exist_ok=True, parents=True)
 QUICK = '--quick' in sys.argv
@@ -362,9 +364,10 @@ def main():
     if not HEAD:
         explorer_costume.dress(parts)
 
-    if (not PREVIEW and TITLE=='ranger') or not all(
-            path.exists() for path in (explorer_fabric.PATH, explorer_fabric.BRUSHES)):
+    if not PREVIEW and TITLE=='ranger':
         explorer_fabric.build()
+    elif not all(path.exists() for path in (explorer_fabric.PATH, explorer_fabric.BRUSHES)):
+        raise FileNotFoundError('Run make explorers to generate the shared fabric first')
     rig, mat = skeleton(),material()
     objects = [bind(part,rig,mat,i>=anatomy_count) for i,part in enumerate(parts)]
     for o in objects:
@@ -407,8 +410,8 @@ def main():
             bpy.ops.render.render(write_still=True)
             turn = TITLE=='ranger' and label in ('front','quarter','profile','rear')
             portrait = TITLE!='ranger' and label=='quarter'
-            if '--publish' in sys.argv and (turn or portrait):
-                album = ROOT / 'docs/review'
+            if turn or portrait:
+                album = STUDIO / 'gallery'
                 album.mkdir(parents=True,exist_ok=True)
                 output = album / ('explorer-'+(label if turn else TITLE)+'.jpg')
                 scene.render.image_settings.file_format = 'JPEG'

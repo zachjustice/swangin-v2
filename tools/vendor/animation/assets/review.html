@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion review</title>
+<style>
+:root{color-scheme:dark;--bg:#101816;--bar:#1b2926;--line:#354340;--dim:#acbdb5;--ink:#f6f3e9;--cue:#ffca78;--on:#d2f3dc;--mono:ui-monospace,"SF Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next","Segoe UI",sans-serif}
+main{max-width:1500px;margin:auto;padding:0 clamp(12px,3vw,42px) 34px}
+header,nav,.row,.group,.toolbar,.transport,#controls,.measure,.panel,.meta{display:flex;align-items:center;gap:10px}
+header{padding:17px 0 15px;justify-content:space-between;gap:18px}
+#brand{display:flex;gap:12px;align-items:center;min-width:0}
+#brand div{min-width:0}
+#icon{width:36px;height:36px;color:var(--cue);flex:none}
+h1{font-size:clamp(18px,2vw,24px);font-weight:650;letter-spacing:-.045em;line-height:1.18;margin:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.kicker,.tag{font:600 11px/1.6 var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.1em}
+.kicker{color:var(--cue)}
+nav{min-width:0;gap:5px}
+button,select{background:transparent;border:1px solid var(--line);color:inherit;border-radius:6px;cursor:pointer;font-size:14px;line-height:1.15;font-family:inherit;font-weight:600;padding:8px 12px;min-height:35px;white-space:nowrap;touch-action:manipulation}
+select{background:var(--bar);min-width:0;max-width:100%;font-size:15px}
+#scenes{font-size:16px;width:clamp(170px,18vw,240px)}
+button:hover:not(:disabled),select:hover{border-color:var(--dim);background:var(--line)}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:var(--on);color:#142b24;border-color:var(--on)}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible{outline:3px solid var(--cue);outline-offset:3px}
+button svg{width:17px;height:17px;vertical-align:middle}
+.icon{display:grid;place-items:center;padding:8px}
+nav output{color:var(--dim);font:12px var(--mono);margin-right:6px}
+.toolbar{flex-wrap:wrap;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.group{border:1px solid var(--line);gap:1px;padding:2px;border-radius:7px;min-width:0;flex-wrap:wrap}
+.group button{min-height:30px;padding:6px 12px;border:0;border-radius:4px}
+#controls,.panel{flex-wrap:wrap}
+#params{padding:4px 0 11px;gap:24px}
+#params label{display:flex;flex:auto;align-items:center;gap:14px;min-width:240px;font-weight:600}
+#params output{font:600 13px var(--mono);color:var(--cue)}
+input[type=range]{cursor:pointer;min-width:56px;margin:0;accent-color:var(--cue);flex:auto;height:24px;touch-action:pan-y}
+#surface{background:#080f0e;position:relative;overflow:hidden;border-radius:9px 9px 0 0}
+#surface:fullscreen{display:grid;align-content:center;background:#080f0e}
+#surface:fullscreen #screen{max-height:90vh}
+#screen{display:grid;position:relative;gap:2px;align-items:center;isolation:isolate;--ratio:1.77778}
+#screen.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#screen.all{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pane{margin:0;display:grid;position:relative;place-items:center;min-width:0}
+canvas{display:block;width:100%;height:auto;max-height:max(290px,calc(100svh - 390px));aspect-ratio:var(--ratio);object-fit:contain}
+#screen.overlay #basePane{position:absolute;inset:0;z-index:1;pointer-events:none}
+#screen.overlay #base{opacity:var(--alpha,.45)}
+#screen.overlay #currentTag{z-index:2}
+#screen.overlay #baseTag{display:none}
+figcaption{position:absolute;left:13px;top:13px;border-radius:4px;padding:6px 10px;background:#101816eb;font-weight:600;font-size:13px;max-width:calc(100% - 26px);overflow-wrap:anywhere}
+#currentTag{color:var(--on)}
+#full{flex:none}
+#problem{position:absolute;inset:0;z-index:4;pointer-events:none;display:grid;place-items:center;text-align:center;background:#101816dd;color:#ffb59c;padding:24px;overflow-wrap:anywhere}
+.transport{padding:11px;background:var(--bar);border-radius:0 0 9px 9px;gap:12px}
+#play{background:var(--cue);color:#1b2523;min-width:82px;border-color:var(--cue);font-size:15px}
+#play:hover{background:#ffdc9c}
+#arrows{gap:4px}
+#seek{width:100px;min-width:80px}
+#counter{font:600 14px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+#counter span,#raw{color:var(--dim)}
+#raw{font:11px var(--mono)}
+#rate{font:600 14px var(--mono)}
+#marks{display:flex;gap:4px;overflow-x:auto;margin:10px 0 0;scrollbar-width:thin;padding-bottom:5px}
+#marks button{flex:auto;min-width:78px;display:grid;gap:4px;border:1px solid transparent;text-align:left;padding:9px 10px;line-height:1.1}
+#marks button span{font:12px var(--mono);color:var(--dim)}
+#marks button[aria-pressed=true]{background:#343329;color:var(--ink);border-color:#61543c}
+#marks button[aria-pressed=true] span{color:var(--cue)}
+.meta{justify-content:space-between;align-items:baseline;margin:9px 0 15px;gap:12px}
+#note{margin:0;color:#dae2d8;font-size:15px;max-width:84ch}
+#status{font:12px var(--mono);color:var(--dim);flex:0 1 auto;overflow-wrap:anywhere}
+#status.bad{color:#ffab89}
+#metrics{border-top:1px solid var(--line);padding-top:13px}
+.measure{gap:12px;flex-wrap:wrap;margin-top:7px}
+.measure strong{font-size:13px;min-width:88px}
+.measure button{border:0;background:var(--bar);font:12px var(--mono);padding:7px 10px;text-align:left;white-space:normal}
+.measure button b{color:var(--cue)}
+#section{display:flex;align-items:center;gap:15px;justify-content:space-between}
+a{color:var(--on);text-underline-offset:3px}
+summary{cursor:pointer;color:var(--dim)}
+details{font-size:13px;margin-top:16px}
+[hidden]{display:none!important}
+@media(max-width:860px){
+ main{padding-inline:14px}
+ .group button{padding-inline:9px}
+ #params{gap:8px}
+ nav output{display:none}
+ .transport{gap:9px}
+ .tag{font-size:10px}
+ .meta{flex-wrap:wrap}
+ .measure{gap:6px}
+}
+@media(max-width:650px){
+ main{padding-inline:10px}
+ header{flex-wrap:wrap;padding:12px 0;gap:12px}
+ nav{flex:1 0 100%}
+ nav output{display:block;margin:0}
+ #scenes{width:100px;flex:auto}
+ .toolbar{gap:7px;padding:7px 0}
+ #controls,.panel{gap:7px}
+ button{font-size:13px}
+ .group button{padding-inline:9px}
+ #params label{gap:9px;flex-wrap:wrap;min-width:190px;font-size:13px}
+ #params output{font-size:12px}
+ #screen.pair,#screen.all{grid-template-columns:auto}
+ #screen.all canvas{max-height:21svh}
+ canvas{max-height:44svh}
+ #screen.pair canvas{max-height:30svh}
+ figcaption{font-size:11px;top:7px;left:7px;padding:4px 7px}
+ .transport{flex-wrap:wrap;padding:8px;gap:6px;justify-content:space-between}
+ #seek{order:-1;flex-basis:100%}
+ #play{min-width:62px;font-size:14px;padding:7px}
+ #arrows{gap:3px}
+ #arrows .icon{padding:7px}
+ #counter{font-size:12px}
+ #raw{font-size:10px}
+ #rate{font-size:13px;padding:7px}
+ #marks{margin-top:7px}
+ #marks button{padding:7px;min-width:70px}
+ #note{font-size:14px}
+ #full{padding:6px}
+ #rate{padding:6px}
+ #arrows .icon{padding:5px}
+ .measure strong{width:100%}
+ #section{flex-wrap:wrap;gap:4px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+@media(max-width:369px){
+ #raw{display:none}
+ #full{padding:4px}
+ #arrows .icon{padding:4px}
+ #play{min-width:48px}
+ .transport{gap:4px}
+ #counter{font-size:11px}
+ #rate{font-size:12px;padding:4px}
+}
+#surface:fullscreen canvas{max-height:calc(100svh - 90px)}
+@media(max-width:650px){
+ #surface:fullscreen #screen.pair canvas{max-height:calc(50svh - 56px)}
+ #surface:fullscreen #screen.all canvas{max-height:calc(33svh - 40px)}
+}
+</style>
+<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="left" viewBox="0 0 20 20"><path stroke="currentColor" fill="none" stroke-width="2" d="M13 3 6 10l7 7"/></symbol>
+<symbol id="right" viewBox="0 0 20 20"><path stroke="currentColor" fill="none" stroke-width="2" d="m7 3 7 7-7 7"/></symbol>
+<symbol id="step" viewBox="0 0 20 20"><path fill="currentColor" d="M3 3v14l10-7zM14 3h2.5v14H14z"/></symbol>
+</svg>
+<main>
+<header>
+<div id="brand"><svg id="icon" aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M3 6l9 12-9 12" opacity=".3"/><path d="M12 6l9 12-9 12" opacity=".65"/><path d="M21 6l9 12-9 12"/></svg><div><div class="kicker">Motion review</div><h1 id="title"></h1></div></div>
+<nav aria-label="Replay"><output id="number"></output><button class="icon" id="prev" title="Previous replay ["><svg><use href="#left"/></svg></button><select id="scenes" aria-label="Replay"></select><button class="icon" id="next" title="Next replay ]"><svg><use href="#right"/></svg></button></nav>
+</header>
+<div class="toolbar">
+<div id="controls"><div id="cameras" class="group" role="group" aria-label="Camera"></div><div id="takes" class="group" role="group" aria-label="Take"></div></div>
+<div class="panel">
+<div class="group" role="group" aria-label="Comparison" id="modes"><button id="solo">Solo</button><button id="pair">Side by side</button><button id="overlay">Overlay</button><button id="all" hidden>All three</button></div>
+<button id="link" title="Copy a link to this frame">Copy link</button>
+</div>
+</div>
+<div class="panel" id="params">
+<label id="adjust"><span id="tuneName"></span><input type="range" min="0" step="1" id="tune"><output for="tune" id="value"></output></label>
+<label id="blender">Reference opacity<input type="range" min="0" max="100" value="45" id="blend"><output for="blend" id="opacity">45%</output></label>
+</div>
+<section id="surface" aria-label="Playback">
+<div id="screen">
+<figure class="pane" id="basePane"><canvas id="base"></canvas><figcaption id="baseTag"></figcaption></figure>
+<figure class="pane" id="middlePane" hidden><canvas id="middle"></canvas><figcaption id="middleTag"></figcaption></figure>
+<figure class="pane" id="currentPane"><canvas id="current"></canvas><figcaption id="currentTag"></figcaption></figure>
+</div>
+<div id="problem" role="alert" hidden></div>
+<div class="transport">
+<button id="play">Play</button>
+<div class="row" id="arrows"><button id="back" class="icon" title="Previous frame"><svg style="transform:scaleX(-1)"><use href="#step"/></svg></button><button id="forward" class="icon" title="Next frame"><svg><use href="#step"/></svg></button></div>
+<input id="seek" type="range" step="1" aria-label="Frame">
+<div><output id="counter"></output><div id="raw"></div></div>
+<select id="rate" aria-label="Playback speed"><option value=".125">⅛×</option><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option></select>
+<button id="full" class="icon" title="Fullscreen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button>
+</div>
+</section>
+<div id="marks" aria-label="Key frames"></div>
+<div class="meta"><p id="note"></p><div id="status" role="status"></div></div>
+<section id="metrics" aria-label="Joint measurements"></section>
+<details><summary>Playback controls</summary><p>Space plays or pauses. The arrow keys step one frame. V changes the camera. B compares the reference and selected takes. O blends them. Use [ and ] to switch replays. The address records the paused frame. Frame 0001 is source tick 0.</p></details>
+</main>
+<script>
+const data=__DATA__
+const $=id=>document.getElementById(id)
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
+const pad=t=>String(t+1).padStart(4,"0")
+const index=(n,m)=>(n+m)%m
+const shown=(el,text)=>{el.textContent=text}
+const pressed=(el,on)=>el.setAttribute("aria-pressed",String(on))
+const get=(arr,v,otherwise)=>arr.includes(v)?v:otherwise
+const cache=new Map()
+let scene,take,cam,mode,stamp=0,busy=false,tick=0,wanted=0,playing=false,startTick,startTime,frameRequest,copyTimer
+function button(parent,label,fn){
+ const b=document.createElement("button")
+ shown(b,label)
+ b.onclick=fn
+ parent.append(b)
+ return b
+}
+function setText(el,value){
+ const node=document.createElement(el)
+ shown(node,value)
+ return node
+}
+function fileAt(i,t){
+ const view=scene.takes[i].views[cam]
+ return view.path+"/"+String(t).padStart(view.digits,"0")+view.ext
+}
+function load(i,t){
+ const path=fileAt(i,t)
+ if(cache.has(path))return cache.get(path)
+ const img=new Image()
+ img.src=path
+ const result=img.decode().then(()=>img,()=>null)
+ cache.set(path,result)
+ if(cache.size>22)cache.delete(cache.keys().next().value)
+ return result
+}
+function wrap(t){
+ return scene.first+index(t-scene.first,scene.last-scene.first+1)
+}
+function source(){
+ if(mode==="all")return [take,...[0,1,2].filter(i=>i!==take)]
+ return mode==="solo"?[take]:[take,scene.baseline]
+}
+function remember(){
+ const state=new URLSearchParams({scene:scene.id,view:cam,take:scene.takes[take].name,tick:String(tick),mode})
+ if(mode==="overlay")state.set("opacity",$("blend").value)
+ if($("rate").value!=="1")state.set("rate",$("rate").value)
+ try{history.replaceState(null,"","#"+state)}catch{}
+}
+function position(t){
+ tick=t
+ $("seek").value=t
+ $("seek").setAttribute("aria-valuetext","Frame "+(t+1))
+ $("counter").replaceChildren(pad(t),setText("span"," / "+pad(scene.last)))
+ shown($("raw"),"tick "+t+" · "+scene.fps+" Hz")
+ let active=-1
+ scene.markers.forEach(([m],i)=>{if(m<=t)active=i})
+ Array.from($("marks").children).forEach((b,i)=>pressed(b,i===active))
+ $("back").disabled=t===scene.first
+ $("forward").disabled=t===scene.last
+ if(!playing)remember()
+}
+function draw(canvas,img,t){
+ if(canvas.width!==img.naturalWidth||canvas.height!==img.naturalHeight){
+  canvas.width=img.naturalWidth
+  canvas.height=img.naturalHeight
+ }
+ const ctx=canvas.getContext("2d")
+ ctx.clearRect(0,0,canvas.width,canvas.height)
+ ctx.drawImage(img,0,0)
+ canvas.dataset.tick=String(t)
+ canvas.dataset.path=img.src
+}
+async function show(t){
+ wanted=t
+ const token=++stamp,idx=source()
+ busy=true
+ const images=await Promise.all(idx.map(i=>load(i,t)))
+ if(token!==stamp)return
+ busy=false
+ const missing=images.findIndex(img=>!img)
+ const problem=$("problem")
+ if(missing>=0||images.some(img=>img.naturalWidth*images[0].naturalHeight!==img.naturalHeight*images[0].naturalWidth)){
+  pause()
+  shown(problem,missing>=0?"Cannot read "+fileAt(idx[missing],t):"Match the camera aspect ratios before comparing these takes.")
+  problem.hidden=false
+  cache.clear()
+  return
+ }
+ problem.hidden=true
+ const img=images[0]
+ $("screen").style.setProperty("--ratio",img.naturalWidth+"/"+img.naturalHeight)
+ draw($("current"),img,t)
+ if(images[1])draw($("base"),images[1],t)
+ if(images[2])draw($("middle"),images[2],t)
+ position(t)
+ if(playing)for(let n=1;n<=5;n++)idx.forEach(i=>load(i,wrap(t+n)))
+}
+function pause(){
+ playing=false
+ cancelAnimationFrame(frameRequest)
+ shown($("play"),"Play")
+ if(busy)show(tick)
+ wanted=tick
+ remember()
+}
+function play(){
+ if(playing)return
+ playing=true
+ shown($("play"),"Pause")
+ startTime=performance.now()
+ startTick=wanted
+ show(startTick)
+ frameRequest=requestAnimationFrame(advance)
+}
+function advance(now){
+ if(!playing)return
+ const n=Math.max(0,Math.floor((now-startTime)*scene.fps*Number($("rate").value)/1000))
+ const target=wrap(startTick+n)
+ if(!busy&&target!==tick)show(target)
+ frameRequest=requestAnimationFrame(advance)
+}
+function seek(t){
+ pause()
+ show(clamp(t,scene.first,scene.last))
+}
+function refresh(){
+ const go=playing
+ if(go){
+  startTick=wanted
+  startTime=performance.now()
+ }
+ show(wanted)
+}
+function step(n){
+ seek(wanted+n)
+}
+function jumpTo(t,i){
+ pause()
+ if(i!==undefined)take=i
+ wanted=t
+ update()
+}
+function measures(){
+ const pane=$("metrics")
+ pane.replaceChildren()
+ pane.hidden=!scene.measure
+ if(pane.hidden)return
+ const heading=document.createElement("div")
+ heading.id="section"
+ const title=setText("span","Joint peaks · ticks "+scene.measure.join("–"))
+ title.className="tag"
+ const configured=Object.keys(scene.limits).length
+ const link=configured?setText("a","All threshold crossings"):setText("span","Thresholds unset · peaks only")
+ if(configured)link.href="flags.csv"
+ heading.append(title,link)
+ pane.append(heading)
+ const list=mode==="all"?[0,1,2]:mode==="solo"?[take]:Array.from(new Set([scene.baseline,take]))
+ const labels={step:"Step",accel:"Δ step",delta:"Pose gap"}
+ list.forEach(i=>{
+  const entry=scene.takes[i], row=document.createElement("div")
+  row.className="measure"
+  row.append(setText("strong",entry.name))
+  for(const p of Object.values(entry.peaks)){
+   const b=button(row,"",()=>jumpTo(p.tick))
+   b.append(labels[p.kind]+" · "+p.joint+" "+Number(p.value.toPrecision(3))+scene.unit+"  ",setText("b",pad(p.tick)))
+   b.title={step:"Travel since the previous tick",accel:"Change in the displacement vector per tick",delta:"Distance to the reference pose at this tick"}[p.kind]
+  }
+  pane.append(row)
+ })
+ const flags=scene.takes[take].flags
+ if(flags.length){
+  const row=document.createElement("div")
+  row.className="measure"
+  row.append(setText("strong","Inspect"))
+  for(const p of flags){
+   const b=button(row,"",()=>seek(p.tick))
+   b.append(setText("b",pad(p.tick)),"  "+p.joint+" · "+labels[p.kind])
+   b.title="Above "+scene.limits[p.kind]+scene.unit
+  }
+  pane.append(row)
+ }
+}
+function blend(){
+ $("screen").style.setProperty("--alpha",Number($("blend").value)/100)
+ shown($("opacity"),$("blend").value+"%")
+}
+function update(){
+ const selected=scene.takes[take],ref=scene.takes[scene.baseline]
+ $("screen").className=mode
+ $("basePane").hidden=mode==="solo"
+ $("middlePane").hidden=mode!=="all"
+ $("all").hidden=scene.takes.length!==3
+ const order=source()
+ ;["current","base","middle"].forEach((id,i)=>$(id+"Pane").style.order=mode==="all"?String(order[i]):"")
+ const tag=t=>scene.slider?t.name.split(" · ")[0]:t.name
+ shown($("baseTag"),tag(ref)+" · Reference")
+ if(mode==="all"){
+  shown($("baseTag"),scene.takes[order[1]].name)
+  shown($("middleTag"),scene.takes[order[2]].name)
+ }
+ shown($("currentTag"),mode==="overlay"?tag(selected)+" + "+tag(ref):tag(selected))
+ $("modes").hidden=scene.takes.length<2
+ $("adjust").hidden=!scene.slider
+ $("blender").hidden=mode!=="overlay"
+ $("params").hidden=$("adjust").hidden&&$("blender").hidden
+ $("tune").value=take
+ $("tune").setAttribute("aria-valuetext",selected.name)
+ shown($("value"),selected.name)
+ Array.from($("cameras").children).forEach((b,i)=>pressed(b,scene.views[i]===cam))
+ Array.from($("takes").children).forEach((b,i)=>pressed(b,i===take))
+ for(const key of ["solo","pair","overlay","all"])pressed($(key),key===mode)
+ const compared=source().filter(i=>i!==scene.baseline).map(i=>scene.takes[i]).filter(t=>t.motion)
+ const changed=compared.filter(t=>t.motion.changes>0)
+ let status=""
+ if(changed.length){
+  status=changed.map(t=>t.name+" · "+t.motion.changes+" changed · first tick "+t.motion.first+" · "+t.fields.slice(0,3).join(", ")).join(" / ")
+ }else if(compared.length){
+  status=(compared.some(t=>t.expected)?"Matching invariants":"Matching motion")+" · "+(scene.last-scene.first+1)+" ticks"
+ }
+ shown($("status"),status)
+ $("status").hidden=!status
+ $("status").classList.toggle("bad",changed.length>0)
+ blend()
+ measures()
+ refresh()
+}
+function camera(v){cam=v;update()}
+function changeTake(i){
+ take=i
+ if(i===scene.baseline&&!scene.slider&&mode!=="all")mode="solo"
+ update()
+}
+function layout(v){
+ if(scene.takes.length<2)return
+ if(v!=="all"&&v!=="solo"&&take===scene.baseline&&!scene.slider){
+  take=scene.choice===scene.baseline?index(take+1,scene.takes.length):scene.choice
+ }
+ mode=v
+ update()
+}
+function openScene(i,params=new URLSearchParams()){
+ if(scene)pause()
+ scene=data.scenes[i]
+ $("scenes").selectedIndex=i
+ shown($("number"),String(i+1).padStart(2,"0")+" / "+String(data.scenes.length).padStart(2,"0"))
+ const requested=scene.takes.findIndex(item=>item.name===params.get("take"))
+ take=requested<0?scene.choice:requested
+ cam=get(scene.views,params.get("view"),scene.views[0])
+ const count=scene.takes.length
+ const modes=count===3?["solo","pair","overlay","all"]:["solo","pair","overlay"]
+ mode=count<2?"solo":get(modes,params.get("mode"),take===scene.baseline?"solo":"pair")
+ const value=Number(params.get("tick"))
+ tick=wanted=params.has("tick")&&Number.isInteger(value)?clamp(value,scene.first,scene.last):scene.focus
+ $("blend").value=params.get("opacity")||"45"
+ if(params.has("rate"))$("rate").value=get([".125",".25",".5","1"],params.get("rate"),"1")
+ $("seek").min=scene.first
+ $("seek").max=scene.last
+ $("tune").max=count-1
+ shown($("tuneName"),scene.slider)
+ $("cameras").replaceChildren()
+ scene.views.forEach(v=>button($("cameras"),v,()=>camera(v)))
+ $("takes").replaceChildren()
+ $("takes").hidden=!!scene.slider||count<2
+ if(!$("takes").hidden)scene.takes.forEach((t,n)=>button($("takes"),t.name,()=>changeTake(n)))
+ $("marks").replaceChildren()
+ $("marks").hidden=scene.markers.length===0
+ for(const [t,label] of scene.markers){
+  const b=button($("marks"),"",()=>seek(t))
+  b.append(setText("span",pad(t)),label)
+  b.dataset.tick=String(t)
+ }
+ $("marks").scrollLeft=0
+ shown($("note"),scene.note)
+ update()
+ const mark=Array.from($("marks").children).reverse().find(b=>Number(b.dataset.tick)<=wanted)
+ if(mark)$("marks").scrollLeft=mark.offsetLeft-$("marks").clientWidth/2
+}
+function locationChanged(){
+ const params=new URLSearchParams(location.hash.slice(1))
+ openScene(Math.max(0,data.scenes.findIndex(s=>s.id===params.get("scene"))),params)
+}
+function next(n){
+ openScene(index($("scenes").selectedIndex+n,data.scenes.length))
+}
+$("prev").onclick=()=>next(-1)
+$("next").onclick=()=>next(1)
+$("scenes").onchange=()=>openScene($("scenes").selectedIndex)
+$("play").onclick=()=>playing?pause():play()
+$("back").onclick=()=>step(-1)
+$("forward").onclick=()=>step(1)
+$("seek").oninput=()=>seek(Number($("seek").value))
+$("tune").oninput=()=>changeTake(Number($("tune").value))
+$("blend").oninput=()=>{blend();remember()}
+$("rate").onchange=()=>{if(playing)refresh();else remember()}
+for(const key of ["solo","pair","overlay","all"])$(key).onclick=()=>layout(key)
+$("full").hidden=!document.fullscreenEnabled
+$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("surface").requestFullscreen()
+$("link").onclick=async()=>{
+ pause()
+ try{
+  await navigator.clipboard.writeText(location.href)
+  shown($("link"),"Copied")
+  clearTimeout(copyTimer)
+  copyTimer=setTimeout(()=>shown($("link"),"Copy link"),1800)
+ }catch{window.prompt("Frame link",location.href)}
+}
+document.addEventListener("keydown",e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==="SELECT")return
+ if(e.target.tagName==="INPUT"&&e.key.startsWith("Arrow"))return
+ const actions={Space:()=>$("play").click(),ArrowLeft:()=>step(-1),ArrowRight:()=>step(1),
+   KeyV:()=>camera(scene.views[index(scene.views.indexOf(cam)+1,scene.views.length)]),
+   KeyB:()=>layout(mode==="pair"?"solo":"pair"),KeyO:()=>layout(mode==="overlay"?"solo":"overlay"),
+   BracketLeft:()=>next(-1),BracketRight:()=>next(1)}
+ if(!actions[e.code])return
+ e.preventDefault()
+ if(!e.repeat||e.key.startsWith("Arrow"))actions[e.code]()
+})
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing)pause()})
+window.addEventListener("hashchange",locationChanged)
+document.title=data.title+" · Motion review"
+shown($("title"),data.title)
+for(const s of data.scenes)$("scenes").append(new Option(s.title,s.id))
+$("prev").disabled=$("next").disabled=data.scenes.length===1
+locationChanged()
+</script>
+</html>

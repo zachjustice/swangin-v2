@@ -2,10 +2,9 @@ extends SceneTree
 
 const Grove := preload("res://scripts/grove.gd")
 const Chase := preload("res://scripts/chase.gd")
-const OUTPUT := "res://../build/gauntlet/scenery"
 var arena := Grove.new()
 var camera := Camera3D.new()
-var folder := ProjectSettings.globalize_path(OUTPUT)
+var folder := preload("./review_paths.gd").folder("gauntlet/scenery")
 var failed := false
 
 

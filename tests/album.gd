@@ -1,14 +1,15 @@
 extends SceneTree
 
 const Props := preload("./relic_review.gd")
-const SOURCE := "res://../build/gauntlet/"
-const TARGET := "res://../docs/review/"
+const Paths := preload("./review_paths.gd")
+var source_path := Paths.folder("gauntlet")
+var target := Paths.folder("gallery", "gallery/world")
 const GAP := 4
 var failed := false
 
 
 func _initialize():
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TARGET))
+	DirAccess.make_dir_recursive_absolute(target)
 	models("lookouts",Props.LOOKOUTS)
 	if "--lookouts" in OS.get_cmdline_user_args():
 		quit(1 if failed else 0)
@@ -41,7 +42,7 @@ func sheet(label: String, files: Array[String], columns: int, tile: Vector2i):
 	var board := Image.create_empty(stride.x*columns-GAP,stride.y*rows-GAP,false,Image.FORMAT_RGB8)
 	board.fill(Color("ddd5c6"))
 	for i in files.size():
-		var path := ProjectSettings.globalize_path(SOURCE+files[i])
+		var path := source_path.path_join(files[i])
 		var frame := Image.load_from_file(path)
 		if not frame or frame.is_empty() or absf(Vector2(frame.get_size()).aspect()-Vector2(tile).aspect())>.01:
 			push_error("Missing or invalid capture at "+path)
@@ -51,7 +52,7 @@ func sheet(label: String, files: Array[String], columns: int, tile: Vector2i):
 		frame.resize(tile.x,tile.y,Image.INTERPOLATE_LANCZOS)
 		var row := floori(float(i)/columns)
 		board.blit_rect(frame,Rect2i(Vector2i.ZERO,tile),Vector2i(i%columns,row)*stride)
-	var dest := ProjectSettings.globalize_path(TARGET+label+".jpg")
+	var dest := target.path_join(label+".jpg")
 	if board.save_jpg(dest,.95)!=OK:
 		push_error("Could not write "+dest)
 		failed = true

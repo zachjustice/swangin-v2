@@ -4,16 +4,16 @@ const Actor := preload("res://scripts/actor.gd")
 const Climber := preload("res://scripts/climber.gd")
 const Explorer := preload("res://scripts/explorer.gd")
 const IK := preload("res://scripts/explorer_ik.gd")
-const STUDIO := "res://../build/explorer/engine"
 const Tether := preload("res://scripts/tether.gd")
-const ALBUM := "res://../docs/review"
+
 const FRAMES := {
 	"cast":"cast",
 	"cast-rear":"cast-rear",
 	"expression":"emotion",
 	"hang-back":"action",
 }
-var publish := "--publish" in OS.get_cmdline_user_args()
+
+var studio_path := preload("./review_paths.gd").folder("", "explorer/engine")
 var lamps: Node3D
 var runner := Climber.new()
 var rig := Explorer.new()
@@ -86,13 +86,13 @@ func _view(angle: float, label: String, scale := 2.22, height := 1.02, elevation
 	await process_frame
 	RenderingServer.force_draw(false)
 	var image := root.get_texture().get_image()
-	var shot := ProjectSettings.globalize_path(STUDIO).path_join(label+".png")
+	var shot := studio_path.path_join(label+".png")
 	_expect(image.save_png(shot)==OK,"Image write failed")
-	if publish and FRAMES.has(label):
+	if FRAMES.has(label):
 		if label.begins_with("cast"):
 			var cut := maxi(0,roundi((1.-2.42/scale)*image.get_height()*.5))
 			image = image.get_region(Rect2i(0,cut,image.get_width(),image.get_height()-2*cut))
-		var path := ProjectSettings.globalize_path(ALBUM).path_join("explorer-%s.jpg"%FRAMES[label])
+		var path := studio_path.path_join("gallery").path_join("explorer-%s.jpg"%FRAMES[label])
 		_expect(image.save_jpg(path,.97)==OK,"Cannot save review frame "+path)
 
 
@@ -127,9 +127,7 @@ func _lamp(at: Vector3, hue: Color, energy: float, key := false):
 
 
 func _studio():
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(STUDIO))
-	if publish:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ALBUM))
+	DirAccess.make_dir_recursive_absolute(studio_path.path_join("gallery"))
 	root.msaa_3d = Viewport.MSAA_4X
 	var studio := WorldEnvironment.new()
 	scene.add_child(studio)

@@ -1,7 +1,6 @@
 extends SceneTree
 
 const SOURCE := preload("res://assets/models/red_kite.glb")
-const DIR := "res://../build/gauntlet/kite"
 const VIEWS := [
 	[Vector3(.0,1.,.01),2.23,.0,.0],
 	[Vector3(.71,.41,-.67),1.86,.0,.0],
@@ -16,7 +15,7 @@ func _initialize():
 
 
 func render():
-	var folder := ProjectSettings.globalize_path(DIR)
+	var folder := preload("./review_paths.gd").folder("gauntlet/kite")
 	DirAccess.make_dir_recursive_absolute(folder)
 	var world := WorldEnvironment.new()
 	var env := Environment.new()

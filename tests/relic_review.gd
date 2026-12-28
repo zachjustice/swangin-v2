@@ -1,6 +1,5 @@
 extends SceneTree
 
-const OUTPUT := "res://../build/gauntlet/relics"
 const SPECS := [
 	["iron_loop", 3.42, Vector3(-.34,.25,0)],
 	["astrolabe", 5.22, Vector3(0,.37,0)],
@@ -34,7 +33,7 @@ func _initialize():
 
 
 func _review():
-	var dir := ProjectSettings.globalize_path(OUTPUT)
+	var dir := preload("./review_paths.gd").folder("gauntlet/relics")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR

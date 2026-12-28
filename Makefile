@@ -9,7 +9,7 @@ GENERATE = HOME="$(TOOL_HOME)" BLENDER_USER_RESOURCES="$(TOOL_HOME)/blender" "$(
 CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
 REVIEW = $(CAPTURE) --disable-render-loop
 
-.PHONY: run animations canyon editor import check bundle benchmark profile record stills playtest motion-record rally interface review sheets assets lighting explorers turntables soundtrack
+.PHONY: run animations canyon editor import check bundle benchmark profile record stills playtest motion-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack
 
 run: import
 	"$(GODOT)" --path game
@@ -105,6 +105,9 @@ interface: RESOLUTION = 1280x720
 interface: import
 	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/interface.gd -- $(ARGS)
 
+character: import
+	$(REVIEW) --resolution $(RESOLUTION) --script ../tests/explorer_review.gd
+
 review: import
 	$(REVIEW) --resolution 854x480 --script ../tests/motion_blur.gd
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd
@@ -118,14 +121,14 @@ review: import
 	$(REVIEW) --resolution 1280x720 --script ../tests/forest_review.gd -- --arena
 	$(REVIEW) --resolution 1280x720 --script ../tests/forest_nursery.gd
 	$(REVIEW) --resolution 1280x720 --script ../tests/scenery_review.gd
-	$(REVIEW) --resolution 1920x1080 --script ../tests/explorer_review.gd -- --publish
+	$(REVIEW) --resolution 1920x1080 --script ../tests/explorer_review.gd
 	$(MAKE) sheets
 
 sheets: | build/home
 	$(HEADLESS) --script ../tests/forest_sheets.gd
 	$(HEADLESS) --script ../tests/album.gd
 
-assets: lighting | build/home
+assets: sky | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py
@@ -133,8 +136,12 @@ assets: lighting | build/home
 	$(GENERATE) blender/lookouts.py
 	$(MAKE) explorers
 
-lighting: | build/home
+lighting: sky surfaces
+
+sky: | build/home
 	$(GENERATE) blender/sky.py
+
+surfaces: | build/home
 	$(HEADLESS) --script ../tools/surface_maps.gd
 
 explorers: | build/home
@@ -143,13 +150,14 @@ explorers: | build/home
 	$(GENERATE) blender/explorer.py -- --hunter
 	$(GENERATE) blender/explorer.py -- --scout
 	$(GENERATE) blender/explorer.py -- --iris
+	$(MAKE) surfaces
 
 turntables: | build/home
-	$(GENERATE) blender/explorer.py -- --preview --render --turntable --publish
-	$(GENERATE) blender/explorer.py -- --preview --render --turntable --publish --panda
-	$(GENERATE) blender/explorer.py -- --preview --render --turntable --publish --hunter
-	$(GENERATE) blender/explorer.py -- --preview --render --turntable --publish --scout
-	$(GENERATE) blender/explorer.py -- --preview --render --turntable --publish --iris
+	$(GENERATE) blender/explorer.py -- --preview --render --turntable
+	$(GENERATE) blender/explorer.py -- --preview --render --turntable --panda
+	$(GENERATE) blender/explorer.py -- --preview --render --turntable --hunter
+	$(GENERATE) blender/explorer.py -- --preview --render --turntable --scout
+	$(GENERATE) blender/explorer.py -- --preview --render --turntable --iris
 
 soundtrack:
 	"$(PYTHON)" tools/soundtrack.py
