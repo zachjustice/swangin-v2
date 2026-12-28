@@ -14,11 +14,9 @@ void vertex() {
 	float flutter = sin(dot(branch,vec3(1.3,1.7,.98)) - t*2.17);
 	VERTEX += (twig_bend(branch,TIME) + vec3(.081*gust, .057*flutter, .042*gust)*COLOR.a) * wind;
 	NORMAL = normalize(NORMAL+vec3(.058*gust,.079*flutter,.041*gust)*COLOR.a*wind);
-	float exposure = smoothstep(.08,.67,COLOR.g+.19*NORMAL.y);
-	float warm = smoothstep(.39,.78,COLOR.r+.13*NORMAL.y);
-	vec3 leaf = mix(vec3(.029,.164,.122),vec3(.196,.49,.191),exposure);
-	leaf += vec3(.244,.047,-.106)*warm;
-	paint = leaf;
+	float light = smoothstep(.13,.73,COLOR.g+.18*NORMAL.y+.16*COLOR.a);
+	vec3 leaf = mix(vec3(.012,.089,.068),vec3(.109,.37,.055),light);
+	paint = mix(leaf,vec3(.68,.79,.082),smoothstep(.55,1.,light)*(.25+.75*COLOR.a));
 }
 
 void fragment() {
@@ -37,7 +35,10 @@ void fragment() {
 	}
 	ALPHA = leaves.a*coverage;
 	ALPHA_SCISSOR_THRESHOLD = .45;
-	ALBEDO = max(vec3(.0),paint)*(.44+.85*leaves.g) + .33*leaves.rgb;
+	float face = smoothstep(.13,.32,leaves.g);
+	float golden = smoothstep(.65,.96,leaves.r/max(.01,leaves.g));
+	ALBEDO = paint*(.67+.48*face)+vec3(.17,.073,.003)*golden;
+	ALBEDO += vec3(.12,.11,.016)*smoothstep(.46,.73,leaves.g);
 	BACKLIGHT = ALBEDO * vec3(.48,.57,.21);
 	surface_detail(MOSS_MAP,UV,VERTEX,.39,-.16,NORMAL,ROUGHNESS);
 }

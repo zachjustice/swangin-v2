@@ -7,6 +7,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D cushion : filter_linear_mipmap, repeat_enable;
 
+const float BARK_BRIGHTNESS = .35;
+const float GRAIN_RELIEF = 1.;
+
 float fiber_seed(vec2 id) {
 	vec3 h = fract(id.xyx*vec3(.1031,.103,.0973));
 	h += dot(h,h.yzx+33.33);
@@ -48,18 +51,28 @@ void fragment() {
 	vec2 along = UV * vec2(1.,.52);
 	vec2 footprint = fwidth(along) * 1024.;
 	float lod = log2(max(1.,max(footprint.x,footprint.y)));
-	float groove = textureLod(grain,along,max(lod,4.53)).g;
 	float patch = textureLod(cushion,UV*vec2(.5,.37),max(lod-.6,4.5)).g;
-	float ridge = TAU*along.x + 1.3*sin(4.*along.y);
-	float curl = cos(ridge);
-	float streak = .62*curl + .19*sin(2.*ridge+4.1*along.y) + 3.3*(groove-.29);
+
 	float sun = smoothstep(-.28,.63,dot(n,incident));
-	float highlights = smoothstep(.41,.77,streak+.24*n.y);
-	float cuts = 1.-smoothstep(-.79,-.53,streak);
-	vec3 wood = mix(vec3(.239,.104,.071),vec3(.387,.188,.091),highlights);
-	wood = mix(wood,vec3(.679,.323,.136),sun*smoothstep(.86,1.05,streak+.23*n.y));
-	wood *= (.94+.2*groove) * (1.-.24*cuts);
-	wood = mix(wood,vec3(.30,.139,.088),.9*COLOR.b);
+	vec2 p = vec2(UV.x-.76*UV.y,UV.y);
+	float bend = textureLod(grain,p*vec2(.5,.28),max(lod,5.0)).g-.29;
+	p.x += .18*bend + .044*sin(3.5*p.y + 2.1*sin(PI*p.x));
+	float curl = clamp(bend*5.,-1.,1.);
+
+	vec2 brush = p*vec2(2.,.73);
+	float broad = texture(grain,brush,1.6).g;
+	float stria = texture(grain,brush*vec2(2.,1.3)+.153,.2).g;
+	float thread = texture(grain,brush*vec2(4.,1.85)-.22,.25).g;
+	float value = .68*broad+.24*stria+.08*thread;
+	float deep = 1.-smoothstep(.175,.256,value);
+	float amber = smoothstep(.294,.372,value+.26*bend);
+	float glint = smoothstep(.336,.432,stria+.29*(thread-.29));
+	vec3 wood = mix(vec3(.084,.034,.029),vec3(.196,.072,.046),smoothstep(.205,.328,value));
+	wood += vec3(.253,.101,.036)*amber*(.52+.48*sun);
+	wood *= (1.-.45*deep)*(.81+.62*thread);
+	wood += vec3(.29,.136,.043)*glint*(.32+.68*sun);
+	wood *= exp2(BARK_BRIGHTNESS*vec3(1.,1.22,1.29));
+
 	float coat = .76*n.y + .29*COLOR.g + (patch-.38)*.55 + .049*curl;
 	float tuft = smoothstep(.21,.58,texture(cushion,UV*vec2(.93,.61),1.4).g);
 	float moss = smoothstep(.52,.62,coat+.072*(tuft-.5));
@@ -85,5 +98,14 @@ void fragment() {
 	float shade = 1.-smoothstep(-.52,.48,dot(n,incident));
 	vec3 bounce = vec3(.84,.96,1.1) * solar_color * mix(.04,.34,shade);
 	EMISSION = ALBEDO * (bounce + solar_color * (.11+.06*moss) * light);
+	float height = (.63*value+.29*stria+.08*thread)*.135;
+	vec3 change = dFdx(height)*across+dFdy(height)*along_view;
+	vec3 tilt = change*sign(area)/max(abs(area),.0000001);
+	float fade = (1.-smoothstep(14.,38.,length(VERTEX)))*(1.-moss);
 	surface_detail(moss>.5 ? MOSS_MAP : BARK_MAP,along,VERTEX,.14,.04,NORMAL,ROUGHNESS);
+	NORMAL = normalize(NORMAL-GRAIN_RELIEF*fade*tilt/(1.+length(tilt)));
+	float edge = texture(grain,brush+vec2(.009,0.),1.6).g;
+	float relief_light = clamp((broad-edge)*3.7,-.34,.42)-.26*deep;
+	ALBEDO *= 1.+relief_light*GRAIN_RELIEF*fade;
+	EMISSION *= 1.+relief_light*GRAIN_RELIEF*fade;
 }
