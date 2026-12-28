@@ -93,6 +93,7 @@ var _grip := 0.0
 var _burst := 0.0
 var _extend := .0
 var _land := 0.0
+var _shoulder_drop := .0
 var _air_time := 0.0
 var _fall := 0.0
 var _old_position := Vector3.ZERO
@@ -137,6 +138,7 @@ var _through := 0.0
 var _flair := 0.0
 var _impact_time := 1.0
 var _support := Vector3.ZERO
+var _swing_toe := Vector3.INF
 var _warning := 0.0
 var _stagger := 0.0
 var _recover := 0.0
@@ -265,7 +267,7 @@ func interpolated_face() -> Vector3:
 
 func interpolated_hand() -> Vector3:
 	var palm := get_global_transform_interpolated()*_grasp
-	return palm+actor.anchor.direction_to(palm)*(.034+.116*smoothstep(.75,1.,_assist))
+	return palm+actor.anchor.direction_to(palm)*(.059+.132*smoothstep(.75,1.,_assist))
 
 
 func _skin(key: StringName, basis: Basis, shift := Vector3.ZERO) -> Transform3D:
@@ -535,6 +537,8 @@ func _secondary(wind: float, hang: float, dt: float):
 func _belt(local: Transform3D, tilt: float, step: float, dt: float, travel := .0, running := .0):
 	var pace := maxf(running,travel)
 	var walking := pace-running
+	var lift := _arc.weight*_arc.rise
+	var swing := lift-.52*_arc.take_up+2.*_land
 	for i in 2:
 		var side := float(i*2-1)
 		var thigh := &"ThighR" if i==1 else &"ThighL"
@@ -544,7 +548,7 @@ func _belt(local: Transform3D, tilt: float, step: float, dt: float, travel := .0
 		var spread := smoothstep(.0,.43,-side*up.x)
 		if i==1:
 			var tuck := smoothstep(.55,-.49,up.y)*bend
-			var sway := _purse.follow(Vector3(.05*bend,-.09*tilt,.045*bend+.04*step),26,dt)
+			var sway := _purse.follow(Vector3(.05*bend-.12*swing,-.09*tilt,.045*bend+.04*step+.13*lift),26,dt)
 			sway += Vector3(.28,-.14,.10)*bend+Vector3(.0,-.31,.40)*spread*bend
 			sway -= Vector3(.29,.89,.07)*tuck
 			var offset := Vector3(-.004+.034*spread,.002,-.010)*bend
@@ -557,7 +561,7 @@ func _belt(local: Transform3D, tilt: float, step: float, dt: float, travel := .0
 			var lean := smoothstep(.031,.085,-leg.origin.z)
 			bend = maxf(bend,.70*lean)
 			spread = maxf(spread,.63*lean)
-			var rope := _coil.follow(Vector3(.07*bend,-.11*tilt,-.05*bend+.06*step),19,dt)
+			var rope := _coil.follow(Vector3(.07*bend-.15*swing,-.11*tilt,-.05*bend+.06*step-.14*lift),19,dt)
 			var pitch := .75-.18*smoothstep(.0,-.12,up.x)
 			rope += Vector3(pitch,.0,-.04)*bend+Vector3(-.33,.51,-.38)*spread*bend
 			var tuck := smoothstep(.12,-.43,up.y)*smoothstep(.07,.25,up.x)*bend

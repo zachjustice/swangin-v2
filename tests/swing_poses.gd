@@ -175,7 +175,12 @@ func _run(name: String, skin: String, frames: int):
 					_expect(not hero.hooked and minf(left.y,right.y)>_joint("Hip").origin.y-.4,
 							"keep the interrupted fold on release")
 				if f==118: _expect(not hero.grounded and minf(left.y,right.y)<.16,"reach before landing")
-				if f==120: _expect(hero.grounded and _sole_gap()<.06,"sole at contact")
+				if f==120:
+					_expect(hero.grounded and _sole_gap()<.06,"sole at contact")
+					last.toe = rig.to_global(rig._frames[rig._bones.BootR]*Vector3(0,-.102,-.148))
+				if f>120 and f<=124:
+					var toe := rig.to_global(rig._frames[rig._bones.BootR]*Vector3(0,-.102,-.148))
+					_expect(toe.distance_to(last.toe)<.005,"toe drift during compression at %d"%f)
 			"pivot":
 				if f>=70: _expect(forward<.55,"false kick on a falling turn")
 			"interrupt":
@@ -219,6 +224,11 @@ func _regrab(cast: int):
 		await physics_frame
 		if f<cast: continue
 		_expect(hero.hooked==(f<cast+10 or f>=45),"missed the quick release or second cast at %d"%f)
+		for side in ["L","R"]:
+			var hand := rig._frames[rig._bones["Hand"+side]].basis.get_rotation_quaternion()
+			if last.has(side):
+				_expect(hand.angle_to(last[side])<.47,"wrist snapped on recast at %d"%f)
+			last[side] = hand
 		if f<41: continue
 		for key in [&"BootL",&"BootR"]:
 			var at := _joint(key).origin
@@ -433,7 +443,7 @@ func _play():
 		_expect(arm.is_equal_approx(Basis(Vector3.UP,.9+26./60.)),"arm roll lost its starting pose")
 	await _regrab(32)
 	await _regrab(24)
-	await _run("release","raccoon",124)
+	await _run("release","raccoon",125)
 	await _run("low","raccoon",90)
 	await _loaded_transfer(63,KEY_E)
 	await _loaded_transfer(65,KEY_Q)

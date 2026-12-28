@@ -135,13 +135,13 @@ func knee(s: float, pole: Vector3) -> Vector3:
 
 
 func _reach(chest: Transform3D, pivot: Vector3, direction: Vector3, axis: Vector3,
-		palm: Vector3, braced: bool) -> float:
+		palm: Vector3, braced: bool, alignment: float) -> float:
 	var length := .55 if braced else .6
 	var spacing := .049 if braced else .058
 	for i in 2:
 		var s := float(2*i-1)
 		var shoulder := Vector3(.165*s,.212+.024*s,0) if braced else Vector3(.23*s,.213+.036*s,-.060)
-		var wrist := pivot+axis*spacing*s-IK.handle(axis,s,true)*(palm*Vector3(s,1,1))
+		var wrist := pivot+axis*spacing*s-IK.handle(axis,s,true,alignment)*(palm*Vector3(s,1,1))
 		var start := wrist-chest*shoulder
 		var free := sqrt(maxf(.0,.54*.54-start.slide(direction).length_squared()))
 		length = minf(length,free-start.dot(direction))
@@ -149,7 +149,8 @@ func _reach(chest: Transform3D, pivot: Vector3, direction: Vector3, axis: Vector
 
 
 func grip(chest: Transform3D, anchor: Vector3, s: float, palm: Vector3,
-		descent: float, physical: bool) -> Transform3D:
+		descent: float, physical: bool, swing_weight: float) -> Transform3D:
+	var alignment := .0 if physical else swing_weight
 	var pivot := chest*Vector3(0,.205,0)
 	var toward := pivot.direction_to(anchor)
 	var line := toward
@@ -159,17 +160,17 @@ func grip(chest: Transform3D, anchor: Vector3, s: float, palm: Vector3,
 		var aim := chest.basis.inverse()*start.direction_to(anchor)
 		var reach := chest.basis*Vector3(.05*aim.x,1.,clampf(.31*aim.z-.29,-.51,-.18)).normalized()
 		var axis := (start+reach*.55).direction_to(anchor)
-		var center := start+reach*_reach(chest,start,reach,axis,palm,false)
+		var center := start+reach*_reach(chest,start,reach,axis,palm,false,alignment)
 		line = center.direction_to(anchor)
 		stack = center+line*.058*s
 	if weight>0:
 		var rise := smoothstep(.20,.74,toward.y)
 		pivot += Vector3(-.173*toward.x,.046+.104*rise,-.127)
 		var axis := pivot.direction_to(anchor)
-		var center := pivot+axis*_reach(chest,pivot,axis,axis,palm,true)
+		var center := pivot+axis*_reach(chest,pivot,axis,axis,palm,true,alignment)
 		stack = stack.lerp(center+axis*.049*s,weight)
 		line = line.lerp(axis,weight).normalized()
-	var cuff := IK.handle(line,s,not physical or weight==1.)
+	var cuff := IK.handle(line,s,not physical or weight==1.,alignment)
 	if physical and weight>0 and weight<1.:
 		cuff = cuff.slerp(IK.handle(line,s,true),weight)
 	return Transform3D(cuff,stack-cuff*(palm*Vector3(s,1,1)))

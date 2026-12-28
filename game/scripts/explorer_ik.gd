@@ -129,7 +129,7 @@ static func reach(start: Basis, elbow: Basis, target: Vector3, side: float,
 	return [along(mid,shoulder_axis),along(target-mid,axis)]
 
 
-static func handle(line: Vector3, side: float, suspended := false) -> Basis:
+static func handle(line: Vector3, side: float, suspended := false, alignment := .0) -> Basis:
 	if line.is_zero_approx():
 		line = Vector3.UP
 	var across := Quaternion(Vector3.UP,line)*RIGHT if suspended else RIGHT
@@ -138,7 +138,9 @@ static func handle(line: Vector3, side: float, suspended := false) -> Basis:
 		across = Vector3.BACK.slide(line)
 	across = across.normalized()
 	var axis := Basis(across,across.cross(line),-line)
-	return axis*Basis.from_euler(Vector3(.54 if side>0 else .33,0,-side*.38))
+	var pitch := lerpf(.54,.13,alignment) if side>0 else lerpf(.33,.09,alignment)
+	return axis*Basis.from_euler(Vector3(pitch,0,-side*.38))
+
 
 static func suspended_foot(s: float, leading: bool, hold_time: float, style: float,
 		flair: float, descent: float, tension: float, through: float) -> Vector3:

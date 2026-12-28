@@ -22,6 +22,7 @@ var _follow_course := false
 var yaw := .0
 var weight := .0
 var force := .0
+var take_up := .0
 var load := .0
 var rise := .0
 var pull := Vector3.UP
@@ -52,6 +53,7 @@ func _reset_flight():
 	yaw = .0
 	weight = .0
 	force = .0
+	take_up = .0
 	load = .0
 	rise = .0
 	pull = Vector3.UP
@@ -125,6 +127,7 @@ func _swing(actor: Actor, frame: Basis, span: Vector3, taut: float, lead: float,
 	if phase>.0:
 		phase *= phase_scale*(1.-approach)
 	var tension := taut*smoothstep(5.,48.,actor.rope_acceleration)
+	take_up = move_toward(take_up,maxf(.0,tension-force),dt*15.)
 	force = lerpf(force,tension,1.-exp(-18.*dt))
 	pull = (frame.inverse()*line).lerp(pull,1.-catch)
 	var drift := _drift.follow(-course*intensity,10.,dt)
@@ -200,6 +203,7 @@ func _release_pose(elapsed: float, dt: float):
 	_back.follow(_back.angle.lerp(Vector3(.74,1.63,-1.13),open),14.,dt)
 	hip += _hips.rate*dt
 	_hips.follow(_hips.angle,15.,dt)
+	take_up = move_toward(take_up,.0,dt*15.)
 	force = move_toward(force,.0,dt*5.)
 	load = move_toward(load,.0,dt*4.)
 
