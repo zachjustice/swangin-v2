@@ -42,7 +42,7 @@ Check for `Metal shader loading lazy`, a changed ranger, movement and a clean ex
 
 ### Gameplay evidence
 
-See the [delivery guide](docs/agents/delivery.md) and [capture and comparison recipes](docs/agents/evidence.md). Run `tools/evidence.py --help` for named studies. Make targets render locally. Only the explicit publish command updates the gallery.
+See the [delivery guide](docs/agents/delivery.md) and [capture and comparison recipes](docs/agents/evidence.md). Run `tools/evidence.py --help` for available commands. Make targets render locally. Only the explicit publish command updates the gallery.
 
 After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
 

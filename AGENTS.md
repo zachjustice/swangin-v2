@@ -4,11 +4,11 @@ This game is about buttery smooth momentum-based movement in a visually engaging
 
 Arena only, one player vs three bots. Keep faces expressive, materials weathered and action readable in daylight. No code comments or docstrings (`make lint`).
 
-Use the [shared delivery loop](docs/agents/delivery.md) once per task. [Evidence recipes](docs/agents/evidence.md) cover capture, comparison and publication.
+Follow the [delivery guide](docs/agents/delivery.md) to plan, review and test changes. See [capture and comparison](docs/agents/evidence.md) for recordings, renders and publication.
 
 - $deliver-issue coordinates GitHub scope and integration.
 - $deliver-animation handles motion, timing and contact.
-- [$create-game-asset](.agents/skills/create-game-asset/SKILL.md) covers meshes, materials, rigging and export. Combine crafts when needed.
+- [$create-game-asset](.agents/skills/create-game-asset/SKILL.md) covers meshes, materials, rigging and export.
 
 Godot 4.8 → `game/scenes/main.tscn` → `game/scripts/canopy.gd`.
 

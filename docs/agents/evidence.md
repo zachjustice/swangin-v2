@@ -1,10 +1,10 @@
-# Evidence from the repo root
+# Capture and compare changes
 
-Run from the repository root and use fresh names under `build/evidence/`. Keep reference folders intact. Serialize Godot runs within a worktree. Reuse captures with matching inputs. Record the baseline **before** editing.
+Run commands from the repo root. Each new capture needs a unique name under `build/evidence/`. Run one Godot command at a time per worktree. Reuse recordings when the inputs match. Keep the original files so you can reproduce the result.
 
 ## Motion
 
-Find player-facing names and tick counts with `tools/evidence.py drills`. These commands use the running jump as an example.
+Choose a drill with `tools/evidence.py drills`. Before editing, save a trace (movement and camera data for each simulation tick) and record the action from both cameras. This example uses the running jump. Omit `--drill stride` to capture all drills.
 
 ```sh
 tools/evidence.py trace base --drill stride
@@ -12,11 +12,17 @@ tools/evidence.py record chase --drill stride
 tools/evidence.py record side --drill stride --side
 ```
 
-After the edit, screen first. Omit the baseline drill for the full lab. `trace --before` repeats the selection and runs the scan. To compare stored runs directly use `scan`. The old skill commands `scan.py --canopy` and `canopy.py` are now `tools/evidence.py scan` and `tools/evidence.py packet`.
+After editing, check for unintended changes before rendering new movies. This repeats the same drills without graphics and compares the traces.
 
 ```sh
 tools/evidence.py trace next --before base
-tools/evidence.py scan base next --require stride --out build/stride.json
+```
+
+Missing drills or unexpected changes in movement, grip, actions or camera settings fail the comparison. To compare saved runs, use `tools/evidence.py scan base next --out build/stride.json`. If you expect a field to change, capture a separate trace without `--before` and pass the same exception to `scan` and `packet`, such as `--allow fov` for a field of view change. Use `--observe` only when capturing a baseline that already fails.
+
+Repeat the recordings with the original settings. Use `frames` for four consecutive frames or `packet` for synchronized playback. Each `--take` names a version and lists its recordings in camera order.
+
+```sh
 tools/evidence.py record new-chase --before chase
 tools/evidence.py record new-side --before side
 tools/evidence.py frames new-chase stride 28
@@ -24,16 +30,20 @@ tools/evidence.py packet jump --drill stride --focus 44 --take Original chase si
 tools/evidence.py brief jump
 ```
 
-Movies need FFmpeg or imageio-ffmpeg. Each repo revision pins a [snapshot of the portable animation tools](../../tools/vendor/animation/). No skill installation is required. For sheets run `build/tools/bin/python tools/evidence.py packet ...` or another Python with Pillow 10.1+ and omit `--no-sheets`.
-
-- A movie's index.html is a quick layout comparison. `report NAME --before OLD` rebuilds it. A trace scan compares 19 exact fields covering movement, grip, actions and chase camera. For intentional changes, pass the same `--allow FIELD ...` to scan and packet (for example `--allow fov`). The packet saves that choice for refreshes. Missing cases and invariant differences fail. `--require` checks coverage across both runs. The scan still compares all recorded cases. Step, acceleration and delta peaks guide inspection. Six joints relative to the actor in world axes cannot prove finger contact.
-- Packet imports one or two views per take and checks all 19 fields by default. A mismatch leaves a replay and fails. Watch at 1× then step adjacent frames. The first view supplies the sheet. Focus 44 shows the running leg pass with neighboring takeoff and landing samples. Put side first for a profile sheet. Tick 0 is player frame 0001. In the whole movie use CSV frame minus one. Allow for pose interpolation. The side lens has its own offset. CSV eye describes chase.
-- Reuse extracted frames across studies. Edit takes.json for markers or limits and use `brief NAME --refresh` with the same sheet options. Plain brief reads cached results. Legacy recordings have unknown input provenance. Use `--observe` only to document failing baselines. Keep the original source separately, as fingerprints cannot restore files.
+- Start with the cached summary from `brief`. Older recordings may lack input details. If you edit markers or limits in `takes.json`, run `tools/evidence.py brief jump --refresh --no-sheets`.
+- Watch the replay at normal speed. Step through adjacent frames around contact or large joint movements. Check finger contact visually. A wrist position alone cannot show it. Tick 0 appears as frame 0001 in the player.
+- Movies require FFmpeg or imageio-ffmpeg. For side-by-side image sheets, use Python with Pillow 10.1+ and omit `--no-sheets`. Sheets use the first camera in each take. The [comparison tools](../../tools/vendor/animation/) ship with the repo.
 
 ## Art
 
-`tools/evidence.py character NAME` renders the imported cast, expressions, hand details and loaded poses. With Pillow use `tools/evidence.py sheet grip BEFORE AFTER` to compare cast.png, hand-grip.png and hang-back.png side by side. Add `--views hand-palm hand-side` for a different selection. Check the gameplay view separately. Use `tools/evidence.py review NAME` for a full world and cast gallery or `tools/evidence.py turntables NAME` for all five Blender turntables. Named reviews keep the raw world inputs alongside gallery/. Inspect those files before publishing. Wind and animated shading can vary between renders. Reuse the saved images for exact comparisons.
+Run the first command before editing and the other two after importing the updated models. Compare the same poses, then check the result in play. The sheet command needs Pillow.
 
-With authorization, `tools/evidence.py publish NAME` copies that exact gallery into docs/review without rerendering. Cast galleries replace the tracked explorer-cast.jpg. Inspect the diff.
+```sh
+tools/evidence.py character before
+tools/evidence.py character after
+tools/evidence.py sheet grip before after
+```
 
-`make review` renders the wider world and character set. `make sheets` recomposes world boards from existing captures under build/gallery/world. `make turntables` renders Blender views under build/explorer. These targets leave docs untouched.
+Use `tools/evidence.py review NAME` for the world and characters or `tools/evidence.py turntables NAME` for Blender views. Compare saved images when wind or shading varies between renders.
+
+Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py publish NAME` to copy that gallery into `docs/review/` without rendering again. Inspect the diff.

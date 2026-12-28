@@ -364,7 +364,7 @@ def main():
     grid.add_argument("--views", nargs="+", default=["cast", "hand-grip", "hang-back"])
     grid.set_defaults(handler=sheet)
     motion.commands(sub)
-    for action, description in [("trace", "Headless motion screen"), ("record", "Capture a movie")]:
+    for action, description in [("trace", "Save motion data without rendering or compare it with --before"), ("record", "Capture a movie")]:
         capture = sub.add_parser(action, help=description)
         capture.add_argument("name")
         capture.add_argument("--before")
