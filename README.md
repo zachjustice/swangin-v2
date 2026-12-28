@@ -18,6 +18,8 @@ See [AGENTS.md](AGENTS.md) for code pointers and checks. `make check-tools` runs
 
 `make animations` records fresh 60 Hz clips on launch. Pause with Space, step with ←/→ and toggle Arena to inspect contacts.
 
+Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. Step through the leg exchange at the apex and the first stride after landing.
+
 ### Gameplay evidence
 
 Use fresh names and FFmpeg or `imageio-ffmpeg`. Record before editing, then repeat with matching inputs.
