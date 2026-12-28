@@ -42,15 +42,7 @@ Check for `Metal shader loading lazy`, a changed ranger, movement and a clean ex
 
 ### Gameplay evidence
 
-Use fresh names and FFmpeg or `imageio-ffmpeg`. Record before editing, then repeat with matching inputs.
-
-```sh
-tools/evidence.py record first --drill dash --side
-tools/evidence.py record second --before first
-tools/evidence.py frames second dash 14
-```
-
-Open `build/evidence/second/index.html`. Keep both folders together. Use `--observe` only for failing baselines. Godot can exit successfully on script error or early close. Require completion markers before publishing captures.
+See the [delivery guide](docs/agents/delivery.md) and [capture and comparison recipes](docs/agents/evidence.md). Run `tools/evidence.py --help` for named studies. Make targets render locally. Only the explicit publish command updates the gallery.
 
 After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
 
@@ -61,5 +53,5 @@ The [portrait study](docs/art/ranger-heads/index.html) compares the original hea
 Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Step through the rope grip to see each paw close and release.
 
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
-- Run `make lighting` then `make import`. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
+- Use `make sky` for EXRs, `make surfaces` for the atlas or `make lighting` for both. `make explorers` generates wear before packing surfaces. Run `make import` after asset changes. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
 - `make soundtrack` needs NumPy and `imageio-ffmpeg`.

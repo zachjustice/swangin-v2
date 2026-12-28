@@ -2,7 +2,6 @@ extends SceneTree
 const Plants := preload("res://scripts/forest_plants.gd")
 const Oak := preload("res://scripts/forest_tree.gd")
 const Forest := preload("res://scripts/forest.gd")
-const OUTPUT := "res://../build/forest/nursery"
 const MODELS := [["fern", "ivy", "grass", "reed", "tuft", "soil"], ["duff", "oak", "crown"]]
 
 
@@ -23,7 +22,7 @@ func render():
 	crown.set_shader_parameter("wind", .0)
 	kit.models.crown = tree.crown.surface(crown)
 	tree.free()
-	var dir := ProjectSettings.globalize_path(OUTPUT)
+	var dir := preload("./review_paths.gd").folder("forest/nursery")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR

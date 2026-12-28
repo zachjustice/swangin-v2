@@ -2,7 +2,7 @@ extends SceneTree
 
 const Forest = preload("res://scripts/forest.gd")
 const Arena = preload("res://scripts/grove.gd")
-const OUTPUT := "res://../build/forest"
+var output_path := preload("./review_paths.gd").folder("forest")
 
 var anchors: Array[Vector3] = []
 var camera := Camera3D.new()
@@ -198,7 +198,7 @@ func count_geometry():
 
 
 func capture():
-	var folder := ProjectSettings.globalize_path(OUTPUT)
+	var folder := output_path
 	DirAccess.make_dir_recursive_absolute(folder)
 	if single:
 		_isolate(0)
@@ -276,7 +276,7 @@ func arena_views():
 	root.add_child(camera)
 	forest.free()
 	key.free()
-	var folder := ProjectSettings.globalize_path(OUTPUT + "/arena")
+	var folder := output_path + "/arena"
 	DirAccess.make_dir_recursive_absolute(folder)
 	compose()
 	await _record_views(folder)
@@ -359,7 +359,7 @@ func shadow_cost():
 		["corner", Arena.STATIONS[5] + Vector3(-3, 1.7, 3), Vector3(.12, -.84, 0)]
 	]
 	var stages := [[], ["Fern", "Tuft"], ["Leaves"], ["GroveShade"]]
-	var path := ProjectSettings.globalize_path(OUTPUT + "/shadows")
+	var path := output_path + "/shadows"
 	DirAccess.make_dir_recursive_absolute(path)
 	for i in stages.size():
 		print("Disabling shadows on ", stages[i])

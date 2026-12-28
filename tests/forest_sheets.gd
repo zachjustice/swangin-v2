@@ -1,14 +1,15 @@
 extends SceneTree
 
-const SOURCE := "res://../build/forest/"
-const TARGET := "res://../docs/review/"
+const Paths := preload("./review_paths.gd")
+var source_path := Paths.folder("forest")
+var target := Paths.folder("gallery", "gallery/world")
 const GAP := 4
 const ANGLES := 3
 var failed := false
 
 
 func _initialize():
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TARGET))
+	DirAccess.make_dir_recursive_absolute(target)
 	var flags := OS.get_cmdline_user_args()
 	if flags.is_empty() or "--plants" in flags:
 		plants()
@@ -28,7 +29,7 @@ func board(width: int, height: int) -> Image:
 
 
 func frame(label: String) -> Image:
-	var shot := Image.load_from_file(ProjectSettings.globalize_path(SOURCE + label + ".png"))
+	var shot := Image.load_from_file(source_path.path_join(label + ".png"))
 	if not shot or shot.get_size() != Vector2i(1280, 720):
 		push_error("Expected a 1280×720 forest capture at " + label)
 		failed = true
@@ -40,7 +41,7 @@ func frame(label: String) -> Image:
 func save(image: Image, label: String):
 	if failed:
 		return
-	var path := ProjectSettings.globalize_path(TARGET + "forest-" + label + ".jpg")
+	var path := target.path_join("forest-" + label + ".jpg")
 	if image.save_jpg(path, .93) != OK:
 		push_error("Could not write " + path)
 		failed = true

@@ -6,6 +6,8 @@ const Playback := preload("res://scripts/playback.gd")
 const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
 const PORCH_VIEW := Vector3(4.,.2,-.46)
 const RECOVERY_TICK := {"yellow":12, "blue":26, "underpass":28}
+const LAB_SEED := 47
+const BOT_SEED := 16
 const RUNNING_CAST := 32
 const RISING_RELEASE := 185
 const LENGTH := {
@@ -77,7 +79,7 @@ func _start():
 	if controller._device>=0:
 		controller._connection(controller._device,false)
 	var session := world.session
-	session.bot_random.seed = 16
+	session.bot_random.seed = BOT_SEED
 	world.start(false)
 	for brain in session._brains:
 		brain.wait = 100.
@@ -156,6 +158,14 @@ func _start():
 	fastest_turn = .0
 	longest_step = .0
 	highest = hero.position.y
+	if log_file:
+		var active := root.get_camera_3d()
+		if active != (lens if lens else world.camera):
+			push_error("Unexpected motion camera")
+		print("Capture ",JSON.stringify({"drill":drill,"view":"side" if active==lens else "chase",
+			"offset":str(offset) if lens else "", "fov":active.fov, "hz":Engine.physics_ticks_per_second,
+			"size":str(root.size),"scale":root.scaling_3d_scale,"taa":root.use_taa,
+			"renderer":RenderingServer.get_current_rendering_method(),"profile":world.display.profile}))
 	print("Begin ",drill,"  frame ",Engine.get_process_frames())
 
 
@@ -383,9 +393,10 @@ func _run():
 			for axis in ["x","y","z"]:
 				header += ","+name+"_"+axis
 		log_file.store_line(header+",fov")
+		print("Motion seeds ",LAB_SEED," ",BOT_SEED)
 	if DisplayServer.get_name()=="headless" and root.size==Vector2i(64,64):
 		root.size = root.content_scale_size
-	seed(47)
+	seed(LAB_SEED)
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
