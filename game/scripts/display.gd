@@ -3,7 +3,7 @@ extends Node
 enum Profile { AUTOMATIC, PERFORMANCE, NATIVE }
 const MotionBlur := preload("res://scripts/motion_blur.gd")
 const LABELS := ["Auto", "Performance", "Native"]
-const AUTO_PIXELS := 1728. * 972.
+const AUTO_PIXELS := 1536. * 864.
 const FAST_PIXELS := 1090000.
 var profile := Profile.AUTOMATIC
 var _resize := .0
