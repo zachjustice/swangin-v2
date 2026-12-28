@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/surface.gdshaderinc"
 
+const float FUR_U = 10.;
+const float INK_U = 11.;
+
 uniform vec3 neck;
 uniform vec3 arms;
 uniform vec3 paws;
@@ -14,6 +17,58 @@ instance uniform float surge = 0.0;
 varying float height;
 varying flat float finish;
 
+float dab(vec2 p) {
+	vec3 k = fract(p.xyx*vec3(.1031,.1030,.0973));
+	k += dot(k,k.yzx+33.33);
+	return fract((k.x+k.y)*k.z);
+}
+
+float pigment_grain(vec2 p) {
+	vec2 origin = floor(p);
+	vec2 t = fract(p);
+	t = t*t*(3.-2.*t);
+	return mix(mix(dab(origin),dab(origin+vec2(1.,0.)),t.x),
+		mix(dab(origin+vec2(0.,1.)),dab(origin+vec2(1.)),t.x),t.y);
+}
+
+float strokes(vec2 p,vec2 tangent,float weight) {
+	vec2 cell = floor(p);
+	float total = 0.;
+	for(int j=-1;j<=1;j++) {
+		for(int i=-1;i<=1;i++) {
+			vec2 id = cell+vec2(float(i),float(j));
+			float g = dab(id);
+			float k = dab(id+77.);
+			vec2 delta = p-id-vec2(g,k);
+			float x = dot(delta,tangent);
+			float y = dot(delta,vec2(tangent.y,-tangent.x))+.38*x*(k-.5);
+			float w = weight*(.42+.91*g)*(1.-.65*x);
+			float cut = smoothstep(.0,.47,.78-abs(x)-abs(y)/max(.01,w));
+			total += cut*(dab(id-28.)-.47);
+		}
+	}
+	return total;
+}
+
+vec3 cut_fur(vec3 rgb, vec2 p) {
+	float h = p.y;
+	float grain = pigment_grain(p*vec2(52.,57.));
+	float shade = pigment_grain(p*vec2(13.,23.));
+	float tilt = mix(.31,-.59,smoothstep(.12,.22,h));
+	tilt = mix(tilt,1.37,smoothstep(.27,.33,h));
+	tilt += .42*(shade-.5)-.23*sin(29.*abs(p.x));
+	vec2 axis = vec2((p.x<.0 ? -1. : 1.)*cos(tilt),sin(tilt));
+	float scale = max(length(dFdx(p)),length(dFdy(p)));
+	float visible = 1.-smoothstep(.0014,.004,scale);
+	float tooth = strokes(p*25.,axis,.156);
+	float grain2 = strokes(p*44.+7.1,axis,.095);
+	float fiber = strokes(p*69.-62.37,axis,.14);
+	float broad = smoothstep(.33,.76,shade)-.5;
+	float strength = .94+broad*.136+(grain-.5)*.115;
+	float broken = tooth*.51+grain2*.49+fiber*.39*visible;
+	return max(vec3(.002),rgb*strength+(rgb+.036)*vec3(1.,.90,.72)*broken);
+}
+
 void vertex() {
 	height = VERTEX.y;
 	finish = floor(COLOR.a * 16.0);
@@ -21,8 +76,14 @@ void vertex() {
 
 void fragment() {
 	vec3 pigment = clamp(COLOR.rgb,vec3(.003),vec3(1.));
+	bool coat = abs(UV.x-FUR_U)<.5;
+	bool paint = abs(UV.x-INK_U)<.5;
 	float edge = clamp(1. - dot(VIEW, NORMAL), .0, 1.);
-	if (finish == 2. || finish == 3. || finish == 4. || finish == 14.) {
+	if (paint) {
+		pigment *= 1.05;
+	} else if (coat) {
+		pigment = cut_fur(pigment,vec2(UV.x-FUR_U,1.-UV.y));
+	} else if (finish == 2. || finish == 3. || finish == 4. || finish == 14.) {
 		if (finish == 2.) {
 			pigment *= neck;
 		} else if (finish == 4.) {
@@ -81,6 +142,10 @@ void fragment() {
 		bias = .21;
 	}
 	surface_detail(layer,UV*3.2,VERTEX,relief,bias,NORMAL,ROUGHNESS);
+	if (coat || paint) {
+		ROUGHNESS = coat ? .92 : .76;
+		SPECULAR = coat ? .13 : .11;
+	}
 	if (occlusion > 0.001) {
 		float noise = fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(0.06711, 0.00584))));
 		if (noise < occlusion) {
