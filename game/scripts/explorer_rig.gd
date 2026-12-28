@@ -115,6 +115,7 @@ var _menu := 0.0
 var _preplant := 0.0
 var _brace := 0.0
 var _lead := 1
+var _swing_lead := 1
 var _hold_time := 0.0
 var _release_time := 0.0
 var _swing_arc := 0.0
@@ -140,8 +141,9 @@ var _spin := Vector3.ZERO
 
 
 func _launch(kind: int):
-	if _run_jump.launch(self,kind):
-		_lead = _run_jump.drive
+	var running := _run_jump.launch(self,kind)
+	if kind==Climber.Jump.GROUND:
+		_lead = _run_jump.drive if running else _gait.jump_lead(_swing_lead)
 	_leap.launch(kind)
 
 
@@ -173,6 +175,7 @@ func setup(subject: Actor, scene: PackedScene = MODELS.raccoon) -> void:
 		_previous.append(_frames[i])
 	var material := ShaderMaterial.new()
 	material.shader = CANVAS
+	material.set_shader_parameter("wear",preload("res://assets/explorer/wear.png"))
 	for mesh: MeshInstance3D in skeleton.get_children():
 		mesh.material_override = material
 		mesh.extra_cull_margin = .6
@@ -343,6 +346,8 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	if _primary and actor.grounded and not tracking and not actor.hooked:
 		look.y = clampf(look.y-.45*_gait.toward.x*_gait.pace,-.8,.8)
 		look.x -= .073*_gait.sprint*_gait.pace
+	if not actor.hooked:
+		look.x = lerpf(look.x,-.14+.36*_gait.reach,_gait.power)
 	look.z += .035*sin(_clock*1.82)-.088*hang+.056*_warning-.10*_stagger+.058*_cheer
 	look.x += .04 + .028*cos(_clock*2.68)+.95*_land-.071*_warning+.23*_stagger
 	look.x = lerpf(look.x,-.18,smoothstep(.035,.144,-_land))
@@ -354,7 +359,7 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	if _run_jump.weight>.0:
 		look.x = lerpf(look.x,-.085+1.15*_land,_run_jump.weight)
 		look.z = lerpf(look.z,-.06*_run_jump.turn,_run_jump.weight)
-	look.z += .084*_arc.kick-.055*_arc.rise
+	look.z -= .055*_arc.rise
 	var horizon := Vector3(.06+.18*_arc.load+.11*_arc.rise,-.27*_arc.pull.x,.08)
 	look = look.lerp(horizon,_arc.weight*(1.-_wall.weight)*smoothstep(.12,.42,_hold_time))
 	if _release_time>.0:
@@ -378,6 +383,9 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	local.z = lerpf(local.z,maxf(local.z,-.11-.22*_arc.weight),arm_up)
 	local.z = lerpf(local.z,minf(local.z,.11),hang*_support_load)
 	local.x = lerpf(local.x,maxf(local.x,-.15),hang*_support_load)
+	local.y *= 1.-.93*hang*_assist
+	local.z *= 1.-.89*hang*_assist
+	local.x = lerpf(local.x,maxf(local.x,-.31),hang*_assist)
 	_angles("Neck",local*.32)
 	_angles("Head",local*.68)
 	if release!=local:
@@ -403,7 +411,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 	effort = maxf(effort,.81*_leap.tuck+.41*_leap.drive)
 	effort = maxf(effort,_run_jump.effort*_run_jump.weight)
 	effort = maxf(effort,.37*_gait.sprint*_gait.pace*(1.-_flight)+.23*_gait.stop)
-	effort = maxf(effort,.64*_arc.load+.29*_arc.kick+.51*_arc.brace)
+	effort = maxf(effort,.64*_arc.load+.29*_arc.force+.51*_arc.brace)
 	if _menu>0:
 		joy += _portrait.warmth*_menu
 		blink = lerpf(blink,_portrait.lids,_menu)
@@ -454,7 +462,7 @@ func _secondary(wind: float, hang: float, dt: float):
 		turn += .23*(1.-_gait.pace)*(1.-_flight)
 		if species=="squirrel":
 			flare = (.17+.22*wind)*(1.-_menu)*(1.-_cheer)
-	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.kick)
+	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.force)
 	turn -= .64*(_lead*2.-1.)*_arc.rise
 	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
 	turn -= .22*_arc.cast

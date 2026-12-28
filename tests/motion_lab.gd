@@ -5,10 +5,13 @@ const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
 const RECOVERY_TICK := {"yellow":12, "blue":26, "underpass":28}
+const RUNNING_CAST := 32
+const RISING_RELEASE := 185
 const LENGTH := {
 	"footwork":150, "jump":152, "relay":144, "swing":206, "dash":116,
 	"trunk":158, "mantle":104, "leap":108, "drop":104, "rail":94, "crash":120,
 	"yellow":180, "blue":180, "underpass":197, "stride":120,
+	"grapple":235, "held":1045,
 }
 var args := OS.get_cmdline_user_args()
 var world: Canopy
@@ -78,12 +81,17 @@ func _start():
 	for brain in session._brains:
 		brain.wait = 100.
 	session.actors[2].spawn(Canopy.Grove.STATIONS[5])
-	for i in 40:
+	var study := drill in ["grapple","held"]
+	hero.tuning.current_path = not study
+	for i in (62 if study else 40):
 		await physics_frame
 	offset = Vector3(4.,.26,.75)
 	var yaw := .0
 	match drill:
 		"footwork": offset = Vector3(1.4,.36,-3.8)
+		"grapple","held":
+			yaw = Canopy.Chase.YAW
+			offset = Vector3(3.93,.12,-.32)
 		"trunk":
 			hero.spawn(Vector3(-11.5,7,-1.6))
 			hero.velocity = Vector3(-9,-4,0)
@@ -175,6 +183,10 @@ func _drive():
 			_key(KEY_ALT,7,184)
 			_key(KEY_W,7,14)
 			_key(KEY_W,93,100)
+		"grapple","held":
+			_key(KEY_W,0,RUNNING_CAST)
+			if tick==RUNNING_CAST or (drill=="grapple" and tick==RISING_RELEASE):
+				pad.mouse(MOUSE_BUTTON_LEFT,tick==RUNNING_CAST)
 		"dash":
 			_key(KEY_W,3,14)
 			if tick in [15,19]: pad.press(KEY_SHIFT)
@@ -244,6 +256,18 @@ func _score():
 			if tick==25: last_anchor = hero.anchor
 			if tick==93: _expect(hero.hooked and hero.anchor.distance_to(last_anchor)>5.,"switch branch")
 			if tick==184: _expect(not hero.hooked and v.length()>9.,"coast")
+		"grapple","held":
+			_expect(not world.trace.visible,"flight path hidden for the swing study")
+			if tick==RUNNING_CAST:
+				last_anchor = hero.anchor
+				_expect(before.z< -11. and before.y<.0 and last_anchor.z< -10.,"running catch off the porch")
+			if tick>=RUNNING_CAST and (drill=="held" or tick<RISING_RELEASE):
+				_expect(hero.hooked and hero.anchor==last_anchor and not hero.grounded,"one continuous swing")
+			if tick==123:
+				_expect(before.y<.0 and v.y>=.0 and v.length()>28.,"low pass")
+			if drill=="grapple" and tick==RISING_RELEASE:
+				_expect(not hero.hooked and v.y>14. and v.distance_to(before+Vector3.DOWN*hero.GRAVITY/60.)<.01,
+						"release on the rise without an impulse")
 		"dash":
 			if tick==15: _expect(v.length()>22.,"instant dash")
 			if tick==51: _expect(dash_count==1 and hero.hooked,"cast out of dash")
@@ -296,7 +320,8 @@ func _sample():
 		fastest_turn = maxf(fastest_turn,rad_to_deg(turn))
 	last_view = cam.transform
 	if tick==LENGTH[drill]-1:
-		_expect(longest_step<1. and fastest_turn<6.,"camera jumped during "+drill)
+		var step_limit := 1.07 if drill=="held" else 1.
+		_expect(longest_step<step_limit and fastest_turn<6.,"camera jumped during "+drill)
 	if lens:
 		var target := hero.get_global_transform_interpolated().origin+Vector3.UP*1.05
 		lens.look_at_from_position(target+offset,target)

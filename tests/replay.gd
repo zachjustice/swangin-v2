@@ -56,6 +56,15 @@ func check_arms(rig: Explorer, frame: int):
 		last_palm[i] = p
 
 
+func check_support(rig: Explorer, frame: int):
+	var upper := rig._frames[rig._bones.HandR]*Explorer.PALM
+	var lower := rig._frames[rig._bones.HandL]*(Explorer.PALM*Vector3(-1,1,1))
+	var axis := upper.direction_to(rig.to_local(rig.actor.anchor))
+	var gap := upper-lower
+	expect(rig.actor.hooked and gap.dot(axis)>.065 and gap.dot(axis)<.15 and gap.slide(axis).length()<.025,
+			"Lost the two-handed grip during recovery at %d"%frame)
+
+
 func play():
 	if headless:
 		root.size = Vector2i(1280,720)
@@ -96,6 +105,8 @@ func play():
 			input.run(f)
 		if run.state==Duel.ACTIVE:
 			check_arms(world.rigs[0],f)
+			if not demo and f>=1050 and f<=1090:
+				check_support(world.rigs[0],f)
 		match f:
 			160:
 				expect(run.state==Duel.ACTIVE,"Menu did not launch the arena")

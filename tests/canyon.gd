@@ -60,14 +60,17 @@ func crossing():
 		if hero.hooked and not catches.has(hero.anchor):
 			catches.append(hero.anchor)
 		if f>=370 and f<=394:
-			var wrist := joint(&"HandR")
-			var shoulder := joint(&"ArmR")
-			var line := world.rigs[0].to_local(hero.anchor)-wrist
+			var rig := world.rigs[0]
+			var palm := Canopy.Explorer.PALM
+			var high := rig._frames[rig._bones.HandR]*palm
+			var lower := rig._frames[rig._bones.HandL]*(palm*Vector3(-1,1,1))
+			var line := high.direction_to(rig.to_local(hero.anchor))
 			var spine := joint(&"Head")-joint(&"Hip")
 			var pitch := atan2(spine.z,spine.y)
-			expect((wrist-shoulder).angle_to(line)<deg_to_rad(14.),"align the loaded arm with the rope")
-			expect(shoulder.y>joint(&"ArmL").y+.045,"lift the gripping shoulder")
-			expect(joint(&"HandL").y<joint(&"ArmL").y-.14,"let the loose arm drop below the ribs")
+			expect((high-lower).dot(line)>.065 and (high-lower).slide(line).length()<.025,
+					"stack both gloves on the loaded line during the rise")
+			expect((high-joint(&"ArmR")).dot(line)>.4 and (lower-joint(&"ArmL")).dot(line)>.35,
+					"keep both arms reaching up the rope")
 			if f==370:
 				exit_pitch = pitch
 			if f==394:

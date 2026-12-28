@@ -39,7 +39,8 @@ func _physics_process(dt: float) -> void:
 	if not actor.dead:
 		var goal := focus if aiming and not (greeting or celebrating) else Vector3.INF
 		var facing := _old_yaw+rotation.y
-		var planned := _pivot.follow(actor,_old_yaw,rotation.y,goal,tracking,nearby,dt)
+		var twist := _arc.yaw*_arc.weight*(1.-_wall.weight)
+		var planned := _pivot.follow(actor,_old_yaw,rotation.y,goal,tracking,nearby,dt,twist)
 		rotation.y = _wall.follow(actor,_old_yaw+rotation.y,planned,_pivot,dt)
 		_climb.follow(actor,self,facing,actor.global_position-_old_position,_clock,dt)
 	if actor.dead:
@@ -72,9 +73,15 @@ func _physics_process(dt: float) -> void:
 	_gestures(dt)
 	_strike.follow(actor,global_transform,nearby,dt)
 	_support_load *= 1.-_strike.weight*(1.-_strike.knee)
-	var hold := _support_load*(1.-maxf(_arc.rise,_arc.transfer)*(1.-_wall.weight))
-	var rate := 5.35 if _arc.transfer>.0 else 8.
-	_assist = minf(_support_load,move_toward(_assist,hold,dt*rate))
+	var suspended := not actor.grounded and _arc.brace==.0 and _burst==.0
+	var grip := _arc.weight
+	if suspended and _assist==1. and _grip==1. and velocity.y>=_arc.FULL_SPEED:
+		grip = 1.
+	var hold := maxf(grip*(1.-_wall.weight),_support_load)
+	hold *= 1.-_strike.weight
+	if _arc.transfer>.0:
+		hold = .0
+	_assist = move_toward(_assist,hold,dt*(5.8 if _arc.transfer>.0 else 6.5))
 	var landing := _prepare_landing(dt)
 
 	_flight = move_toward(_flight,0.0 if actor.grounded else 1.0,dt*(10 if actor.grounded else 7))
@@ -145,9 +152,10 @@ func _swing(dt: float):
 			_missed = false
 			_hold_time = 0
 			if _flight<.15:
-				_lead = 1 if (_launches+_steps)%5 in [0,2,3] else 0
+				_swing_lead = 1 if (_launches+_steps)%5 in [0,2,3] else 0
 				_flair = sin(_launches*2.4+_style*1.73)
 				_launches += 1
+			_lead = _swing_lead
 		_hold_time += dt
 		_release_time = 0
 		var line := actor.anchor-actor.chest()
@@ -300,6 +308,7 @@ func _reset_motion():
 	_descent = 0
 	_through = 0
 	_launches = 0
+	_swing_lead = 1
 	_lead = 1
 	_flair = 0
 	_missed = false
@@ -340,6 +349,10 @@ func _locomotion(speed: float, dt: float):
 	var drive := _gait.drive()*run
 	var sprint := _gait.sprint
 	var brake := _gait.stop*(1.-_flight)
+	var free := (1.-_burst)*(1.-_strike.weight)*(1.-_climb.weight)*(1.-_wall.weight)
+	free *= (1.-_warning)*(1.-_stagger)*(1.-_leap.shock)*(1.-_preplant)
+	var aim := global_basis.inverse()*actor.chest().direction_to(focus) if focus.is_finite() else Vector3.ZERO
+	_gait.bound(_air_time,_hold_time,free*smoothstep(.17,.31,_impact_time),aim)
 	var float_step := _leap.stride*(1.-_burst)*(1.-_leap.drive)
 	var cast := _arc.cast*(1.-_burst)*(1.-_wall.weight)
 	var sink := _impact_load*smoothstep(.0,.085,_impact_time)*(1.-smoothstep(.103,.275,_impact_time))
@@ -355,7 +368,7 @@ func _locomotion(speed: float, dt: float):
 	shift += _leap.shift()
 	shift += Vector3(.023,.041,-.053)*_extend
 	shift += Vector3(-.023,.024,-.052)*cast
-	shift.y += .027*_arc.kick-.021*_arc.load
+	shift.y -= .021*_arc.load
 	if actor.grounded and _impact_time>.29 and not tracking and run>.0:
 		var brace := run*smoothstep(2.7,5.6,absf(_turned))*(1.-smoothstep(8.,12.,speed))
 		brace *= smoothstep(.937,.992,actor.get_floor_normal().y)*(1.-_pivot.ready)
@@ -388,6 +401,10 @@ func _locomotion(speed: float, dt: float):
 	tow *= (1.-_leap.weight)*(1.-_preplant)*(1.-_wall.weight)
 	shift = shift.lerp(_arc.shift,tow)
 	hip = hip.lerp(_arc.hip,tow)
+	shift.y = lerpf(shift.y,_gait.height,_gait.power)
+	shift.z -= _gait.power*(.018-.025*cos(2.*cycle-1.08))
+	hip.x = lerpf(hip.x,-.75*_gait.pitch,_gait.power)
+	hip.y = lerpf(hip.y,-.34*_gait.twist,_gait.power)
 	if _wall.weight>0:
 		shift = shift.lerp(Vector3(-.053*_wall.side,-.095+.013*breath,.083),_wall.weight)
 		hip = hip.lerp(Vector3(.067,-.17*_wall.side,.128*_wall.side),_wall.weight)
@@ -451,7 +468,9 @@ func _locomotion(speed: float, dt: float):
 	tilt += launch.z
 	lean = lerpf(lean,_arc.shoulders.x,tow)
 	counter = lerpf(counter,_arc.shoulders.y,tow)
-	tilt = lerpf(tilt,_arc.shoulders.z-.20*_assist,tow)
+	tilt = lerpf(tilt,_arc.shoulders.z,tow)
+	lean = lerpf(lean,-.49*_gait.pitch,_gait.power)
+	counter = lerpf(counter,_gait.twist,_gait.power)
 	lean = lerpf(lean,_air.shoulders.x,soaring)
 	counter = lerpf(counter,_air.shoulders.y,soaring)
 	tilt = lerpf(tilt,_air.shoulders.z,soaring)

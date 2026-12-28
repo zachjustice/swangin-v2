@@ -20,8 +20,6 @@ var _toe := Vector3.INF
 var _ankle := Vector3.ZERO
 var _boot := Vector3.ZERO
 var _query := PhysicsRayQueryParameters3D.new()
-var _center := Vector3.ZERO
-var _axis := Vector3.UP
 
 
 func reset():
@@ -136,38 +134,42 @@ func knee(s: float, pole: Vector3) -> Vector3:
 	return pole.lerp(Vector3(.94*s,.55,-.09),pressure*weight)
 
 
-func _hold(chest: Transform3D, anchor: Vector3, pivot: Vector3, palm: Vector3):
-	var toward := (anchor-pivot).normalized()
-	var rise := smoothstep(.20,.74,toward.y)
-	pivot += Vector3(-.173*toward.x,.046+.104*rise,-.127)
-	_axis = (anchor-pivot).normalized()
-	var reach := .55
+func _reach(chest: Transform3D, pivot: Vector3, direction: Vector3, axis: Vector3,
+		palm: Vector3, braced: bool) -> float:
+	var length := .55 if braced else .6
+	var spacing := .049 if braced else .058
 	for i in 2:
 		var s := float(2*i-1)
-		var wrist := pivot+_axis*.049*s-IK.handle(_axis,s,true)*(palm*Vector3(s,1,1))
-		var shoulder := chest*Vector3(.165*s,.212+.024*s,0)
-		var start := wrist-shoulder
-		var free := sqrt(maxf(.0,.54*.54-start.slide(_axis).length_squared()))
-		reach = minf(reach,free-start.dot(_axis))
-	_center = pivot+_axis*maxf(.0,reach)
+		var shoulder := Vector3(.165*s,.212+.024*s,0) if braced else Vector3(.23*s,.213+.036*s,-.060)
+		var wrist := pivot+axis*spacing*s-IK.handle(axis,s,true)*(palm*Vector3(s,1,1))
+		var start := wrist-chest*shoulder
+		var free := sqrt(maxf(.0,.54*.54-start.slide(direction).length_squared()))
+		length = minf(length,free-start.dot(direction))
+	return maxf(.0,length)
 
 
 func grip(chest: Transform3D, anchor: Vector3, s: float, palm: Vector3,
 		descent: float, physical: bool) -> Transform3D:
 	var pivot := chest*Vector3(0,.205,0)
-	var line := (anchor-pivot).normalized()
+	var toward := pivot.direction_to(anchor)
+	var line := toward
 	var stack := pivot+line*(.451+.049*s-.013*descent)
-	if not physical:
-		var aim := chest.basis.inverse()*line
-		var center := chest*Vector3(clampf(.14*aim.x,-.055,.055),.669-.022*descent,-.29)
-		line = (anchor-center).normalized()
-		stack = center+line*.049*s
+	if not physical and weight<1.:
+		var start := chest*Vector3(.0,.211,-.05)
+		var aim := chest.basis.inverse()*start.direction_to(anchor)
+		var reach := chest.basis*Vector3(.05*aim.x,1.,clampf(.31*aim.z-.29,-.51,-.18)).normalized()
+		var axis := (start+reach*.55).direction_to(anchor)
+		var center := start+reach*_reach(chest,start,reach,axis,palm,false)
+		line = center.direction_to(anchor)
+		stack = center+line*.058*s
 	if weight>0:
-		if s<0:
-			_hold(chest,anchor,pivot,palm)
-		stack = stack.lerp(_center+_axis*.049*s,weight)
-		line = line.lerp(_axis,weight).normalized()
-	var cuff := IK.handle(line,s,weight==1.)
-	if weight>0 and weight<1.:
+		var rise := smoothstep(.20,.74,toward.y)
+		pivot += Vector3(-.173*toward.x,.046+.104*rise,-.127)
+		var axis := pivot.direction_to(anchor)
+		var center := pivot+axis*_reach(chest,pivot,axis,axis,palm,true)
+		stack = stack.lerp(center+axis*.049*s,weight)
+		line = line.lerp(axis,weight).normalized()
+	var cuff := IK.handle(line,s,not physical or weight==1.)
+	if physical and weight>0 and weight<1.:
 		cuff = cuff.slerp(IK.handle(line,s,true),weight)
 	return Transform3D(cuff,stack-cuff*(palm*Vector3(s,1,1)))

@@ -2,7 +2,9 @@ extends "../tests/motion_lab.gd"
 
 const CLIPS := {
 	"idle":"Idle", "walk":"Walk", "single":"Jump", "jump":"Double jump",
-	"swing":"Grapple swing", "dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle", "stride":"Running jump",
+	"grapple":"Running swing", "held":"Held swing", "swing":"Recast",
+	"dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle",
+	"stride":"Running jump",
 }
 const EXTRA := {"idle":120, "walk":82, "single":105}
 const SPEEDS := [.1,.25,.5,1.]
@@ -29,6 +31,7 @@ class Frame:
 	var grasp: Vector3
 	var assist: float
 	var elapsed: float
+	var windup: float
 	var lift: bool
 
 	func _init(rig: Canopy.Explorer, line: Canopy.Tether):
@@ -44,6 +47,7 @@ class Frame:
 			grasp = rig._grasp
 			assist = rig._assist
 			elapsed = line._time
+			windup = line._windup
 			lift = line.actor.in_window()
 
 	func apply(rig: Canopy.Explorer, line: Canopy.Tether):
@@ -61,6 +65,7 @@ class Frame:
 			rig._grasp = grasp
 			rig._assist = assist
 			line._time = elapsed
+			line._windup = windup
 			line.rope.show()
 			line.spark.visible = elapsed < line.SHOT+.18
 			line._process(0.)
@@ -130,7 +135,7 @@ func _run():
 			if drill=="single" and not hero.grounded:
 				if hero.velocity.y>4.: poses["Jumping"] = [key,f]
 				if hero.velocity.y< -4.: poses["Falling"] = [key,f]
-			if drill=="swing" and hero.hooked and hero.velocity.y<0. and "Grappling" not in poses and f>30:
+			if drill=="grapple" and hero.rope_acceleration>0. and "Grappling" not in poses:
 				poses["Grappling"] = [key,f]
 		clips[key] = frames
 	Engine.time_scale = 1.
@@ -355,7 +360,7 @@ func _controls():
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(gap)
 	_button(top,"Front",_snap.bind(0.,0.))
-	_button(top,"Side",func(): _snap(-PI/2 if drill=="stride" else PI/2,0.))
+	_button(top,"Side",func(): _snap(-PI/2 if drill in ["grapple","held","stride"] else PI/2,0.))
 	_button(top,"Back",_snap.bind(PI,0.))
 	_button(top,"Top",_snap.bind(0.,PI/2))
 	_button(top,"Fit",_fit)

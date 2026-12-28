@@ -70,6 +70,12 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		flex = lerpf(flex,rig._air.pitch(s),rig._air.weight)
 	flex = lerpf(flex,-.27 if s==rig._strike.side else -.96,low_strike)
 	angles = angles.lerp(Vector3(flex,-.28*s,.11*s),lifted)
+	var stride := Vector3.ZERO
+	if rig._gait.power>.0:
+		stride = rig._gait.running_foot(i)
+	if rig._gait.power>.0 and rig.actor.grounded:
+		ankle = ankle.lerp(Vector3(.128*s,stride.y,-stride.x),rig._gait.power)
+		angles.x = lerpf(angles.x,stride.z,rig._gait.power)
 	if rig._wall.weight>0:
 		angles = angles.lerp(rig._wall.boot(s),rig._wall.weight)
 	if rig._preplant>0:
@@ -104,14 +110,14 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 			angles = angles.lerp(Vector3(bound.w,.0,.0),jump)
 	if rig.actor.grounded and not rig.actor.hooked and rig._warning<.01 and rig._preplant<.01 and rig._wall.weight<.01:
 		var rest := Vector3(s*rig._stance.x,0.,-s*rig._stance.y)
-		ankle = foot.place(rig.global_transform,ankle,angles,speed,rig._plant[1-i],rest,rig._impact_time,dt)
+		ankle = foot.place(rig.global_transform,ankle,angles,speed,rig._plant[1-i],rest,rig._impact_time,dt,rig._gait.power)
 		angles.y = foot.yaw
 	else:
 		foot.reset()
 	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,rig._first or rig._impact_time<.002)
 	var offset := ankle-hip
 	var pole := (FORWARD+RIGHT*s*.24).rotated(UP,rig._pivot.foot[i]*.66)
-	pole = pole.lerp(RIGHT.cross(offset).normalized(),jump)
+	pole = pole.lerp(RIGHT.cross(offset).normalized(),maxf(rig._gait.power,jump))
 	if rig._air.weight>.0:
 		pole = pole.rotated(RIGHT,-2.12*rig._air.pitch_weight*rig._air.weight)
 	pole = rig._wall.knee(s,pole)
@@ -132,6 +138,9 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 			weight *= (1.-rig._air.weight*rig._air.pitch_weight)*(1.-rig._wall.weight)*(1.-rig._leap.weight)
 			shape = ankle.lerp(rig._arc.ankle(ankle,s,leading,hip),weight)
 			angles.x = lerpf(angles.x,rig._arc.pitch(angles.x,leading),weight)
+		if rig._gait.power>.0:
+			shape = shape.lerp(Vector3(.128*s,stride.y,-stride.x),rig._gait.power)
+			angles.x = lerpf(angles.x,stride.z,rig._gait.power)
 		var contact := maxf(maxf(rig._wall.weight,rig._climb.weight),maxf(rig._preplant,rig._arc.landing))
 		var free := (1.-contact)*(1.-low_strike)
 		shape.x = lerpf(shape.x,hip.x,.82*lifted*(2.-lifted)*free)
