@@ -251,7 +251,7 @@ static func pose(rig: Rig, i: int, run: float, hang: float, dt: float, physical 
 			upper_basis = upper_basis.slerp(clavicle.basis.inverse()*a,rig._menu)
 			fore_basis = fore_basis.slerp(a.inverse()*b,rig._menu)
 			palm_basis = palm_basis.slerp(b.inverse()*grasp,rig._menu)
-			fingers = lerpf(fingers,1.22,rig._menu)
+			fingers = lerpf(fingers,.90,rig._menu)
 		else:
 			upper_basis = upper_basis.slerp(Basis.from_euler(Vector3(-.25,.13,-.24)),rig._menu)
 			fore_basis = fore_basis.slerp(Basis.from_euler(Vector3(.54,.04,.13)),rig._menu)

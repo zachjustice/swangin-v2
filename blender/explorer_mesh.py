@@ -84,6 +84,7 @@ class Piece:
         self.binding = []
         self.faces = []
         self.texcoord = []
+        self.strips = []
 
     def point(self, p, color, skin, uv=None):
         idx = len(self.vertices)
@@ -121,6 +122,8 @@ class Piece:
             prev = line
 
     def loft(self, rings, n, color, skin=None, warp=None, caps=True):
+        if n>=12:
+            self.strips.append((len(self.vertices),len(self.faces)+int(caps),len(rings),n))
         prev = None
         along = 0
         for i, (center, u, v, power) in enumerate(rings):

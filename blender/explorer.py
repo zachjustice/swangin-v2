@@ -151,7 +151,7 @@ def material():
     return mat
 
 
-def bind(piece, arm, mat):
+def bind(piece, arm, mat, garment=False):
     data = bpy.data.meshes.new(piece.label)
     data.from_pydata(piece.vertices,[],piece.faces,shade_flat=False)
     data.update()
@@ -162,6 +162,8 @@ def bind(piece, arm, mat):
     colors.data.foreach_set('color',[c for p in piece.colors for c in p])
     uv = data.uv_layers.new(name='Weave')
     coords = [piece.texcoord[loop.vertex_index] for loop in data.loops]
+    if garment:
+        explorer_fabric.unwrap(piece,data,coords)
     uv.data.foreach_set('uv',[k for pair in coords for k in pair])
     obj = bpy.data.objects.new(piece.label, data)
     scene.collection.objects.link(obj)
@@ -356,13 +358,15 @@ def main():
         import explorer_tail
         import explorer_costume
         explorer_tail.tail(parts)
-        anatomy_count = len(parts)
+    anatomy_count = len(parts)
+    if not HEAD:
         explorer_costume.dress(parts)
 
-    if (not PREVIEW and TITLE=='ranger') or not explorer_fabric.PATH.exists():
+    if (not PREVIEW and TITLE=='ranger') or not all(
+            path.exists() for path in (explorer_fabric.PATH, explorer_fabric.BRUSHES)):
         explorer_fabric.build()
     rig, mat = skeleton(),material()
-    objects = [bind(part,rig,mat) for part in parts]
+    objects = [bind(part,rig,mat,i>=anatomy_count) for i,part in enumerate(parts)]
     for o in objects:
         print(o.name,len(o.data.vertices),len(o.data.loop_triangles))
     if not QUICK or not PREVIEW:

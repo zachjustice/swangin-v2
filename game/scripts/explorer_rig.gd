@@ -17,16 +17,20 @@ const MODELS := {
 const COSTUMES := {
 	&"Sunny": {
 		"species":"squirrel",
+		"coil_walk":Vector3(.026,.012,-.041), "coil_run":Vector3(-.017,.004,.0),
 		"phase":.37, "style":.91, "steps":1,
 		"stance":Vector3(.139,-.129,.24), "rest":Vector3(-.31,.254,.62),
 	},
 	&"Plum": {
 		"species":"fox",
+		"purse_walk":Vector3(-.018,.005,.0),
 		"phase":1.9, "style":-.93, "steps":4,
 		"stance":Vector3(.149,-.150,.108), "rest":Vector3(-.33,.302,.51),
 	},
 	&"Mint": {
 		"species":"bear",
+		"purse_walk":Vector3(-.041,.015,-.017), "purse_run":Vector3(-.031,.040,-.002),
+		"coil_walk":Vector3(.024,.022,-.04), "coil_run":Vector3(-.024,.018,.0),
 		"phase":3.16, "style":.40, "steps":2,
 		"stance":Vector3(.216,.072,.325), "rest":Vector3(-.198,.294,.52),
 	},
@@ -108,6 +112,10 @@ var _scarf := IK.Spring.new()
 var _pack := IK.Spring.new()
 var _purse := IK.Spring.new()
 var _coil := IK.Spring.new()
+var _purse_walk := Vector3(-.031,.005,0.)
+var _purse_run := Vector3(-.009,.010,0.)
+var _coil_walk := Vector3(.043,.001,-.026)
+var _coil_run := Vector3.ZERO
 var _probe := PhysicsRayQueryParameters3D.new()
 var _first := true
 var _cheer := 0.0
@@ -163,6 +171,10 @@ func setup(subject: Actor, scene: PackedScene = MODELS.raccoon) -> void:
 		_stance = palette.stance
 		_carriage = palette.rest
 		_steps = palette.steps
+		_purse_walk = palette.get("purse_walk",_purse_walk)
+		_purse_run = palette.get("purse_run",_purse_run)
+		_coil_walk = palette.get("coil_walk",_coil_walk)
+		_coil_run = palette.get("coil_run",_coil_run)
 	model = scene.instantiate()
 	add_child(model)
 	skeleton = model.get_node("Windrunner/Skeleton3D")
@@ -177,6 +189,7 @@ func setup(subject: Actor, scene: PackedScene = MODELS.raccoon) -> void:
 		_previous.append(_frames[i])
 	var material := ShaderMaterial.new()
 	material.shader = CANVAS
+	material.set_shader_parameter("woodcut",preload("res://assets/explorer/woodcut.png"))
 	material.set_shader_parameter("wear",preload("res://assets/explorer/wear.png"))
 	for mesh: MeshInstance3D in skeleton.get_children():
 		mesh.material_override = material
@@ -519,10 +532,47 @@ func _secondary(wind: float, hang: float, dt: float):
 	_angles("Hem",Vector3(.12*wave,.11*wave,.36*sin(_clock*6.3-2.1)),reach)
 
 
+func _belt(local: Transform3D, tilt: float, step: float, dt: float, travel := .0, running := .0):
+	var pace := maxf(running,travel)
+	var walking := pace-running
+	for i in 2:
+		var side := float(i*2-1)
+		var thigh := &"ThighR" if i==1 else &"ThighL"
+		var leg := local*_frames[_bones[thigh]]
+		var up := leg.basis.y
+		var bend := smoothstep(.994,.38,up.y)*smoothstep(.06,.49,up.z-.32*side*up.x)
+		var spread := smoothstep(.0,.43,-side*up.x)
+		if i==1:
+			var tuck := smoothstep(.55,-.49,up.y)*bend
+			var sway := _purse.follow(Vector3(.05*bend,-.09*tilt,.045*bend+.04*step),26,dt)
+			sway += Vector3(.28,-.14,.10)*bend+Vector3(.0,-.31,.40)*spread*bend
+			sway -= Vector3(.29,.89,.07)*tuck
+			var offset := Vector3(-.004+.034*spread,.002,-.010)*bend
+			sway += Vector3(.30,-.12,.02)*running+Vector3(.414,.07,-.43)*walking
+			sway += (Vector3(.17,-.02,-.18)*bend+Vector3(.36,-.09,.10)*tuck)*pace
+			offset += _purse_run*running+_purse_walk*walking
+			offset += (Vector3(-.023,.013,.011)*bend+Vector3(-.002,.008,.003)*tuck)*pace
+			_angles("Purse",sway,offset+Vector3(-.006,-.001,.024)*tuck)
+		else:
+			var lean := smoothstep(.031,.085,-leg.origin.z)
+			bend = maxf(bend,.70*lean)
+			spread = maxf(spread,.63*lean)
+			var rope := _coil.follow(Vector3(.07*bend,-.11*tilt,-.05*bend+.06*step),19,dt)
+			var pitch := .75-.18*smoothstep(.0,-.12,up.x)
+			rope += Vector3(pitch,.0,-.04)*bend+Vector3(-.33,.51,-.38)*spread*bend
+			var tuck := smoothstep(.12,-.43,up.y)*smoothstep(.07,.25,up.x)*bend
+			rope += Vector3(-.48,.47,-.73)*tuck
+			var offset := Vector3(.008-.036*spread,.001,-.016)*bend
+			rope += Vector3(.24,-.15,.19)*walking
+			offset += _coil_run*running+_coil_walk*walking
+			rope.x += .23*bend*running*smoothstep(-.055,.06,up.x)
+			_angles("Coil",rope,offset+Vector3(-.006,.0,.029)*tuck)
+
+
 func _ragdoll(dt: float) -> void:
 	var to_actor := global_basis.inverse()
 	var hip := _set_pose("Hip",to_actor*_ko.orientation("Hip"))
-	_set_pose("Waist",hip.basis.inverse()*to_actor*_ko.orientation("Waist"))
+	var waist := _set_pose("Waist",hip.basis.inverse()*to_actor*_ko.orientation("Waist"))
 	var spine := _ko.initial("Waist","Chest")
 	var chest := _set_pose("Chest",spine)
 	var head := to_actor*_ko.orientation("Head")
@@ -532,8 +582,6 @@ func _ragdoll(dt: float) -> void:
 	_look = _look.lerp(Vector3.ZERO,1-exp(-11*dt))
 	_expression(Vector3.ZERO,0.,dt)
 	_secondary(.45,0.,dt)
-	_angles("Purse",_purse.follow(Vector3(.11,-.13,.19),14,dt))
-	_angles("Coil",_coil.follow(Vector3(.18,.21,-.23),12,dt))
 	var relax := smoothstep(.012,.28,_fall)
 	for i in 2:
 		var label: String = LABEL[i]
@@ -563,3 +611,4 @@ func _ragdoll(dt: float) -> void:
 				angle = IK.flexion(angle,-1.)
 			parent = _set_pose(limb,angle)
 		tips[i*2+1] = to_global(parent*Vector3(0,-.038,-.177))
+	_belt(waist.affine_inverse(),.0,.0,dt)

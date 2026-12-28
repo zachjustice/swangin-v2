@@ -40,6 +40,8 @@ After checks and captures finish, preview with `make clean-preview`. **`make cle
 
 ### Asset contracts
 
+Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Step through the rope grip to see each paw close and release.
+
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
 - Run `make lighting` then `make import`. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
 - `make soundtrack` needs NumPy and `imageio-ffmpeg`.

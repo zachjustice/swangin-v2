@@ -500,7 +500,7 @@ func _locomotion(speed: float, dt: float):
 		lean = lerpf(lean,_vertical.spine.x,_vertical.weight)
 		counter = lerpf(counter,_vertical.spine.y,_vertical.weight)
 		tilt = lerpf(tilt,_vertical.spine.z,_vertical.weight)
-	_angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
+	var waist := _angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
 	_gaze(chest,hang,dt)
@@ -510,10 +510,4 @@ func _locomotion(speed: float, dt: float):
 		Arms.pose(self,i,run,hang,dt)
 		if (hang>0 and (i==1 or _support_load>0)) or _strike.weight>0:
 			Arms.pose(self,i,run,hang,dt,true)
-	var knee := _frames[_bones[&"KneeR"]].origin
-	var high := smoothstep(.634,.947,knee.y)
-	var sway := _purse.follow(Vector3(.35*high,.12*high-.17*tilt,.28*high+.04*step),26,dt)
-	_angles("Purse",sway,Vector3(.018,.016,-.012)*high)
-	high = smoothstep(.61,.95,_frames[_bones[&"KneeL"]].origin.y)
-	var rope := _coil.follow(Vector3(.46*high,-.14*high-.21*tilt,-.61*high+.06*step),19,dt)
-	_angles("Coil",rope,Vector3(-.032,.019,-.017)*high)
+	_belt(waist.affine_inverse(),tilt,step,dt,run*free,_gait.power)
