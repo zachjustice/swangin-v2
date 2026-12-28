@@ -156,6 +156,31 @@ func showcase(pad: Controls):
 			phase = "results"
 
 
+func launch():
+	if not "--no-save" in OS.get_cmdline_user_args():
+		push_error("Launch timing requires --no-save")
+		world.shutdown(1)
+		return
+	var pad := Controls.new(get_tree().root,world)
+	await RenderingServer.frame_post_draw
+	var initial: String = world.book.species
+	pad.press(KEY_RIGHT)
+	await RenderingServer.frame_post_draw
+	print("Picker ",Time.get_unix_time_from_system()," ",initial," -> ",world.book.species)
+	pad.press(KEY_ENTER)
+	pad.key(KEY_W,true)
+	var origin := session.player.global_position
+	for i in 300:
+		await RenderingServer.frame_post_draw
+		if session.started and session.player.global_position.distance_to(origin)>.2:
+			print("Movement ",Time.get_unix_time_from_system()," ",session.player.global_position-origin)
+			for frame in 120:
+				await get_tree().process_frame
+			world.shutdown(int(initial==world.book.species))
+			return
+	world.shutdown(2)
+
+
 func profile():
 	if DisplayServer.get_name()=="headless":
 		push_error("Frame profiling requires a display.")
@@ -170,8 +195,15 @@ func profile():
 		world.display.apply(world.Display.Profile.PERFORMANCE)
 	if "--native" in args:
 		world.display.apply(world.Display.Profile.NATIVE)
+	print("Metal shader loading ",OS.get_environment("GODOT_MTL_SHADER_LOAD_STRATEGY"))
 	print("Times in ms. Columns for each series are mean, p50, p95, p99, max, percent over 16.67 ms.")
 	get_tree().process_frame.connect(observe)
+	if "--launch" in args:
+		await launch()
+		return
+	session.scored.connect(func(_w,v,_at): print("KO ",ticks," ",v))
+	session.restored.connect(func(i): print("Restore ",ticks," ",i))
+	session.grappled.connect(func(_at): print("Hook ",ticks))
 	for i in 120:
 		await get_tree().physics_frame
 	print("Resolution ",root.size," 3D ",Vector2i(Vector2(root.size)*root.scaling_3d_scale),

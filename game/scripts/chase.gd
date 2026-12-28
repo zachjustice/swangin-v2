@@ -135,9 +135,9 @@ func title():
 
 func _portrait():
 	if _priming:
-		rotation = Vector3(PITCH,YAW,.0)
+		rotation = Vector3(-.72,YAW,.0)
 		position = session.player.chest()+Vector3.UP*1.2+basis.x+5.74*basis.z
-		fov = 78.
+		fov = 121.
 		return
 	var sway := sin(_clock*.24)*.052
 	var results := session.state==Duel.WON

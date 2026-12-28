@@ -57,6 +57,19 @@ func ready():
 		brain.wait = 100.
 
 
+func first_frame():
+	var portrait := lens.transform
+	var angle := lens.fov
+	lens._priming = true
+	lens._portrait()
+	expect(lens.is_position_in_frustum(run.player.chest()),"prime the player")
+	expect(lens.is_position_in_frustum(world.arena.ridge.global_position),"prime the basin before the first fall")
+	expect(lens.is_position_in_frustum(world.arena.ridge.to_global(Canopy.Grove.Ridge.WATCH)),"prime the watchtower")
+	lens._priming = false
+	lens._portrait()
+	expect(lens.transform.is_equal_approx(portrait) and is_equal_approx(lens.fov,angle),"restore the picker portrait")
+
+
 func opening():
 	ready()
 	for tick in 40:
@@ -594,6 +607,9 @@ func inspect():
 	pad = Controls.new(root,world)
 	run = world.session
 	lens = world.camera
+	if lens._priming:
+		await RenderingServer.frame_post_draw
+	first_frame()
 	await opening()
 	await railing()
 	for view in 3:
