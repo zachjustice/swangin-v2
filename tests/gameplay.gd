@@ -933,6 +933,24 @@ func practice():
 	expect(run.target==Duel.ROUND_TARGETS[world.book.goal] and run.can_grapple,"play a match after practice")
 
 
+func outer_pursuit():
+	run.bot_random.seed = 16
+	run.begin(100,1,true,false)
+	var perch: Vector3 = Canopy.Grove.STATIONS[7]
+	run.player.spawn(perch)
+	run.player.protection = .0
+	run._active = true
+	var closest := INF
+	for tick in 900:
+		await physics_frame
+		for i in range(1,run.actors.size()):
+			if not run.actors[i].dead:
+				closest = minf(closest,run.actors[i].position.distance_to(perch))
+		if closest<9.:
+			break
+	expect(closest<9.,"a rival follows the player to the east oak in a four-player match")
+
+
 func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -968,5 +986,6 @@ func play():
 	await knockback_camera()
 	await combat()
 	await practice()
+	await outer_pursuit()
 	print("Canopy Adventure  ",checks," checks  ",failures," failures")
 	world.shutdown(1 if failures else 0)

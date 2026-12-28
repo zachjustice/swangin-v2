@@ -151,7 +151,7 @@ func porch_chords():
 
 func missed_switch():
 	await start()
-	hero.spawn(Vector3(19.,4.,0.))
+	hero.spawn(Vector3(81.,4.,0.))
 	world.camera.start(false)
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_A)
@@ -189,6 +189,60 @@ func landings():
 		await ticks(78)
 		expect(hero.grounded and hero.position.distance_to(STATIONS[2])<3.5,
 				"land on the fork without steering after %d ticks"%release)
+
+
+func _touch_down(site: int, radius: float):
+	pad.key(KEY_ALT,false)
+	var clear := true
+	for tick in 100:
+		await physics_frame
+		if hero.get_slide_collision_count() and not hero.grounded:
+			clear = false
+	expect(clear and hero.grounded and not hero.dead and hero.position.distance_to(STATIONS[site])<radius,
+			"reach landing %d without striking wood in flight"%site)
+
+
+func outer_landing():
+	await start()
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_D)
+	await ticks(90)
+	var first := hero.anchor
+	expect(hero.hooked and first.x>12. and hero.position.x>16.,"swing right past the yellow porch")
+	pad.press(KEY_W)
+	await ticks(78)
+	expect(hero.hooked and hero.anchor.x>first.x+10. and hero.position.x>32.,"catch the next fork on the rise")
+	await _touch_down(7,4.)
+	var back := hero.position - STATIONS[0]
+	var turn := wrapf(world.camera.yaw-atan2(back.x,back.z),-PI,PI)
+	pad.move(Vector2(turn / Canopy.Controller.RADIANS_PER_PIXEL,0.))
+	await ticks(12)
+	pad.key(KEY_ALT,true)
+	pad.press(KEY_W)
+	await ticks(90)
+	pad.press(KEY_W)
+	await ticks(78)
+	expect(hero.hooked and hero.anchor.distance_to(first)<.1,"recapture the first limb on the way home")
+	await _touch_down(0,3.)
+
+
+func outer_casts():
+	await start()
+	var perches := Canopy.Grove.Forest.Stand.PERCHES
+	for i in perches.size():
+		expect(perches[i].distance_to(perches[i-1])<=Canopy.Duel.Bots.LANDING_REACH,
+				"bot hop to outer perch %d"%i)
+		hero.spawn(perches[i])
+		await ticks(5)
+		for j in 16:
+			var view := Basis(Vector3.UP,-TAU*j/16.)
+			var point := run._high.directed(run,KEY_W,view,hero.Pull.NORMAL,Vector3.ZERO)
+			var clear := false
+			if point.is_finite():
+				var arc := Canopy.SwingTrace.SwingPath.cast(hero,point,hero.Pull.NORMAL,-INF,Vector3.ZERO)
+				var advance := (arc.points[-1]-arc.points[0]).dot(-view.z)
+				clear = advance>6. and (arc.normal==Vector3.ZERO or arc.normal.y>=cos(hero.floor_max_angle))
+			expect(clear,"open swing from outer perch %d at heading %d/16"%[i,j])
 
 
 func tap_to_rise(length: int):
@@ -714,7 +768,7 @@ func brake():
 	pad.press(KEY_SPACE)
 	await ticks(1)
 	expect(hero.velocity.y<7.,"no third jump")
-	hero.spawn(Vector3(35,15,0))
+	hero.spawn(Vector3(81,15,0))
 	await ticks(8)
 	hero.velocity = Vector3(16,-11,-19)
 	pad.key(KEY_V,true)
@@ -795,6 +849,8 @@ func play():
 	await missed_switch()
 	await landings()
 	await tap_crossing()
+	await outer_landing()
+	await outer_casts()
 	await long_landing()
 	await transfers()
 	await sideways_transfer()

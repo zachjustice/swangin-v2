@@ -132,7 +132,8 @@ static func reach(start: Basis, elbow: Basis, target: Vector3, side: float,
 static func handle(line: Vector3, side: float, suspended := false) -> Basis:
 	if line.is_zero_approx():
 		line = Vector3.UP
-	var across := Quaternion(Vector3.UP,line)*RIGHT if suspended else RIGHT.slide(line)
+	var across := Quaternion(Vector3.UP,line)*RIGHT if suspended else RIGHT
+	across = across.slide(line)
 	if across.length_squared()<.1:
 		across = Vector3.BACK.slide(line)
 	across = across.normalized()

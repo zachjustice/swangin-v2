@@ -249,7 +249,9 @@ func compose():
 	shots = [
 		["start", Vector3(2.47,1.12,28.75),Vector3(0,5,10),57],
 		["launch", Vector3(1,5,17),Vector3(0,5,-6),65],
-		["giants", Vector3(28,6,1),Vector3(-6,6,0),64],
+		["giants", Vector3(16,6,1),Vector3(-6,6,0),64],
+		["outer-route", Vector3(3,3,24),Vector3(39,10,20),66],
+		["rim", Vector3(-38,3,-18),Vector3(-26,9,32),70],
 		["upper-route", Vector3(11,25,14),Vector3(-5,10,-9),67],
 		["shelf", Vector3(6,2,13),Vector3(2,-4,16),62],
 		["overlook", Vector3(29,46,5),Vector3(-3,4,.4),56],
@@ -278,6 +280,10 @@ func arena_views():
 	DirAccess.make_dir_recursive_absolute(folder)
 	compose()
 	await _record_views(folder)
+	scene.valley.environment.fog_enabled = false
+	shots = [["plan", Vector3(0,139,.01),Vector3(0,8,0),76]]
+	await _record_views(folder)
+	scene.valley.environment.fog_enabled = true
 	scene.valley.set_light(1, true)
 	shots = [
 		["evening", Vector3(3,5,12),Vector3(-6,3,24),54],

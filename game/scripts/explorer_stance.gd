@@ -54,7 +54,7 @@ func reset() -> void:
 
 
 func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
-		locked: bool, nearby: Array[Actor], dt: float) -> float:
+		locked: bool, nearby: Array[Actor], dt: float, twist_offset: float) -> float:
 	var facing := old_yaw+local_yaw
 	var cap := actor.rotation.y
 	var velocity: Vector3 = actor.velocity
@@ -114,12 +114,13 @@ func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
 		var reverse := actor.global_basis.z.dot(velocity)/speed
 		var angle := lerpf(1.16,1.32,smoothstep(3.,9.,speed))
 		goal -= side*angle*smoothstep(.76,3.7,speed)*(1.-smoothstep(.0,.8,reverse))
-	goal = _track(actor,facing,goal,line,speed,locked,dt)
+	goal = _track(actor,facing,goal,line,speed,locked,dt)+twist_offset
 	guard = move_toward(guard,_strafe*.82,dt*8.)
 	shift = shift.move_toward(Vector3.DOWN*(.073*_strafe),dt*.81)
 	var damping := 15.5 if actor.grounded else 19.5
 	var yaw_gap := angle_difference(facing,goal)
-	turn = clampf(yaw_gap*(1.-exp(-damping*dt))/dt,-17.,17.)
+	var rate := clampf(yaw_gap*(1.-exp(-damping*dt))/dt,-17.,17.)
+	turn = move_toward(turn,clampf(rate,-6.,6.),dt*112.) if actor.hooked and not actor.grounded else rate
 	lag = clampf(turn*dt-yaw_gap,-1.38,1.38)
 	if running and speed>.76 and (is_finite(_ahead) or absf(turn)>14.):
 		var travel := atan2(-velocity.x,-velocity.z)

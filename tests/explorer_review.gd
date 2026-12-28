@@ -328,8 +328,10 @@ func _review():
 		runner.rope_length = runner.anchor.distance_to(runner.chest())
 		runner.velocity = Vector3(0,1,-14).lerp(Vector3(0,4,-3),t)
 		await _ticks(1)
-	await _ticks(8)
-	_expect(_joint("BootL").z<_joint("BootR").z-.25,"Knees did not trade lead through the arc")
+	await _ticks(20)
+	_expect(rig._assist>.95,"The rising swing lost its second grip")
+	runner.rope_length += .75
+	await _ticks(14)
 	_expect(rig._assist<.1,"Off hand held a slack line")
 	await _view(105,"rebound",2.27)
 	var rear := Vector3(-.03,.05,1.).normalized()
@@ -910,15 +912,12 @@ func _long_swing():
 	runner.velocity = Vector3(0,-9,-12)
 	previous = Vector3.ZERO
 	await _ticks(60)
-	var hand := _joint("HandL")
-	var left := _joint("BootL")
-	var right := _joint("BootR")
 	var last := {}
 	for tick in 35:
 		runner.velocity.y -= Actor.GRAVITY/60.
 		await _ticks(1)
 		_flight_step(last,tick)
-	_expect(rig._assist<.1 and hand.distance_to(_joint("HandL"))>.09,
-			"free hand stopped responding on the long descent")
-	_expect(minf(left.distance_to(_joint("BootL")),right.distance_to(_joint("BootR")))>.075,
-			"boots stopped trailing on the long descent")
+		_expect(rig._assist>.95 and _joint("HandR").distance_to(_joint("HandL"))<.24,
+				"supporting hand left the rope during a long descent")
+		_expect(minf(_joint("BootL").z,_joint("BootR").z)>_joint("Hip").z+.23,
+				"boots stopped trailing on the long descent")

@@ -22,7 +22,7 @@ func check():
 	var air := grove.air
 	await physics_frame
 	await physics_frame
-	expect(grove.forest.get_child_count()==3 and grove.spawn_points.size()==6,"Three oaks and six starts")
+	check_layout(grove)
 	expect(air.birds.size()==6,"Six kites in the valley")
 	expect(grove.outposts.lamps.size()==2 and grove.outposts.banners.size()==2,"Two lit porches")
 	expect(grove.outposts.huts.size()==1, "One trailhead")
@@ -68,6 +68,24 @@ func check():
 	print("Grove smoke test. %d flight samples, %.2f m minimum terrain clearance, %d failures." %
 		[air.birds.size()*STEPS,clearance,failures])
 	quit(1 if failures else 0)
+
+
+func check_layout(grove: Grove):
+	expect(grove.forest.get_child_count()==12 and grove.spawn_points.size()==15,"Twelve oaks and fifteen landings")
+	var diameter: Array[float] = []
+	var rim := 0
+	for i in Grove.TRUNKS.size():
+		var oak: Vector3 = Grove.TRUNKS[i]
+		if absf(oak.z)<1.:
+			diameter.append(oak.x)
+		if absf(oak.length()-58.)<3.:
+			rim += 1
+		for j in i:
+			expect(oak.distance_to(Grove.TRUNKS[j])>26.,"Swing space between trees %d and %d"%[i,j])
+	diameter.sort()
+	expect(rim==8 and diameter.size()==4,"Eight perimeter trees and four trunks across the centre")
+	for i in range(1,diameter.size()):
+		expect(diameter[i]-diameter[i-1]>=30.,"Clear channel across the diameter")
 
 
 func check_lighting(valley: Grove.Valley):

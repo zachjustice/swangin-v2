@@ -1,6 +1,7 @@
 extends Node3D
 
 const Giant = preload("res://scripts/forest_giant.gd")
+const Stand = preload("res://scripts/forest_stand.gd")
 const Batch = preload("res://scripts/forest_mesh.gd")
 const Sweep = preload("res://scripts/forest_sweep.gd")
 const Landing = preload("res://scripts/forest_landing.gd")
@@ -16,29 +17,35 @@ var broad := Batch.new()
 var faces := PackedVector3Array()
 var twigs := PackedVector3Array()
 var palette := 0
+var wild := false
 
 
 func build(index: int, seed_value: int, materials: Dictionary, anchors: Array[Vector3]):
 	slot = index
-	palette = [2, 1, 0][slot]
-	position = Giant.STATIONS[slot] if slot < Giant.Site.FORK else Vector3.ZERO
+	palette = [2, 1, 0][slot % 3]
 	rng.seed = seed_value
-	var inward: Vector3 = -Giant.TRUNKS[slot].normalized()
-	var trunk := _sweep(Giant.STEMS[slot], true)
+	wild = slot >= Giant.TRUNKS.size()
+	var growth := Stand.new(slot, seed_value)
+	var base: Vector3 = Stand.TRUNKS[slot]
+	position = base if wild else Vector3.ZERO
+	if slot < Giant.Site.FORK:
+		position = Giant.STATIONS[slot]
+	var trunk := _sweep(growth.stem, true)
 	_buttress(trunk)
-	_crown(trunk, inward)
+	_crown(trunk, -base.normalized())
 	var landing: Landing
 	if slot < Giant.Site.FORK:
-		var stem: Vector3 = Giant.TRUNKS[slot] - position
+		var stem := base - position
 		var away := -stem.normalized()
 		landing = Landing.new(away, position, rng.randi())
 		_cradle(trunk, landing.along)
 		landing.contact = materials.contact
 	var limbs: Array[Sweep] = []
-	for design in Giant.LIMBS[slot]:
+	for design in growth.limbs:
 		var arm := _sweep(design[0], false)
+		var parent := limbs[-1] if wild and design[2] == Stand.Limb.FORK else trunk
+		_root_shadow(parent, arm)
 		limbs.append(arm)
-		_root_shadow(trunk, arm)
 		for knot: int in design[1]:
 			var i := knot * arm.subdivisions
 			var j := arm.columns / 2
@@ -52,10 +59,10 @@ func build(index: int, seed_value: int, materials: Dictionary, anchors: Array[Ve
 	for limb in limbs:
 		limb.bake(bark, 4, .17)
 		limb.collide(faces, 1)
-	var base := trunk.rows[0]
-	base.arc -= Giant.ROOT_DROP
+	var root := trunk.rows[0]
+	root.arc -= Giant.ROOT_DROP
 	for j in trunk.columns:
-		base.rim[j].y -= Giant.ROOT_DROP
+		root.rim[j].y -= Giant.ROOT_DROP
 	trunk.bake(bark, 8, .16)
 	trunk.collide(faces, 1)
 	_draw(materials, landing)
@@ -72,7 +79,8 @@ func _sweep(design: Array, stem: bool) -> Sweep:
 	var phase := .0 if stem else fposmod(design[0].x * 1.21 + design[1].y * .48, TAU)
 	if stem:
 		phase = rng.randf_range(.0, TAU)
-	var curve := Sweep.new(points, radii, shape, phase, 40 if stem else 24, 5 if stem else 4)
+	var sides := (28 if wild else 40) if stem else (16 if wild else 24)
+	var curve := Sweep.new(points, radii, shape, phase, sides, 5 if stem else (3 if wild else 4))
 	if not stem:
 		for row in curve.rows:
 			row.side = row.tangent.cross(Vector3.UP).normalized()
@@ -87,25 +95,32 @@ func _sweep(design: Array, stem: bool) -> Sweep:
 	return curve
 
 
-func _root_shadow(trunk: Sweep, arm: Sweep):
+func _root_shadow(parent: Sweep, arm: Sweep):
 	var foot := arm.rows[0]
 	var index := 0
 	var closest := INF
-	for i in trunk.rows.size():
-		var distance := trunk.rows[i].center.distance_squared_to(foot.center)
+	for i in parent.rows.size():
+		var distance := parent.rows[i].center.distance_squared_to(foot.center)
 		if distance < closest:
 			closest = distance
 			index = i
-	var stem := trunk.rows[index]
+	var stem := parent.rows[index]
 	if stem.center.distance_to(foot.center) > stem.radius + foot.radius:
 		return
+	if wild:
+		arm.collar = stem
 	var dir := stem.center.direction_to(arm.rows[6].center)
-	var angle := trunk.angle_at(index,dir)
-	trunk.shelter(index-.47,angle,foot.radius*1.61,.48,.33)
+	var angle := parent.angle_at(index,dir)
+	parent.shelter(index-.47,angle,foot.radius*1.61,.48,.33)
+	var axis := Vector3.UP
+	if parent.kind == Sweep.Kind.LIMB:
+		axis = stem.tangent
+		parent.fork_center = parent.point(index,angle)
+		parent.fork_radius = foot.radius
 	for i in mini(10,arm.rows.size()):
 		var row := arm.rows[i]
 		for j in arm.columns:
-			var distance := (row.rim[j] - stem.center).slide(Vector3.UP).length()
+			var distance := (row.rim[j] - stem.center).slide(axis).length()
 			var depth := 1.-smoothstep(stem.radius*.9,stem.radius+foot.radius,distance)
 			row.light[j] *= 1.-depth*.35
 
@@ -114,7 +129,7 @@ func _sprays(arm: Sweep, limb: int):
 	var tip := arm.rows[-1]
 	var facing := tip.tangent.slide(Vector3.UP).normalized()
 	var away := Vector3.BACK if slot == Giant.Site.WEST else Vector3.FORWARD
-	var outlying := slot != Giant.Site.FORK and limb in [2,3]
+	var outlying := slot < Giant.Site.FORK and limb in [2,3]
 	if outlying:
 		facing = (away + Vector3.RIGHT * .87).normalized()
 	elif slot == Giant.Site.FORK and limb < 2:
@@ -125,9 +140,11 @@ func _sprays(arm: Sweep, limb: int):
 		facing = (Vector3.RIGHT - Vector3.BACK * .86).normalized()
 		spread *= .77
 		turn = .93
-	var low := outlying and limb == 3
+	var low := (outlying and limb == 3) or (wild and limb == 0)
 	var tip_spread := spread
-	if low and slot == Giant.Site.EAST:
+	if low and wild:
+		tip_spread *= .55
+	elif low and slot == Giant.Site.EAST:
 		facing = away
 		turn = 1.51
 		tip_spread *= .30
@@ -175,7 +192,8 @@ func _shoot(start: Vector3, facing: Vector3, scale_by: float, rise: float):
 
 
 func _understory(trunk: Sweep):
-	for k in [12,15,18,21,23,26,28,30,32,34,35,36]:
+	var tiers := [12,18,26,32,35] if wild else [12,15,18,21,23,26,28,30,32,34,35,36]
+	for k in tiers:
 		var row: int = k
 		var phi := row * 2.37 + slot * .73
 		if slot == Giant.Site.FORK and row == 26:
@@ -223,7 +241,7 @@ func _draw(materials: Dictionary, landing: Landing = null):
 	twigs.clear()
 	var wood := bark.add_mesh(self, "Timber", materials.bark, 0., false)
 	body.set_meta(&"bark", wood.mesh.generate_triangle_mesh())
-	broad.add_mesh(self, "Leaves", materials.oak, 79.0)
+	broad.add_mesh(self, "Leaves", materials.oak, 46.0 if wild else 79.0, not wild)
 	crown.add_mesh(self, "Crowns", materials.cluster, 162.0, false)
 	var silhouette := MeshInstance3D.new()
 	silhouette.mesh = shade.shadow_mesh(faces)
@@ -271,12 +289,14 @@ func _cradle(trunk: Sweep, forward: Vector3):
 
 func _crown(trunk: Sweep, away: Vector3):
 	var phase := rng.randf_range(0, TAU)
-	for i in 9:
+	for i in (7 if wild else 9):
 		var angle := phase + 2.4 * i
 		var dir := Vector3(cos(angle), 0, sin(angle))
 		var side := dir.cross(Vector3.UP)
 		var start := trunk.rows[37 + i].center
 		var length := rng.randf_range(8.5, 13.0) - i * .18
+		if wild:
+			length *= 1.23
 		if dir.dot(away) > .57:
 			length *= .73
 		var twist := rng.randf_range(-1.89, 1.36)
@@ -320,6 +340,9 @@ func _crown(trunk: Sweep, away: Vector3):
 
 func _bouquet(base: Vector3, facing: Vector3, scale_by: float, number: int, close: bool):
 	var target := broad if close else crown
+	if wild:
+		number = ceili(number * .56)
+		scale_by *= 1.14
 	var tint := rng.randf_range(.04, .34)
 	var exposure := smoothstep(9., 20., base.y)
 	var branch_align := .025 if close else .14

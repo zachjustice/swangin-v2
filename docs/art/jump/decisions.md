@@ -1,6 +1,6 @@
 # Running jump
 
-[Watch the jump from both cameras](jump.mp4) · [Compare the key poses](poses.jpg) · [Sprint and swing decisions](../grapple/arc/index.html)
+[Watch the jump from both cameras](jump.mp4) · [Compare the key poses](poses.jpg) · [Sprint and swing decisions](../grapple/arc/decisions.md)
 
 The chosen take is **C, one giant step**. The foot pushing off falls behind the hips, then comes through to land. The first high knee sweeps down and back. The legs change places once, with enough room between the boots to see which one passes underneath.
 
@@ -21,9 +21,9 @@ The viewer records physics poses at 60 Hz with frame 0001 at tick 0. The movie a
 
 ## Keep the timing responsive
 
-The running pose starts on the ground-jump event with at least 89% of run speed facing forward, a sprint blend of at least 0.86 and no active burst. Choose the lower toe close to the ground. Between contacts use the rear boot. Only pin a toe already touching. Keep the [sprint](../grapple/arc/index.html) up to the input and leave the impulse, air control and camera to the existing simulation.
+The running pose starts on the ground-jump event with at least 89% of run speed facing forward, a sprint blend of at least 0.86 and no active burst. Choose the lower toe close to the ground. Between contacts use the rear boot. Only pin a toe already touching. Keep the [approved sprint](../grapple/arc/decisions.md) up to the input and leave the impulse, air control and camera to the existing simulation.
 
-On level ground the [pose tracks](../../../game/scripts/explorer_running_jump.gd) put the exchange 29 ticks after launch and contact 59 ticks after launch. Holding Space spreads the extra airtime across the extension. Approaching a higher surface brings the reach forward. The collision sets the actual landing time. The jump yields to a second jump, dash, dive, hit or grapple. Check the handoff with the [motion tests](../../../tests/motion_poses.gd) and compare **Grapple swing** without pressing Space.
+On level ground the [pose tracks](../../../game/scripts/explorer_running_jump.gd) put the exchange 29 ticks after launch and contact 59 ticks after launch. Holding Space spreads the extra airtime across the extension. Approaching a higher surface brings the reach forward. The collision sets the actual landing time. The jump yields to a second jump, dash, dive, hit or grapple. Check the handoff with the [motion tests](../../../tests/motion_poses.gd) and compare **Running swing** without pressing Space.
 
 ## References
 

@@ -13,6 +13,7 @@ static var soft: GradientTexture2D
 var spark: MeshInstance3D
 var _time := 0.
 var _tip := Vector3.INF
+var _windup := .0
 var _priming := false
 var _fade := 0.
 var _probe := PhysicsRayQueryParameters3D.new()
@@ -106,6 +107,10 @@ func _physics_process(dt: float):
 	if actor.hooked:
 		if actor.anchor!=_tip:
 			_time = 0.
+			_windup = .0
+			if _tip==Vector3.INF:
+				var reach := (rig.hand-actor.chest()).dot(actor.chest().direction_to(actor.anchor))
+				_windup = 1.-smoothstep(-.05,.23,reach)
 			_tip = actor.anchor
 		_time += dt
 	else:
@@ -124,6 +129,9 @@ func _process(_dt: float):
 		return
 	var hand := rig.interpolated_hand()
 	var travel := minf(1.,_time/SHOT)
+	if travel<1. and _windup>.0:
+		var grip := .15/maxf(.15,hand.distance_to(actor.anchor))
+		travel = lerpf(travel,maxf(grip,travel*travel*travel),_windup)
 	var line := (actor.anchor-hand)*travel
 	var extent := maxf(.001,line.length())
 	var span := actor.anchor.distance_to(actor.chest())*travel

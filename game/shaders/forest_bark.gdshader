@@ -59,6 +59,7 @@ void fragment() {
 	vec3 wood = mix(vec3(.239,.104,.071),vec3(.387,.188,.091),highlights);
 	wood = mix(wood,vec3(.679,.323,.136),sun*smoothstep(.86,1.05,streak+.23*n.y));
 	wood *= (.94+.2*groove) * (1.-.24*cuts);
+	wood = mix(wood,vec3(.30,.139,.088),.9*COLOR.b);
 	float coat = .76*n.y + .29*COLOR.g + (patch-.38)*.55 + .049*curl;
 	float tuft = smoothstep(.21,.58,texture(cushion,UV*vec2(.93,.61),1.4).g);
 	float moss = smoothstep(.52,.62,coat+.072*(tuft-.5));

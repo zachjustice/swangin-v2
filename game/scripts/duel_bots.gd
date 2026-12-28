@@ -5,6 +5,7 @@ const ACTIVE := Arena.ACTIVE
 const Actor := Arena.Actor
 const Brain := Arena.Brain
 const Climber := Arena.Climber
+const LANDING_REACH := 31.
 
 
 static func _attack(game: Arena, index: int,brain: Brain):
@@ -13,7 +14,20 @@ static func _attack(game: Arena, index: int,brain: Brain):
 	game.dashed.emit(index)
 
 
+static func _unopposed_on_perch(game: Arena, i: int) -> bool:
+	var hero := game.player
+	if (game.nearest_pad<game._grove.start_count() or not hero.grounded or hero.dead
+			or hero.position.y< -6. or hero.protection>.0):
+		return false
+	for j in range(1,game.actors.size()):
+		if j!=i and not game.actors[j].dead and game._brains[j].target==0:
+			return false
+	return true
+
+
 static func _quarry(game: Arena, i: int) -> int:
+	if _unopposed_on_perch(game,i):
+		return 0
 	var seeker := game.actors[i]
 	var best := INF
 	var picked := -1
@@ -49,12 +63,16 @@ static func _choose_landing(game: Arena, i: int, brain: Brain):
 		var foe := game.actors[brain.target]
 		chase = foe.position+foe.velocity.limit_length(12.)*.35
 	var index := game._nearest(runner.position)
-	for j in game._grove.spawn_points.size():
+	var starts := game._grove.start_count()
+	var count := game._grove.spawn_points.size()
+	if index<starts and game._nearest(chase)<starts:
+		count = starts
+	for j in count:
 		if j==index:
 			continue
 		var dest := game._grove.spawn_points[j]
 		var dist := runner.position.distance_to(dest)
-		if dist>31.:
+		if dist>LANDING_REACH:
 			continue
 		var short := maxf(0.,12.-dist)
 		var value := dest.distance_to(chase)+dist*.19+short+game.bot_random.randf_range(.0,4.)

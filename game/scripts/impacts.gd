@@ -209,9 +209,9 @@ func _launch(kind: int):
 func _terrain(at: Vector3, normal: Vector3, speed: float):
 	if speed<=4.5:
 		return
-	if normal.y>=cos(_session.player.floor_max_angle) and _rigs[0].running_sole().is_finite():
+	if normal.y>=cos(_session.player.floor_max_angle) and _rigs[0].landing_sole().is_finite():
 		await get_tree().physics_frame
-		var sole := _rigs[0].running_sole()
+		var sole := _rigs[0].landing_sole()
 		if not sole.is_finite():
 			return
 		at += (sole-at).slide(normal)

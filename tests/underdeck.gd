@@ -145,7 +145,7 @@ func _dash_reel(yellow := false):
 		push_error("Dash approach obstructed")
 		return
 	var anchor := Vector3.INF
-	var dash := 34 if yellow else 18
+	var dash := 12 if yellow else 18
 	for tick in 148:
 		if tick==dash:
 			anchor = hero.anchor

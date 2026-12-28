@@ -69,7 +69,7 @@ func _compare(label: String, wind := .0, cast := Vector3.INF) -> Path.Forecast:
 
 
 func _fall():
-	hero.spawn(Vector3(74,26,11))
+	hero.spawn(Vector3(96,26,22))
 	hero.velocity = Vector3(8,-28,6)
 	hero._steer = Vector3.LEFT
 	hero.tuning.path_time = 3.
@@ -111,7 +111,7 @@ func _fall():
 	run._eliminate(run.actors[1],hero)
 	var hut := _compare("reversing after a knockout")
 	_expect(hut.normal.y<.0,"post-hit braking reveals the roof before the deck")
-	for start: Vector3 in [Vector3(0,-138,-44),Vector3(-116,20,0)]:
+	for start: Vector3 in [Vector3(0,-138,-88),Vector3(-116,20,0)]:
 		hero.spawn(start)
 		hero.velocity = Vector3(-20,-25,0)
 		var exit := Path.predict(hero)

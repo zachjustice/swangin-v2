@@ -74,6 +74,9 @@ func _jump_dash():
 	var cues := await _ticks(1)
 	_check(hero.velocity.y>9. and fx._rush.visible and Sound.RUSH in cues and Sound.BREATH in cues,
 			"combined launch lost jump or dash feedback")
+	var rig := world.rigs[0]
+	var lean := rig._frames[rig._bones.Hip].origin.z-rig._frames[rig._bones.Head].origin.z
+	_check(lean>.06,"lean into the dash on a simultaneous jump")
 	_check(cues.count(Sound.KICK)==1,"two kicks on a single takeoff")
 	_check(fx._index==(next+1)%fx.POOL,"two dust bursts on a single takeoff")
 
@@ -118,6 +121,21 @@ func _air():
 	_check(not fx._lift.visible and Sound.CLASP not in cues,"spent jump fired again")
 	cues = await _ticks(65)
 	_check(hero.grounded and cues.count(Sound.LAND)==1,"one landing, one thump")
+
+
+func _landing():
+	await _start()
+	hero.spawn(Vector3(0,14.,24.))
+	var fx := world.impacts
+	await _ticks(67)
+	var next := fx._index
+	var cues := await _ticks(2)
+	_check(hero.grounded and cues.count(Sound.LAND)==1,"sound the drop on impact")
+	_check(fx._index==next,"landing dust before the toes reach the porch")
+	var toes := world.rigs[0].landing_sole()
+	await _ticks(1)
+	var at := fx._bursts[next].position
+	_check(fx._index==(next+1)%fx.POOL and at.distance_to(toes)<.075,"one dust puff at the planted toes")
 
 
 func _wall():
@@ -180,6 +198,7 @@ func _run():
 	await _jump_dash()
 	await _dash_contact()
 	await _air()
+	await _landing()
 	await _wall()
 	await _brace()
 	mix.stop_all()

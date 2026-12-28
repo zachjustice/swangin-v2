@@ -18,6 +18,7 @@ var _fold := .0
 var _sink := .0
 var _beat := .0
 var _lead := 1.
+var _drag := 1.
 
 
 func reset():
@@ -66,6 +67,7 @@ func follow(actor: Climber, frame: Basis, lead: int, released: bool, busy: float
 	var stream := smoothstep(.45,9.,-actor.velocity.y)*smoothstep(.01,.30,_fall)
 	_glide = lerpf(_glide,.34*stream*(1.-busy),1.-exp(-12.*dt))
 	_lead = 2.*lead-1.
+	_drag = 1. if released else _lead
 	var travel := frame.inverse()*actor.velocity
 	bank = lerpf(bank,clampf(travel.x*.091,-1.,1.),1.-exp(-9.*dt))
 	if diving or busy==.0 or _fold==.0:
@@ -89,7 +91,7 @@ func ankle(s: float) -> Vector3:
 			else Vector3(.30*s,.58+.12*kick,.62+.061*kick)
 	foot.x += s*(.079*_sink+.082*flail*cos(_beat+.6*s))
 	var float_out := smoothstep(.41,.94,_age)
-	var drag := .48+.19*sin(_age*3.54+1.41*s)+.24*flail*cos(_beat*1.43+s)
+	var drag := .48+.19*sin(_age*3.54+1.41*s*_drag)+.24*flail*cos(_beat*1.43+s)
 	foot.z = lerpf(foot.z,drag,float_out)
 	foot.y += float_out*(.16+.08*sin(_age*3.08-s))
 	var stretch := smoothstep(.0,.34,_glide)*(1.-dive)
