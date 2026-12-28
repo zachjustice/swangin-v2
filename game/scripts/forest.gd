@@ -58,7 +58,6 @@ func build(anchors: Array[Vector3], seed_value: int, full_grove := true) -> Plan
 			"shade_map": CLUSTER,
 			"timber": preload("res://assets/forest/timber.png")
 		}),
-		"cluster": material(LEAVES, {"spray": CLUSTER}),
 		"oak": material(LEAVES, {"spray": preload("res://assets/forest/oak.png")}),
 	}
 	groundcover = materials.plants.material
@@ -66,7 +65,6 @@ func build(anchors: Array[Vector3], seed_value: int, full_grove := true) -> Plan
 		[
 			materials.bark,
 			materials.timber,
-			materials.cluster,
 			materials.oak,
 			materials.plants.material
 		]

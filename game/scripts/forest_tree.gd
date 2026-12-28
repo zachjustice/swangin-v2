@@ -242,7 +242,7 @@ func _draw(materials: Dictionary, landing: Landing = null):
 	var wood := bark.add_mesh(self, "Timber", materials.bark, 0., false)
 	body.set_meta(&"bark", wood.mesh.generate_triangle_mesh())
 	broad.add_mesh(self, "Leaves", materials.oak, 46.0 if wild else 79.0, not wild)
-	crown.add_mesh(self, "Crowns", materials.cluster, 162.0, false)
+	crown.add_mesh(self, "Crowns", materials.oak, 162.0, false)
 	var silhouette := MeshInstance3D.new()
 	silhouette.mesh = shade.shadow_mesh(faces)
 	silhouette.name = "GroveShade"
