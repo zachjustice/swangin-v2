@@ -19,6 +19,9 @@ class Ring:
 
 
 var rows: Array[Ring] = []
+var collar: Ring
+var fork_center: Vector3
+var fork_radius := .0
 var columns: int
 var kind: Kind
 var phase: float
@@ -142,6 +145,14 @@ func bake(batch: Batch, repeats: int, along: float):
 			var k := j % columns
 			var lateral := row.rim[(j + 1) % columns] - row.rim[(j + columns - 1) % columns]
 			var normal := lateral.cross(next.rim[k] - prev.rim[k]).normalized()
+			var join := .0
+			if collar and i < subdivisions * 3:
+				var outward := (row.rim[k] - collar.center).slide(collar.tangent)
+				join = 1. - smoothstep(.0, 2.3, outward.length() - collar.radius)
+				normal = normal.lerp(outward.normalized(), .72 * join).normalized()
+			if fork_radius > .0:
+				var distance := row.rim[k].distance_to(fork_center) / fork_radius
+				join = maxf(join, 1. - smoothstep(.53, 1.92, distance))
 			var theta := TAU * j / columns
 			var u := float(j) / columns
 			var v := row.arc * along + phase
@@ -160,7 +171,7 @@ func bake(batch: Batch, repeats: int, along: float):
 				moss = 0.47 * smoothstep(0.30, 0.87, top)
 			if not row.lichen.is_empty():
 				moss = maxf(moss, row.lichen[k])
-			var channel := Color(tone * row.light[k], moss, .0, flex)
+			var channel := Color(tone * row.light[k], moss, join, flex)
 			batch.vertex(row.rim[k], normal, channel, Vector2(u, v))
 	batch.grid(rows.size(), columns + 1)
 

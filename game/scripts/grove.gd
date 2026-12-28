@@ -5,8 +5,8 @@ const Forest := preload("res://scripts/forest.gd")
 const Outposts := preload("res://scripts/outposts.gd")
 const Ridge := preload("res://scripts/ridge.gd")
 const Thermal := preload("res://scripts/thermal.gd")
-const STATIONS := Forest.Giant.STATIONS
-const TRUNKS := Forest.Giant.TRUNKS
+const STATIONS := Forest.Giant.STATIONS + Forest.Stand.PERCHES
+const TRUNKS := Forest.Stand.TRUNKS
 const FALL_LIMIT := 36. - Forest.Giant.ROOT_DROP
 const RADIUS := 120.
 
@@ -23,6 +23,10 @@ var practice := false
 
 static func out_of_bounds(point: Vector3) -> bool:
 	return point.y<FALL_LIMIT or point.x*point.x+point.z*point.z>RADIUS*RADIUS
+
+
+func start_count() -> int:
+	return mini(Forest.Giant.STATIONS.size(),spawn_points.size())
 
 
 func _ready():
@@ -42,7 +46,7 @@ func _ready():
 	valley.lighting.connect(outposts.weather)
 	valley.set_light(0,true)
 	add_child(air)
-	air.build()
+	air.build(1.8)
 
 
 func reset_sky():

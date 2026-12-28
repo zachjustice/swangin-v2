@@ -55,7 +55,7 @@ func _ready():
 	valley.sun.directional_shadow_max_distance = 88.
 	add_child(forest)
 	forest.position = GROVE_OFFSET
-	var plants := forest.build(anchors,8219)
+	var plants := forest.build(anchors,8219,false)
 	forest.follow_sun(valley.sun)
 	for i in anchors.size():
 		anchors[i] += GROVE_OFFSET

@@ -8,6 +8,8 @@ Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) 
 
 From the yellow porch, hold **Left Alt** (Mac **Option**) and tap **W**. Release Alt on the amber upswing to reach the fork. For the blue porch, keep Alt down, tap W again and release on the next rise. Mint marks possible first contact, red an obstacle. A ring doesn’t guarantee footing.
 
+Eight oaks ring the four central trees. To reach the eastern oak, start at yellow facing the fork. Hold **Alt**, tap **D**, then tap **W** about 1½ seconds later. Release on the next rise, 1.3–1.5 seconds after **W**, to land on the mossy branch. Face yellow and repeat with two **W** taps to swing back.
+
 - Tap directions to cast, hold to steer. Alt+F rescues you from below. Release Alt after jumping before recasting or respawning.
 - On gamepad, hold RT to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
 - `make canyon` starts High Canyon practice without saving. Release Alt and press R to reset. See **How to Play** for controls.

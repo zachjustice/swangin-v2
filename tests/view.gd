@@ -194,7 +194,7 @@ func swing_framing():
 	var p := run.player as Canopy.Duel.Climber
 	var previous_pan := lens.auto_pan
 	lens.auto_pan = false
-	p.spawn(Vector3(60,24,0))
+	p.spawn(Vector3(81,24,0))
 	p.hooked = true
 	p.rope_length = 12.
 	p.anchor = p.chest()+Vector3.UP*p.rope_length

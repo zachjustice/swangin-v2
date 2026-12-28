@@ -1,6 +1,7 @@
 extends Node3D
 
 const Giant = preload("res://scripts/forest_giant.gd")
+const Stand = preload("res://scripts/forest_stand.gd")
 const Oak = preload("res://scripts/forest_tree.gd")
 const Contact = preload("res://scripts/forest_ao.gd")
 const Plants = preload("res://scripts/forest_plants.gd")
@@ -44,7 +45,7 @@ func _update_light():
 		surface.set_shader_parameter("solar_color", Vector3(tint.r, tint.g, tint.b))
 
 
-func build(anchors: Array[Vector3], seed_value: int) -> Plants:
+func build(anchors: Array[Vector3], seed_value: int, full_grove := true) -> Plants:
 	var materials := {
 		"plants": Plants.new(),
 		"contact": Contact.new(),
@@ -70,7 +71,7 @@ func build(anchors: Array[Vector3], seed_value: int) -> Plants:
 			materials.plants.material
 		]
 	)
-	for i in Giant.STEMS.size():
+	for i in (Stand.TRUNKS.size() if full_grove else Giant.TRUNKS.size()):
 		if i < Giant.Site.FORK:
 			materials.contact.select(i)
 		var tree := Oak.new()

@@ -49,6 +49,10 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 	var bearing := view*local.normalized()
 	var bearing_weight := 54. if p.hooked or local.x!=.0 else 28.
 	var limit := SHORTLIST if not high and duel.aim_help and steering.is_finite() else 1
+	var turn_reach := INF
+	if (limit>1 and pull==Climber.Pull.DIRECT and not duel._grove.practice
+			and (not p._descended or p.hang_time<Climber.CAST_INTERVAL)):
+		turn_reach = p.rope_length+4.
 	var interrupted := (limit>1 and p.hooked and p.hang_time<Climber.CAST_INTERVAL
 			and p.rope_length>origin.distance_to(p.anchor)+p.safe_margin)
 	if interrupted:
@@ -68,6 +72,8 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 			continue
 		var elevation := -span.y if nearby else absf(span.y-11.)
 		var score := (1.-alignment)*bearing_weight+absf(across-reach)+elevation*.6
+		if span.length()>turn_reach:
+			score += 26.
 		if high:
 			score = across*.45-span.y+(1.-alignment)*5.
 		var short := score-absf(across-reach)+absf(across-10.) if limit>1 and reach>14. else INF
@@ -106,7 +112,7 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 		return Vector3.INF
 	if limit==1:
 		return grips[0].point
-	return _route(duel,grips,bearing,pull,steering,reserve)
+	return _route(duel,grips,bearing,pull,steering,reserve,turn_reach)
 
 
 func straight_axis(hero: Climber, point: Vector3, pull: Climber.Pull,
@@ -125,9 +131,11 @@ static func winch_top(hero: Climber, point: Vector3) -> float:
 
 
 func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull,
-		steering: Vector3, reserve: Array[Grip]) -> Vector3:
+		steering: Vector3, reserve: Array[Grip], turn_reach: float) -> Vector3:
 	var hero: Climber = duel.player
 	var original := grips[0]
+	if hero.chest().distance_to(original.point)>turn_reach:
+		turn_reach = INF
 	var choice: Grip
 	var best := INF
 	var clear := false
@@ -143,6 +151,8 @@ func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull,
 				break
 			grips = reserve
 		for grip in grips:
+			if attempt==1 and hero.chest().distance_to(grip.point)>turn_reach:
+				continue
 			var climb_to := winch_top(hero,grip.point) if pull==Climber.Pull.WINCH else -INF
 			var path := SwingPath.cast(hero,grip.point,pull,climb_to,steering)
 			var travel := path.points[-1]-path.points[0]

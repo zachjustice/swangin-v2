@@ -522,7 +522,7 @@ func _respawn(i: int) -> void:
 		_bank = 0.
 	var safe := i
 	var best := -INF
-	for j in _grove.spawn_points.size():
+	for j in _grove.start_count():
 		var p := _grove.spawn_points[j]
 		var near := 11.
 		for other in actors:

@@ -32,9 +32,10 @@ class Flight:
 	var bank := .0
 
 
-func build():
+func build(orbit_scale := 1.):
 	var canyon := _course(GORGE)
-	var ridge := _course(SKY)
+	var span := Vector3(orbit_scale,1.,orbit_scale)
+	var ridge := _course(SKY.map(func(point: Vector3): return point*span))
 	var feathers := ShaderMaterial.new()
 	feathers.shader = PLUMAGE
 	var reference := KITE.instantiate()
