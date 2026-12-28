@@ -1,25 +1,23 @@
 ---
 name: create-game-asset
-description: Build or refine Canopy Adventure characters, gear, props, materials and scenery in Blender and Godot.
+description: Design and build Canopy Adventure characters, gear, props and environments. Use for visual direction, Blender models and rigging, procedural geometry, materials, lighting and shaders in Godot.
 ---
 
 # Build for the gameplay camera
 
-Follow the [delivery guide](../../../docs/agents/delivery.md). Compare the current asset and the proposed change at the same distance, angle and lighting. Check the silhouette and visible points of contact first. Keep timing fixed while comparing shapes. Use $deliver-animation if movement changes too.
+Follow the [delivery guide](../../../docs/agents/delivery.md). Identify what players need to recognize before they act. Save a daylight view from the gameplay camera. For interactions, include approach, contact and exit. Hold motion, framing and light constant except for the intended change. Use $deliver-animation when character movement changes too.
 
-## Edit the Blender generator
+## Choose the visual direction
 
-Read the [asset contracts and visual references](../../../README.md#asset-contracts) for units, axes and material data.
+Read the brief and check the [existing art](../../../README.md#asset-contracts). For a focused fix, start with the frame that exposes the problem.
 
-- For characters, start in `blender/explorer.py`. Preserve UV seams and the single material. Check face orientation, normals, shape keys and mirrored weights. Test expressions on each affected species. Watch how hands grip and gear fits as the body bends, twists and stretches.
-- For props and terrain, preserve pivots, scale, collision and deck order. Approach from gameplay angles. Check that players can see, reach and leave each handhold.
+For a substantial, open-ended design, study real references and relevant games. Credit each source and say what you learned. Sketch distinct directions in the same gameplay view before committing to one. Vary the silhouette, composition or which materials draw the eye. If color is the brief, show how each palette directs attention.
 
-## Preview and export
+Check the large shapes at speed. Can you pick out the ranger, the next grip and the landing? Give each a distinct outline. Rounded clusters of leaves can frame the straight edge of a timber deck. Let a worn rim catch the light against darker bark. Use color accents to make a landmark recognizable on the return.
 
-Use Blender 5.3. Run `make -n turntables` to see the preview commands. Set `STUDIO_DIR` to a fresh absolute path. Keep `--preview` and add `--head` for faces or `--quick` to skip contact shading.
+## Choose where to work
 
-Save existing exports before rebuilding. `make explorers` rewrites all five character models, fabric and texture atlas. `make assets` also rebuilds the world. Run `make import` afterward.
+- [Models and rigging](references/models.md) for exported characters, gear and props.
+- [Environment and rendering](references/environment.md) for composition, procedural shapes, lighting and shaders.
 
-## Verify in Godot
-
-For characters, use NumPy and `python3 tools/check_rangers.py --before BASELINE_MODEL_DIR` to compare the skeletons with saved exports. Omit `--before` for structural checks alone. Compare [character renders](../../../docs/agents/evidence.md#art) and watch the same action in play. Inspect contact under load and at release.
+Compare [saved renders](../../../docs/agents/evidence.md#art) and repeat the route in play. If the change could affect frame time, [profile both versions](references/environment.md#rendering-cost). Keep the simplest version that delivers the visible improvement.

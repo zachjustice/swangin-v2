@@ -7,8 +7,8 @@ Arena only, one player vs three bots. Keep faces expressive, materials weathered
 Follow the [delivery guide](docs/agents/delivery.md) to plan, review and test changes. See [capture and comparison](docs/agents/evidence.md) for recordings, renders and publication.
 
 - $deliver-issue coordinates GitHub scope and integration.
-- $deliver-animation handles motion, timing and contact.
-- [$create-game-asset](.agents/skills/create-game-asset/SKILL.md) covers meshes, materials, rigging and export.
+- $deliver-animation handles motion, timing and contact. Use `tools/evidence.py` for both measurement and replay.
+- [$create-game-asset](.agents/skills/create-game-asset/SKILL.md) covers visual direction, models, rigging, procedural scenery, lighting and shaders.
 
 Godot 4.8 → `game/scenes/main.tscn` → `game/scripts/canopy.gd`.
 
@@ -19,6 +19,6 @@ Godot 4.8 → `game/scenes/main.tscn` → `game/scripts/canopy.gd`.
 - `explorer.gd` sequences poses. See `explorer_{rig,arms,legs}.gd` for bone transforms.
 - Keep deck order aligned in `grove.gd` and `forest_tree.gd`. Heartwood shape 0 excludes decks and trusses.
 - Match `swing_trace.gdshader` array sizes to `SwingPath.MAX_STEPS + 1` and `SwingTrace.MARK_SLOTS`.
-- Edit [generators](README.md#asset-contracts) in `blender/`. **`make assets` overwrites .blend and .glb files.**
+- For exported models, edit [generators](README.md#asset-contracts) in `blender/`. **`make assets` overwrites .blend and .glb files.**
 
 [Issues](docs/agents/issue-tracker.md) · [Triage](docs/agents/triage-labels.md) · [Domain](docs/agents/domain.md)
