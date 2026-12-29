@@ -69,6 +69,7 @@ func _tree_contact(dt: float, incoming: Vector3):
 			if not hooked or carry.dot(chest()-anchor)<=.0:
 				velocity = (velocity+carry).limit_length(minf(SPEED_LIMIT,incoming.length()))
 		if not hooked and _bark_normal==Vector3.ZERO and _steer.dot(out)<-.15:
+			_end_stride()
 			_bark_normal = out
 			velocity.y = maxf(velocity.y,-2.8)
 			_plant_left = minf(.24,2.4/maxf(1.,velocity.length()))

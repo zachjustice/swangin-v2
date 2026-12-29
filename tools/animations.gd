@@ -4,9 +4,15 @@ const CLIPS := {
 	"idle":"Idle", "walk":"Walk", "single":"Standing jump", "jump":"Double jump", "fall":"Fall",
 	"grapple":"Running swing", "held":"Held swing", "swing":"Recast",
 	"dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle",
-	"stride":"Running jump",
+	"stride":"Running jump", "crash":"Tree impact", "kickoff":"Wall jump", "shimmy":"Hang and shimmy",
+	"stepoff":"Walk off the edge", "flyout":"Fast release", "apex":"Apex release",
 }
-const EXTRA := {"idle":120, "walk":82}
+const EXTRA := {"idle":120, "walk":82, "flyout":268}
+const CUES := {
+	"stride":["Apex",36],
+	"crash":["Impact",17], "kickoff":["Push off",46], "shimmy":["Reverse",74], "stepoff":["Step off",48],
+	"grapple":["Release",RELEASES.grapple], "flyout":["Release",RELEASES.flyout], "apex":["Release",RELEASES.apex],
+}
 const SPEEDS := [.1,.25,.5,1.]
 
 class Stage extends Control:
@@ -75,10 +81,12 @@ class Frame:
 var rig: Canopy.Explorer
 var clips := {}
 var poses := {}
+var profiles := {}
 var studio := Environment.new()
 var lamps := Node3D.new()
 var clip_menu := OptionButton.new()
 var play := Button.new()
+var cue := Button.new()
 var loop := CheckBox.new()
 var timeline := HSlider.new()
 var counter := Label.new()
@@ -117,6 +125,7 @@ func _run():
 		drill = key
 		status.text = "Recording  ·  "+CLIPS[key]
 		await _start()
+		profiles[key] = offset
 		var frames: Array[Frame] = []
 		for f in EXTRA.get(key,LENGTH.get(key)):
 			tick = f
@@ -216,9 +225,11 @@ func _snap(angle: float, elevation: float):
 
 
 func _side():
-	if drill in ["single","fall"]:
-		var angles := Basis.looking_at(PORCH_VIEW).get_euler()
-		_snap(angles.y,angles.x)
+	if drill in ["single","fall","stepoff","crash","kickoff","shimmy","flyout","apex"]:
+		var angles := Basis.looking_at(profiles[drill]).get_euler()
+		yaw = angles.y
+		pitch = angles.x
+		_fit()
 	else:
 		_snap(-PI/2 if drill in ["grapple","held","stride"] else PI/2,0.)
 
@@ -282,6 +293,9 @@ func _toggle_play():
 func _select(key: String, frame := 0, autoplay := true):
 	drill = key
 	clip_menu.select(CLIPS.keys().find(key))
+	cue.visible = key in CUES
+	if cue.visible:
+		cue.text = CUES[key][0]
 	timeline.max_value = clips[key].size()-1
 	_seek(frame)
 	_play(autoplay)
@@ -378,6 +392,9 @@ func _controls():
 	top.add_child(arena)
 	var bottom := _bar(true)
 	_button(bottom,"Restart",func(): _select(drill))
+	cue.tooltip_text = "Pause at the action in this clip"
+	cue.pressed.connect(func(): _seek(CUES[drill][1]))
+	bottom.add_child(cue)
 	_button(bottom,"−1",func(): _seek(int(cursor)-1))
 	play.custom_minimum_size.x = 72
 	play.tooltip_text = "Play or pause (Space)"

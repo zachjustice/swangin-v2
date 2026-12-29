@@ -9,6 +9,8 @@ const KNOBS := {
 	"brake_capacity": ["BRAKE TIME",5.,60.,5.,30.," s", "Time available on a full charge."],
 	"brake_recharge": ["BRAKE RECHARGE",.25,3.,.25,1.,"×", "Seconds of charge restored per second of rest."],
 	"climb_speed": ["CLIMB SPEED",1.,4.,.25,2.5,"×", "Climbing, moving along a ledge and pulling up."],
+	"jump_height": ["JUMP HEIGHT",2.,4.,.25,3.25," m", "Peak of a running jump above the takeoff point."],
+	"jump_distance": ["JUMP DISTANCE",8.,14.,.5,9.," m", "Tap jump at full speed on level ground to travel this far."],
 	"path_time": ["LOOK AHEAD",.5,3.,.25,1.5," s", "How far ahead the flight path extends."],
 	"current_path": ["FLIGHT PATH",0,1,1,true,"", "The mint line turns red before a collision."],
 }
@@ -20,6 +22,8 @@ var brake_drag: float
 var brake_capacity: float
 var brake_recharge: float
 var climb_speed: float
+var jump_height: float
+var jump_distance: float
 var path_time: float
 var current_path: bool
 

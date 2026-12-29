@@ -156,7 +156,7 @@ func _launch(kind: int):
 	if kind==Climber.Jump.GROUND:
 		_lead = _run_jump.drive if running else _gait.jump_lead(_swing_lead)
 	_vertical.launch(actor,kind,-_land)
-	_leap.launch(kind)
+	_leap.launch(kind,_climb.push_off(self) if kind==Climber.Jump.WALL else .0)
 
 
 func setup(subject: Actor, scene: PackedScene = MODELS.raccoon) -> void:
@@ -379,7 +379,7 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.x = lerpf(look.x,-.048,.86*_warning*(1.-_dive.weight)+.41*_burst)
 	look.x = lerpf(look.x,-.38,_alarm)
 	look.x += .22*_drop*cos(_air_time*5.4)
-	look.x += .15*_leap.drive-.17*_leap.tuck-.23*_leap.shock
+	look.x += .15*_leap.drive-.17*_leap.tuck
 	look.z -= .108*_leap.drive*_leap.side
 	if _run_jump.weight>.0:
 		look.x = lerpf(look.x,-.085+1.15*_land,_run_jump.weight)
@@ -389,12 +389,15 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look = look.lerp(horizon,_arc.weight*(1.-_wall.weight)*smoothstep(.12,.42,_hold_time))
 	if _release_time>.0:
 		look.x = lerpf(look.x,-.18,smoothstep(.0,.24,_release_time)*_flight)
-	look.x = lerpf(look.x,-.22-1.43*_air.pitch_weight,_air.weight)
+	look.x = lerpf(look.x,_air.look,_air.weight)
 	look.z += .19*_air.bank*_air.weight
 	look.x = lerpf(look.x,_vertical.look,_vertical.weight)
 	look = look.lerp(_strike.gaze,.95*_strike.weight)
 	look.y = _pivot.watch(look.y)
 	look = look.lerp(_climb.look,_climb.weight)
+	look.x -= .36*_leap.shock
+	look.y -= .22*_leap.recoil.x
+	look.z += .16*_leap.recoil.z
 	look *= 1-smoothstep(0,.12,_fall)
 	_look = look if _first else _pivot.follow_point(_look,look,dt)
 	var gaze := _look
@@ -429,13 +432,14 @@ func _expression(look: Vector3, hang: float, dt: float):
 	var dazed := maxf(_stagger,maxf(_recover*.83,smoothstep(.12,.60,_fall)))
 	dazed *= 1-_alarm
 	var effort := maxf(maxf(_burst,.76*_warning),.38*hang)
-	effort = maxf(effort,.71*_air.pitch_weight*_air.weight)
+	effort = maxf(effort,(.71*_air.pitch_weight+.39*_air.reach)*_air.weight)
 	effort = maxf(effort,_vertical.effort*_vertical.weight)
 	effort = maxf(effort,_strike.weight)
 	effort = maxf(effort,_climb.weight*(.36+.49*sin(PI*_climb.mantle)))
 	var joy := .024*hang+.36*_arc.rise
 	joy += .54*_leap.second*(_leap.weight-_leap.drive)
 	effort = maxf(effort,.81*_leap.tuck+.41*_leap.drive)
+	effort = maxf(effort,.88*_leap.shock)
 	effort = maxf(effort,_run_jump.effort*_run_jump.weight)
 	effort = maxf(effort,.37*_gait.sprint*_gait.pace*(1.-_flight)+.23*_gait.stop)
 	effort = maxf(effort,.64*_arc.load+.29*_arc.force+.51*_arc.brace)
@@ -492,12 +496,19 @@ func _secondary(wind: float, hang: float, dt: float):
 	turn = clampf(turn,-.21,.27)-.43*_lead*maxf(_arc.load,_arc.force)
 	turn -= .64*(_lead*2.-1.)*_arc.rise
 	turn -= _leap.side*(.36*_leap.drive-.22*_leap.tuck)
+	if _leap.wall_jump():
+		turn -= .52*_leap.side*_leap.weight
 	turn -= .22*_arc.cast
 	turn += _air.weight*(.43*(_lead*2.-1.)+.12*sway-.18*_air.bank)
 	if _climb.weight>.0:
-		turn -= 2.65*_climb.balance*_climb.weight
+		turn += (-.565-1.52*_climb.balance)*_climb.weight
 		pitch += .11*_climb.weight*sin(PI*_climb.mantle)
-	pitch = clampf(pitch,-.11,.15)+.69*_air.weight*_air.pitch_weight
+	pitch = clampf(pitch,-.11,.15)+_air.weight*(.69*_air.pitch_weight+.37*_air.reach)
+	var released := smoothstep(.015,.15,_release_time)*(1.-_air.dive)*(1.-_burst)*(1.-_leap.weight)
+	turn -= (.28+.75*_air.weight)*released*_air.rush*(_lead*2.-1.)
+	pitch += .48*released*(1.-.8*_air.rush)
+	pitch += .35*_climb.weight
+	pitch += .38*_climb.dangle
 	pitch -= .56*_arc.weight*_arc.hip.x
 	if _run_jump.weight>.0:
 		turn = lerpf(turn,-_run_jump.sweep,_run_jump.weight)

@@ -582,6 +582,8 @@ func _eliminate(victim: Actor, scorer: Actor) -> void:
 
 
 func _bump(a: Actor,b: Actor):
+	(a as Climber).interrupt_stride()
+	(b as Climber).interrupt_stride()
 	if (a==player or b==player) and (player as Climber).grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		(player as Climber).grip.release()
 	(a as Climber).stagger = 1.

@@ -31,6 +31,9 @@ var air_braking := false
 var dive_held := false
 var _jump_age := -1.
 var _jump_cut := INF
+var jump_gravity := GRAVITY
+var _stride_left := .0
+var _stride_weight := .0
 var _spring_face := Vector3.ZERO
 var _air_jump := true
 var _exhausted := false
@@ -71,6 +74,7 @@ func jump_input(dt: float, pressed: bool, held: bool, brake := false) -> bool:
 			jump = false
 			launched.emit(Jump.WALL)
 		elif not gripping and not grounded and _coyote_time<=dt and _plant_left<=dt and _air_jump:
+			interrupt_stride()
 			var rise := clampf(velocity.y+3.,JUMP_SPEED,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
 			velocity.y = maxf(velocity.y,rise)
 			_air_jump = false
@@ -88,10 +92,53 @@ func jump_input(dt: float, pressed: bool, held: bool, brake := false) -> bool:
 	return jump
 
 
-func _jump_from_ground() -> void:
-	super()
+func _jump_from_ground(dt: float, dashing: bool) -> void:
+	super(dt,dashing)
 	if player_controlled:
+		var speed := velocity.slide(Vector3.UP).length()
+		_stride_weight = .0 if hooked or dashing else smoothstep(.65,.89,speed/run_speed)
+		if _stride_weight>.0:
+			var duration := tuning.jump_distance/run_speed
+			var gravity := 8.*tuning.jump_height/(duration*duration)
+			jump_gravity = lerpf(GRAVITY,gravity,_stride_weight)
+			var lift := .5*gravity*(duration+dt)-safe_margin/duration
+			velocity.y = lerpf(JUMP_SPEED,lift,_stride_weight)
+			_stride_left = 2.*velocity.y/jump_gravity-dt
 		launched.emit(Jump.GROUND)
+
+
+func _end_stride():
+	_stride_left = .0
+	_stride_weight = .0
+	jump_gravity = GRAVITY
+
+
+func stride_exit_velocity(incoming: Vector3) -> Vector3:
+	if _stride_left==.0 or incoming.y<=.0:
+		return incoming
+	var half_step := .5*get_physics_process_delta_time()
+	var speed := maxf(.0,incoming.y-half_step*jump_gravity)
+	incoming.y = speed*sqrt(GRAVITY/jump_gravity)+half_step*GRAVITY
+	return incoming
+
+
+func interrupt_stride():
+	velocity = stride_exit_velocity(velocity)
+	_end_stride()
+
+
+func gravity_drop(time: float) -> float:
+	if not air_braking and _stride_left==.0:
+		return .5*GRAVITY*time*time
+	var dt := get_physics_process_delta_time()
+	var projected := velocity
+	var drop := .0
+	for tick in ceili(time/dt):
+		var elapsed := tick*dt
+		var braking := air_braking and air_brake_left-elapsed>=.00001
+		projected = flight_velocity(projected,Vector3.ZERO,dt,hooked,braking,.0,Vector3.ZERO,elapsed+dt)
+		drop += (velocity.y-projected.y)*minf(dt,time-elapsed)
+	return drop
 
 
 func _brake(dt: float, requested: bool):
@@ -148,6 +195,12 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 		return super._air_velocity(v,wish,dt)
 	var flat := v.slide(Vector3.UP)
 	var target := wish*run_speed*tuning.air_speed
+	var gravity := GRAVITY
+	if _stride_left>.0 and not attached:
+		var span := _stride_left-maxf(.0,ahead-dt)
+		gravity = lerpf(GRAVITY,jump_gravity,clampf(span/dt,.0,1.))
+		if span>.00001 and tuning.air_speed>1.:
+			target = target.lerp(wish*run_speed,_stride_weight)
 	if braking:
 		var excess := maxf(.0,flat.length()-target.length())
 		flat = flat.limit_length(target.length()+excess*exp(-tuning.brake_drag*dt))
@@ -155,11 +208,11 @@ func flight_velocity(v: Vector3, wish: Vector3, dt: float, attached: bool, braki
 		if v.y<sink:
 			v.y = lerpf(v.y,sink,1.-exp(-8.*dt))
 		else:
-			v.y = maxf(sink,v.y-GRAVITY*dt)
+			v.y = maxf(sink,v.y-gravity*dt)
 	else:
 		if dive_held and not attached:
 			v.y -= DIVE_ACCEL*smoothstep(.0,7.,-v.y)*dt
-		v.y -= GRAVITY*dt
+		v.y -= gravity*dt
 	if wish!=Vector3.ZERO:
 		if wish.length_squared()>.99:
 			target += wish*maxf(.0,flat.dot(wish)-target.length())

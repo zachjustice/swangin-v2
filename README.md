@@ -12,6 +12,7 @@ Eight oaks ring the four central trees. To reach the eastern oak, start at yello
 
 - Tap directions to cast, hold to steer. Alt+F rescues you from below. Release Alt after jumping before recasting or respawning.
 - On gamepad, hold RT to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
+- Tap **Space** or **A** at a full run for a 3.25 m rise and 9 m of travel on level ground. Hold to glide. Adjust **Jump Height** and **Jump Distance** separately in **Settings → Movement & paths**.
 - `make canyon` starts High Canyon practice without saving. Release Alt and press R to reset. See **How to Play** for controls.
 
 ## Development
@@ -24,7 +25,9 @@ Select **Standing jump** or **Fall** and choose **Side** to see the [two-foot ju
 
 Select **Running swing** and **Side** for the running catch, low pass and rising release. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
 
-Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. Step through the leg exchange at the apex and the first stride after landing.
+Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. **Apex** pauses at frame 37. Step forward to frame 60 for the first plant on the downslope.
+
+Compare **Fast release** and **Apex release** with the **Release** button. **Tree impact**, **Wall jump**, **Hang and shimmy** and **Walk off the edge** also have shortcuts to their key moments. See [weight and momentum](docs/art/momentum/decisions.md) for the contact and timing checks.
 
 ### Packaged launch timing
 

@@ -31,6 +31,9 @@ var _return := .0
 var _rebound := .0
 var _entry := .0
 var _arms: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
+var _edge := .0
+var _lift := .0
+var _time := .0
 
 
 func reset():
@@ -42,6 +45,8 @@ func reset():
 	_travel = .0
 	_entry = .0
 	_rebound = .0
+	_edge = .0
+	_lift = .0
 
 
 func launch(actor: Climber, kind: int, compression: float):
@@ -58,22 +63,26 @@ func launch(actor: Climber, kind: int, compression: float):
 			_arms[i] = arm(2.*i-1.)
 	weight = 1.
 	_lead = 1.
+	_edge = .0
 	_prepare = .0
 	_wind = .0
 	_travel = .0
 
 
-func follow(actor: Climber, air: float, arrival: float, impact: float, force: float, busy: bool, dt: float):
+func follow(actor: Climber, air: float, arrival: float, impact: float, force: float, busy: bool, stride: float, dt: float):
 	var down := -actor.velocity.y
 	if weight==.0:
 		if actor.grounded or down<=.0:
 			return
 		if air<=dt:
-			if actor.test_move(actor.global_transform,Vector3.DOWN*STEP_CLEARANCE):
+			var ahead := actor.velocity.slide(Vector3.UP)*.075
+			if actor.test_move(actor.global_transform.translated(ahead),Vector3.DOWN*STEP_CLEARANCE):
 				return
 		elif down<4.2 or arrival<.29:
 			return
 		reset()
+		if air<=dt and stride>.0:
+			_lead = 1.
 	if busy or actor.dead or actor.hooked or actor.diving or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		if _jump and air<=dt:
 			weight = _entry
@@ -95,17 +104,23 @@ func follow(actor: Climber, air: float, arrival: float, impact: float, force: fl
 			_lead = move_toward(_lead,-1.,dt*6.)
 		var drift := smoothstep(1.,9.,speed)
 		var falling := smoothstep(3.8,11.,down)*smoothstep(.025,.29,arrival)
-		weight = move_toward(weight,lerpf(1.,falling,drift),dt*8.)
+		var target := lerpf(1.,falling,drift)
+		if not _jump:
+			target = lerpf(1.,falling,smoothstep(5.,10.,speed))*(1.-smoothstep(10.,16.,speed))
+		weight = move_toward(weight,target,dt*8.)
 		_travel = move_toward(_travel,drift,dt*5.)
 	if weight==.0:
 		reset()
 		return
 	_age = air if _jump else 1.
+	_time = air
+	_edge = 1.-smoothstep(.16,.49,air) if not _jump and not actor.grounded else .0
 	push = 1.-smoothstep(.023,.145,_age)
 	_stretch = smoothstep(.025,.147,_age)*(1.-smoothstep(.164,.36,_age))
 	_fall = smoothstep(.46,.82,_age)
 	_gather = smoothstep(.14,.455,_age)*(1.-_fall)
 	_wind = lerpf(_wind,.0 if actor.air_braking else smoothstep(2.,20.,down),1.-exp(-11.*dt))
+	_lift = smoothstep(.11,.35,air)*(.68+.32*_wind) if not _jump and not actor.grounded else .0
 	_beat = air*7.1
 	var ready := 1.-smoothstep(.012,.29,arrival)
 	_prepare = 1. if actor.grounded else move_toward(_prepare,ready,dt*7.)
@@ -134,6 +149,24 @@ func _torso(force: float):
 	fingers = .41*push+.74*_stretch+.37*_gather+.1*_fall+.22*_sink
 	sweep = .12+.245*balance
 	tail = Vector2(.05+.43*_stretch+.59*_gather+.13*balance+.35*_sink,.25+.46*_gather+.23*balance+.17*sway)
+	if _edge>.0:
+		var loss := smoothstep(.01,.23,_time)
+		hip.x = lerpf(hip.x,-.03-.12*loss,_edge)
+		hip.y = lerpf(hip.y,.14*_lead,_edge)
+		spine.x = lerpf(spine.x,-.08-.14*loss,_edge)
+		spine.y = lerpf(spine.y,-.31*_lead,_edge)
+		spine.z += .19*_lead*loss*_edge
+		shift.x += .041*_lead*loss*_edge
+		look = lerpf(look,-.09-.44*loss,_edge)
+		sweep = lerpf(sweep,.18,_edge)
+	if _lift>.0:
+		var turn := _lift*balance*_lead
+		hip.y -= .092*turn
+		spine.y += .225*turn
+		spine.z += .13*turn*cos(.74*_beat)
+		shift.z -= .039*_lift*balance
+		effort += .33*_lift*balance
+		sweep += .32*_lift*balance
 
 
 func boot(s: float, joint: Vector3, stance: Vector3) -> Vector4:
@@ -148,8 +181,16 @@ func boot(s: float, joint: Vector3, stance: Vector3) -> Vector4:
 	var gust := sin(_beat+1.25*lead)
 	var loose := Vector3(.044*s,-.65+.056*lead+.06*gust+.10*_travel,.04-.12*lead+.08*_wind+.32*_travel)
 	loose.z -= (.049+.095*_wind)*cos(_beat+1.47*lead)
+	loose.y -= .072*lead*_lift*cos(.74*_beat)
+	loose.z -= .068*lead*_lift
 	ankle = ankle.lerp(joint+loose.limit_length(.815),_fall)
 	toe = lerpf(toe,-.76+.21*lead-.15*gust-.27*_travel,_fall)
+	if _edge>.0:
+		var trail := smoothstep(.01,.27,_time)
+		var step := .097+.39*_travel
+		var swing := Vector3(.023*s,-.723+.05*lead+.175*trail,.024-lead*step+.075*trail)
+		ankle = ankle.lerp(joint+swing.limit_length(.809),_edge)
+		toe = lerpf(toe,-.53+.35*lead-.26*trail,_edge)
 	var pitch := -.21*_plant
 	var contact := Vector3(stance.x*s,.109,-stance.y*s)+TOE-TOE.rotated(Vector3.RIGHT,pitch)
 	ankle = ankle.lerp(contact,_prepare)
@@ -166,6 +207,15 @@ func arm(s: float) -> Vector3:
 	var gust := sin(_beat+1.49*s)
 	var open := 1.51+.32*_wind+.28*gust-.065*s
 	var spread := Vector3(-.37-.37*s+.51*cos(_beat+1.32*s),.62+.21*_wind-.24*gust,open)
+	if _edge>.0:
+		var lead := s*_lead
+		var lift := smoothstep(.038,.318,_time-.032*lead)
+		var catch := Vector3(-.16-.75*lead,.59-.24*lift,.39+.99*lift)
+		catch.z += .26*lift*lead
+		spread = spread.lerp(catch,_edge)
+	if _lift>.0:
+		var lead := s*_lead
+		spread += Vector3(-.38*lead,.19,.34+.36*lead*sin(.74*_beat))*_lift
 	reach = reach.lerp(spread,_fall)
 	var brace := Vector3(.1-.12*s,.57+.11*s,1.07+.12*s)
 	brace = brace.lerp(Vector3(-.91+.1*s,.39,.59),_sink)

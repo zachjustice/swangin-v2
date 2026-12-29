@@ -54,7 +54,7 @@ func reset() -> void:
 
 
 func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
-		locked: bool, nearby: Array[Actor], dt: float, twist_offset: float) -> float:
+		locked: bool, nearby: Array[Actor], dt: float, twist_offset: float, stride: float) -> float:
 	var facing := old_yaw+local_yaw
 	var cap := actor.rotation.y
 	var velocity: Vector3 = actor.velocity
@@ -109,10 +109,12 @@ func follow(actor: Actor, old_yaw: float, local_yaw: float, target: Vector3,
 		if speed>.76:
 			goal = lerp_angle(cap,atan2(-velocity.x,-velocity.z),smoothstep(.0,.56,_release))
 		_release = move_toward(_release,.0,dt*2.58)
-	elif running and speed>.76:
+	elif speed>.76 and (running or (stride>.0 and not actor.grounded and not actor.hooked)):
 		var side := actor.global_basis.x.dot(velocity)/speed
 		var reverse := actor.global_basis.z.dot(velocity)/speed
 		var angle := lerpf(1.16,1.32,smoothstep(3.,9.,speed))
+		if not running:
+			angle *= stride
 		goal -= side*angle*smoothstep(.76,3.7,speed)*(1.-smoothstep(.0,.8,reverse))
 	goal = _track(actor,facing,goal,line,speed,locked,dt)+twist_offset
 	guard = move_toward(guard,_strafe*.82,dt*8.)

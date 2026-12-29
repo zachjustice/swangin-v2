@@ -35,6 +35,111 @@ func jump_step(pressed := true, held := false):
 	hero.player_step(DT,Vector3.ZERO,Vector2.ZERO,request,Vector3.ZERO,.0)
 
 
+func running_jump(speed: float):
+	hero.spawn(Vector3.DOWN*.03)
+	hero.grounded = true
+	hero.velocity = Vector3.RIGHT*speed
+	jump_step()
+
+
+func jump_range():
+	hero.tuning.air_speed = 1.75
+	for height in [2.,3.25,4.]:
+		for distance in [8.,9.,10.5,14.]:
+			hero.tuning.jump_height = height
+			hero.tuning.jump_distance = distance
+			running_jump(hero.run_speed)
+			var peak := .0
+			var last := hero.position
+			for tick in 76:
+				last = hero.position
+				peak = maxf(peak,last.y)
+				fly(1,Vector3.RIGHT)
+				if hero.position.y<=.0:
+					break
+			var across := last.lerp(hero.position,inverse_lerp(last.y,hero.position.y,.0))
+			expect(absf(peak-height)<.01,"reach the selected peak at distance "+str(distance))
+			expect(absf(across.x-distance)<.01,"return to launch height at the selected distance")
+			expect(hero.jump_gravity==hero.GRAVITY and hero._air_jump,"coast off the edge with normal gravity and an air jump")
+		running_jump(.0)
+		expect(is_equal_approx(hero.velocity.y,hero.JUMP_SPEED-hero.GRAVITY*DT),"preserve a standing jump")
+	running_jump(hero.run_speed*.65-.001)
+	fly(48,Vector3.RIGHT)
+	var slow := hero.position
+	running_jump(hero.run_speed*.65+.001)
+	fly(48,Vector3.RIGHT)
+	expect(hero.position.distance_to(slow)<.01,"blend smoothly from a jog at maximum air speed")
+	hero.tuning.reset()
+	hero.tuning.air_speed = 1.75
+	running_jump(hero.run_speed)
+	fly(20,Vector3.RIGHT,true)
+	var predicted := hero.position.y+hero.velocity.y*.2-hero.gravity_drop(.2)
+	fly(12,Vector3.RIGHT,true)
+	expect(absf(hero.position.y-predicted)<.08,"predict the transition from the running arc to a glide")
+	expect(hero.air_braking and is_equal_approx(hero.velocity.x,hero.run_speed),"braking cannot accelerate the running jump")
+	expect(hero.velocity.y==-hero.tuning.brake_fall and is_zero_approx(hero.gravity_drop(.25)),
+			"strike warnings respect the glide speed through the end of the running arc")
+	fly(16,Vector3.RIGHT,true)
+	expect(is_zero_approx(hero.gravity_drop(.25)),"the warning stays steady once the running arc has ended")
+	hero.tuning.reset()
+	running_jump(hero.run_speed)
+	hero.tuning.jump_distance = 14.
+	hero.tuning.jump_height = 2.
+	fly(22)
+	expect(absf(hero.position.y-3.25)<.01,"keep the original arc after a midair settings change")
+	jump_step()
+	expect(not hero._air_jump and is_equal_approx(hero.velocity.y,hero.JUMP_SPEED-hero.GRAVITY*DT),
+			"air jump uses its own impulse and gravity")
+	hero.tuning.jump_height = 4.
+	hero.tuning.jump_distance = 8.
+	running_jump(hero.run_speed)
+	jump_step()
+	expect(not hero._air_jump and hero.velocity.y>13. and hero.velocity.y<14.,
+			"early air jump gives the normal boost without inheriting the short jump's gravity")
+	running_jump(hero.run_speed)
+	hero.launch_hook(hero.chest()+Vector3(14,0,0))
+	expect(hero.jump_gravity==hero.GRAVITY and hero.hooked and hero.velocity.y<13.,
+			"the line takes the load from a running jump")
+	running_jump(hero.run_speed)
+	hero.player_step(DT,Vector3.ZERO,Vector2.ZERO,false,Vector3.FORWARD,.0)
+	expect(hero.jump_gravity==hero.GRAVITY and hero.dash_cooldown>.0 and hero.velocity.y<13.,
+			"dash interrupts the running arc without adding height")
+	hero.spawn(Vector3.ZERO)
+	hero.grounded = true
+	hero.velocity = Vector3.RIGHT*hero.run_speed
+	hero.player_step(DT,Vector3.RIGHT,Vector2.ZERO,true,Vector3.RIGHT,.0)
+	expect(hero.dash_cooldown>.0 and is_equal_approx(hero.velocity.y,hero.JUMP_SPEED-hero.GRAVITY*DT),
+			"jump and dash together use ordinary lift")
+	hero.tuning.reset()
+
+
+func glancing_jump():
+	var wall := StaticBody3D.new()
+	var hitbox := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1,12,48)
+	hitbox.shape = box
+	wall.add_child(hitbox)
+	wall.position = Vector3(1.6,3,0)
+	wall.set_meta(&"bark",true)
+	root.add_child(wall)
+	await physics_frame
+	var along := Vector3(.18,0,-1).normalized()
+	hero.spawn(Vector3.ZERO)
+	hero.grounded = true
+	hero.velocity = along*hero.run_speed
+	jump_step()
+	for tick in 34:
+		fly(1,along)
+		if hero._plant_left>DT:
+			break
+	expect(hero._plant_left>DT and hero.grip.mode==Climber.SurfaceGrip.Mode.FREE,"slide past the trunk at a shallow angle")
+	jump_step()
+	expect(hero.velocity.x< -7. and hero._air_jump and hero.jump_gravity==hero.GRAVITY,
+			"wall jump after a running jump restores normal gravity and preserves the air jump")
+	wall.free()
+
+
 func jump_chain():
 	var events: Array[int] = []
 	var record := func(kind: int): events.append(kind)
@@ -259,6 +364,8 @@ func play():
 	await physics_frame
 	await angled_landings()
 	dive()
+	jump_range()
+	await glancing_jump()
 	jump_chain()
 	steering()
 	corrections()
