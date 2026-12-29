@@ -2,21 +2,23 @@
 
 For a small fix, reproduce the problem, fix it and check both the failing case and a related case that should stay the same.
 
-For larger changes, keep one short note in `build/NAME/`. Track the goal, decisions, evidence and next check. If several people or agents contribute, name an owner for each part and review the result together. When the user requests approval at a milestone, show the options and wait for their choice before proceeding.
+For larger changes, keep one short note in `build/NAME/`. Track the goal, decisions, evidence and next check. Split independent work when useful, name an owner for each part and review the result together. Reuse a review across skills when the build and criteria match. Honor requested approval points by showing the options and waiting for the user's choice.
 
-1. **Set the goal.** What should players notice? What should stay the same? Check [past decisions](../../README.md#development) before changing approved motion.
-2. **Save a baseline.** Check the working diff and save relevant inputs before editing. Pick cases that show both the intended change and any likely side effects. Keep other conditions the same.
-3. **Explore.** Compare distinct approaches at gameplay speed and distance in daylight. Use side views and close-ups to explain what you see. Label sketches so reviewers can tell them apart from gameplay.
-4. **Implement.** Work directly unless independent parts can proceed in parallel. Run the quickest check that could catch a mistake. For movement, watch how the character enters and leaves the action.
+1. **Set the goal.** What should players notice or be able to do? Name the intended change and what must stay true. Check [past decisions](../../README.md#development). For example, a new jump arc can change the apex time while preserving the [single airborne step](../art/jump/decisions.md).
+2. **Save a baseline.** Check the working diff and save relevant inputs before editing. Pick cases that expose the change and likely side effects. Hold unrelated conditions constant.
+3. **Explore.** For open creative work, credit references and explain what they teach. Compare ideas that differ in how they solve the problem. Use the target scene's camera, pace and lighting. Label sketches and use diagnostic views where they help explain an observation.
+4. **Implement.** Run the quickest check that could catch a mistake. When correctness depends on keeping two values in sync, look for one source or an automated check. Keep unrelated refactors separate.
 5. **Review.** For substantial redesigns, start a fresh independent critic at each meaningful milestone, including the choice of direction, implementation and integration. Use `fork_turns="none"` and ask for review only. Send the goal, constraints, success criteria and paths to the evidence. Leave out your preference and earlier verdicts. Ask what breaks, how to reproduce it and what remains untested. For smaller changes, use a critic when the risk warrants it.
 6. **Refine.** Verify findings and have the owner fix them. Bring back the same critic for retries at that milestone. Recheck only what changed.
 7. **Integrate.** Try the combined result in normal play (`godot --path game -- --no-save`) or run the changed tool. Run `make check`. Report what passed, what the user approved and what remains unverified. Keep changes local unless authorized to publish.
 
 ## Choose a check
 
-Run `make import` in each new worktree and after asset changes.
+Match the evidence to the claim. A trace can establish when an input took effect. Watch the action in play to judge whether the player could anticipate the contact and see the body absorb it while still in control.
+
+Run `make import` in each new worktree and after asset changes. Check the [README](../../README.md) for the target arena's route, asset generators and capture options.
 
 - Use `tools/check.sh --list` to find automated checks. Run the relevant ones with `tools/check.sh ID ...`.
 - Use `tools/evidence.py drills` to find repeatable actions to [record and compare](evidence.md). Use `make animations` to inspect poses in Godot.
-- For gameplay changes, inspect `make rally`. Run `tools/evidence.py profile NAME` with the window visible to verify 60 FPS. Check resolution, scaling and power in `summary.json`. Recorded movies run at a fixed rate.
+- For gameplay changes, inspect a replay of the affected route (`make rally` for Three Oaks) and [verify 60 FPS in live play](evidence.md#performance).
 - For menus, use `make interface ARGS=--current RESOLUTION=800x450` or `make interface` for all sizes.

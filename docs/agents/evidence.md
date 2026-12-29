@@ -6,7 +6,7 @@ Run commands from the repo root. Each new capture needs a unique name under `bui
 
 Use `tools/evidence.py` for both measurements and replay. It checks drill coverage and capture settings before calling the [bundled tools](../../tools/vendor/animation/). For replay it also checks frame offsets. No installed skill is required.
 
-Choose a drill with `tools/evidence.py drills`. Before editing, save a trace (movement and camera data for each simulation tick) and record the action from both cameras. This example uses the running jump. Omit `--drill stride` to capture all drills.
+Choose a drill with `tools/evidence.py drills`. Before editing, save a trace (movement and camera data for each simulation tick) and the views needed to judge the change. This running jump example uses chase to judge the move in play and side to inspect the leg exchange. Omit `--drill stride` to capture all drills.
 
 ```sh
 tools/evidence.py trace base --drill stride
@@ -24,38 +24,56 @@ tools/evidence.py record new-side --before side
 
 Missing drills or unexpected changes in movement, grip, actions or camera settings fail the comparison. To compare saved runs, use `tools/evidence.py scan base next --out build/stride.json`. Use `--observe` only when capturing a baseline that already fails.
 
-If a measured field should change, repeat the original `trace` and `record` commands with fresh names and omit `--before`. Pass the same exception to `scan` and `packet`. For example, append `--allow fov` to both commands for a field of view change. Compare the `fov` columns in the two `run.csv` files to verify the timing and magnitude. An allowed field can change by any amount or stay unchanged.
+For an intentional measurement change, specify when and by how much. Repeat the original `trace` with a fresh name and omit `--before`. For a field of view change, append `--allow fov` to both `scan` and `packet`. Compare the `fov` columns in both `run.csv` files against the target. An allowed field can change by any amount or stay unchanged. Once the trace passes, repeat the original recordings with fresh names and omit `--before`.
+
+Capture assertions and input checks still apply with `--allow`. If you change the input scripts, record both versions with the same scripts.
 
 Use `frames` for four consecutive frames or `packet` for synchronized playback. Each `--take` names a version and lists its recordings in camera order.
 
 ```sh
-tools/evidence.py frames new-chase stride 28
-tools/evidence.py packet jump --drill stride --focus 44 --take Original chase side --take Candidate new-chase new-side --no-sheets
+tools/evidence.py frames new-chase stride 34
+tools/evidence.py packet jump --drill stride --focus 36 --take Original chase side --take Candidate new-chase new-side --no-sheets
 tools/evidence.py brief jump
 ```
 
 - Start with the cached summary from `brief`. Older recordings may lack input details. If you edit markers or limits in `takes.json`, run `tools/evidence.py brief jump --refresh --no-sheets`.
-- Watch the replay at normal speed. Step through adjacent frames around contact or large joint movements. Check finger contact visually. A wrist position alone cannot show it. Tick 0 appears as frame 0001 in the player.
+- Watch at normal speed. Check where the force enters, how the rest of the body follows and when the player can redirect the move. Step through contact and the transition out. A wrist trace alone cannot establish finger contact.
+- Tick 0 appears as frame 0001 in the player. Tick 36 is the [default jump's Apex marker](../art/jump/decisions.md). If the arc changes, find where `v_y` crosses zero from above in the new trace. Check the time to apex and the leg exchange there. If defaults move, revisit the [viewer marker](../../tools/animations.gd), [viewer test](../../tests/animation_viewer.gd) and [pose checks](../../tests/motion_poses.gd).
 - Movies require FFmpeg or imageio-ffmpeg. For side-by-side image sheets, use Python with Pillow 10.1+ and omit `--no-sheets`. Sheets use the first camera in each take.
 
 ## Art
 
-Run the first command before editing and the other two after importing the updated models. Compare the same poses, then check the result in play. The sheet command needs Pillow.
+For [rangers](../art/models.md), run the first command before editing and the other two after importing the updated models. Compare the same poses, then check the result in play. The sheet command needs Pillow.
 
 ```sh
 tools/evidence.py character before
 tools/evidence.py character after
-tools/evidence.py sheet grip before after
+tools/evidence.py sheet grip before after --views hand-grip hand-grip-back
 ```
 
 Open `build/evidence/grip/sheet.jpg`. The original close-ups include `hand-grip.png` and `hand-grip-back.png` in each character run.
 
-Use `tools/evidence.py review NAME` for the world and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery views such as `gauntlet/scenery/fork.png` under `build/evidence/NAME/` after a world review. Compare saved images when wind or shading varies between renders.
+Use `tools/evidence.py review NAME` for [Three Oaks](../art/three-oaks.md) and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery views such as `gauntlet/scenery/fork.png` under `build/evidence/NAME/` after a world review. Compare saved images when wind or shading varies between renders.
 
 Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py publish NAME` to copy that gallery into `docs/review/` without rendering again. Inspect the diff.
+
+## Performance
+
+Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. Compare stress and match FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
 
 ## Maintaining the comparison tools
 
 Keep Canopy's capture format and field selection in [tools/motion.py](../../tools/motion.py). The tracked files in `tools/vendor/animation/` are the source of truth for the shared scanner and player. Make changes there first and run `make check-tools`.
 
-When updating the portable `$deliver-animation` fallback, copy `scripts/scan.py`, `scripts/review.py` and `assets/review.html` together from one tested commit. Verify all three match and run the skill's `scripts/test_motion.py`.
+For a portable `$deliver-animation` release, take the three shared files from one tested commit. Check the installed copy separately from the game build.
+
+```sh
+(
+  set -e
+  skill="${CODEX_HOME:-$HOME/.codex}/skills/deliver-animation"
+  for file in scripts/scan.py scripts/review.py assets/review.html; do
+    cmp "tools/vendor/animation/$file" "$skill/$file"
+  done
+  python3 -B "$skill/scripts/test_motion.py"
+)
+```

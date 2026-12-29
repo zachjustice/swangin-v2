@@ -1,23 +1,26 @@
 ---
 name: create-game-asset
-description: Design and build Canopy Adventure characters, gear, props and environments. Use for visual direction, Blender models and rigging, procedural geometry, materials, lighting and shaders in Godot.
+description: Design, build or refine game characters, props and environments. Use for art direction, models, rigging, procedural geometry, materials, lighting and shaders.
 ---
 
-# Build for the gameplay camera
+# Design for what the player needs to see
 
-Follow the [delivery guide](../../../docs/agents/delivery.md). Identify what players need to recognize before they act. Save a daylight view from the gameplay camera. For interactions, include approach, contact and exit. Hold motion, framing and light constant except for the intended change. Use $deliver-animation when character movement changes too.
+Check the project's art direction, production constraints and review workflow. Identify what the player should notice first, what they should feel and when they need to act. For a focused fix, reproduce the moment the current asset fails.
 
-## Choose the visual direction
+## Choose a direction
 
-Read the brief and check the [existing art](../../../README.md#asset-contracts). For a focused fix, start with the frame that exposes the problem.
+For an open design, study real subjects and relevant games. Credit the references and explain which observations inform the design. Compare distinct sketches in the intended view. Vary the shape language, composition, lighting or material contrast to test different ways of directing attention.
 
-For a substantial, open-ended design, study real references and relevant games. Credit each source and say what you learned. Sketch distinct directions in the same gameplay view before committing to one. Vary the silhouette, composition or which materials draw the eye. If color is the brief, show how each palette directs attention.
+Judge the result at play speed, scale and lighting. For a time-sensitive cue, compare the first moment a player can recognize it with the last moment they can respond. If the gap is too short, try simplifying competing shapes or bringing the cue into view earlier.
 
-Check the large shapes at speed. Can you pick out the ranger, the next grip and the landing? Give each a distinct outline. Rounded clusters of leaves can frame the straight edge of a timber deck. Let a worn rim catch the light against darker bark. Use color accents to make a landmark recognizable on the return.
+## Make appearance agree with behavior
 
-## Choose where to work
+- **Characters and props.** Check identity and expression at the distance players see them. Follow a loaded contact through release. Inspect deformation, grip and attachment points on the moving character.
+- **Environments.** Use overlap, scale and landmarks to convey depth and orientation. Approach from likely directions. Can players tell what they can use, cross or collide with before committing?
+- **Materials and lighting.** Check whether surface response, motion and shadows clarify shape and contact as the view changes. Watch for distracting highlights, shimmer and lost silhouettes.
 
-- [Models and rigging](references/models.md) for exported characters, gear and props.
-- [Environment and rendering](references/environment.md) for composition, procedural shapes, lighting and shaders.
+## Protect what already works
 
-Compare [saved renders](../../../docs/agents/evidence.md#art) and repeat the route in play. If the change could affect frame time, [profile both versions](references/environment.md#rendering-cost). Keep the simplest version that delivers the visible improvement.
+Trace the asset to its authoring source. Check what else uses its geometry, rig, texture channels or random sequence. Protect existing work before regenerating outputs. For a cosmetic change, verify that collision and interaction still behave as before.
+
+Compare matched views and repeat the interaction in play. If rendering cost could change, measure frame times under comparable load. Spend detail where the player can perceive the difference.
