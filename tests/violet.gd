@@ -88,13 +88,11 @@ func layout():
 
 func loaded_line():
 	var rig := world.rigs[0]
-	var palm := Canopy.Explorer.PALM
-	var high := rig._frames[rig._bones.HandR]*palm
-	var lower := rig._frames[rig._bones.HandL]*(palm*Vector3(-1,1,1))
-	var line := high.direction_to(rig.to_local(hero.anchor))
+	var hand := rig._frames[rig._bones.HandR]*Vector3(-.037,-.078,.004)
+	var gear := rig.armed.gear
 	expect(hero.hooked and world.lines[0].rope.visible,"rope is visible under load")
-	expect((high-lower).dot(line)>.065 and (high-lower).slide(line).length()<.026,
-			"both gloves grip the same line")
+	expect(hand.distance_to(gear._tool*gear.TRIGGER)<.025,"keep the trigger hand planted")
+	expect(gear.outlet().distance_to(hero.chest())<1.1,"harness stays on the torso")
 
 
 func crossing():
@@ -118,6 +116,7 @@ func crossing():
 	expect(brush.size()==Canopy.Violet.STEMS.size()+1,"include the twigs and vines in camera checks")
 	var eye := world.camera
 	var nearest := INF
+	var closest_aim := INF
 	var blocked := 0
 	var low := INF
 	var fast_rivals := 0
@@ -130,7 +129,11 @@ func crossing():
 		if catches.size()>count:
 			var grip := session.bark_grip(hero.chest(),catches[-1])
 			expect(hero.hooked and grip.distance_to(hero.anchor)<.08,"cast ends on real bark")
-		nearest = minf(nearest,eye.position.distance_to(hero.chest()))
+		var distance := eye.position.distance_to(hero.chest())
+		if eye._shoulder>.0:
+			closest_aim = minf(closest_aim,distance)
+		else:
+			nearest = minf(nearest,distance)
 		if eye.hero_occlusion>.01 or not session._view_ray(eye.position,hero.chest()).is_empty():
 			blocked += 1
 		for shape in brush:
@@ -155,6 +158,7 @@ func crossing():
 	expect(catches.size()==4 and catches[0].distance_to(catches[3])<.13
 			and catches[1].distance_to(catches[2])<.13,"use the same two branches out and back")
 	expect(session.peak_speed>20. and low<1.,"carry momentum beneath the far bough")
+	expect(closest_aim>2. and closest_aim<3.,"close shoulder view while aiming")
 	expect(nearest>4.5 and blocked==0,"clear chase camera throughout the crossing")
 	expect(fast_rivals>30 and moving.slice(1).all(func(v):return v),"all three bots swing and rivals remain visible at speed")
 	expect(perched(0) and session.falls[0]==0,"grounded return on the launch")
@@ -205,13 +209,13 @@ func perches():
 func alternatives():
 	world.start(false)
 	await ticks(33)
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(82)
 	var hold := hero.anchor
 	expect(hero.hooked and hero.velocity.z< -12.,"opening mouse cast")
 	await ticks(128)
 	expect(hero.hooked and hero.anchor==hold and hero.velocity.z>14.,"backswing on the same rope")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await ticks(2)
 	expect(not hero.hooked,"mouse release")
 	world.start(false)
@@ -244,7 +248,7 @@ func descent():
 		if hero.dead:
 			break
 	expect(hero.dead and hero.position.y<Grove.FALL_LIMIT and session.falls[0]==1,"fall beyond the jungle limit")
-	await ticks(135)
+	await ticks(200)
 	expect(not hero.dead and hero.grounded and hero.position.y> -1.,"return to a safe high perch")
 
 
@@ -281,12 +285,16 @@ func play():
 	session.bot_random.seed = 16
 	if not Engine.get_write_movie_path().is_empty():
 		world.sounds.set_music(false)
-	await ticks(58)
+	await pad.overlook()
 	expect(world.arena is Canopy.Violet and session.state==Duel.ACTIVE and perched(0),"launch into Violet Reach")
 	expect(session.actors.size()==4 and session.target==Duel.ROUND_TARGETS[world.book.goal],"one player and three rivals")
 	layout()
 	await crossing()
 	if Engine.get_write_movie_path().is_empty():
+		session.bot_random.seed = 16
+		world.start(false)
+		await pad.overlook()
+		await crossing()
 		await perches()
 		await alternatives()
 		await descent()

@@ -12,6 +12,8 @@ var ticks := 0
 var total_hits := 0
 var total_hooks := 0
 var total_returns := 0
+var overlap := 0
+var peak_gunners := 0
 var sample := false
 var phase := ""
 var loop := 0
@@ -59,6 +61,14 @@ func report(tag: String, rows: Array):
 		[tag,rows.size(),1000./wall[0]]+wall+gpu+[cpu_time[2],draws[2],tris[2],gaps]))
 
 
+func attackers() -> int:
+	var count := 0
+	for i in session.actors.size():
+		var kit := session._kit(i)
+		count += int(kit.firing or kit.sword_phase==Duel.Arsenal.Phase.ACTIVE)
+	return count
+
+
 func observe():
 	var now := Time.get_ticks_usec()
 	var dt := float(now-clock)*.001
@@ -77,7 +87,7 @@ func observe():
 		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE)),
 		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)),
 		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)),
-		world._fade[1],world._fade[2],world._fade[3]]
+		world._fade[1],world._fade[2],world._fade[3],attackers()]
 	if not frames.has(phase):
 		frames[phase] = []
 	frames[phase].append(row)
@@ -88,7 +98,7 @@ func bout(pad: Controls):
 	phase = "entry"
 	session.bot_random.seed = 16
 	world.start(true)
-	for f in range(84,1162):
+	for f in range(84,1244):
 		await get_tree().physics_frame
 		ticks += 1
 		pad.run(f)
@@ -102,7 +112,7 @@ func bout(pad: Controls):
 			576: phase = "branches"
 			697: phase = "respawn"
 			854: phase = "side route"
-			1022: phase = "recovery"
+			1104: phase = "recovery"
 
 
 func canopy(pad: Controls):
@@ -112,17 +122,17 @@ func canopy(pad: Controls):
 		await get_tree().physics_frame
 		ticks += 1
 		if f==18:
-			pad.mouse(MOUSE_BUTTON_LEFT,true)
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		if f==44:
 			phase = "high canopy"
 		if f>42 and f<253:
 			pad.move(Vector2(-14.,-5.7 if f<120 else .0))
 		if f==207:
-			pad.key(KEY_Q,true)
+			pad.key(KEY_Z,true)
 		if f==253:
 			phase = "crown chase"
-			pad.key(KEY_Q,false)
-			pad.mouse(MOUSE_BUTTON_LEFT,false)
+			pad.key(KEY_Z,false)
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 			pad.key(KEY_D,true)
 			pad.press(KEY_SHIFT)
 		if f>253 and f<310:
@@ -131,14 +141,15 @@ func canopy(pad: Controls):
 			pad.key(KEY_D,false)
 			pad.press(KEY_C)
 		if f==341:
-			pad.mouse(MOUSE_BUTTON_LEFT,true)
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		if f>349:
 			pad.move(Vector2(13.,-8.))
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func showcase(pad: Controls):
 	session.bot_random.seed = Controls.SHOWCASE_SEED
+	var finish := 0
 	for f in Controls.SHOWCASE_FRAMES:
 		await get_tree().physics_frame
 		ticks += 1
@@ -146,15 +157,21 @@ func showcase(pad: Controls):
 		match f:
 			83: phase = "entry"
 			163: phase = "first swing"
-			288: phase = "sunset strike"
-			417: phase = "fork strike"
-			509: phase = "drop"
-			549: phase = "recovery"
-			627: phase = "return"
-			704: phase = "night swoop"
-			831: phase = "match point"
+			246: phase = "porch volley"
+			352: phase = "landing"
+			417: phase = "return fire"
+			505: phase = "transfer"
+			615: phase = "approach"
+			727: phase = "pursuit"
+		var gunners := attackers()
+		peak_gunners = maxi(peak_gunners,gunners)
+		overlap += int(gunners>=2)
 		if session.state==Duel.WON:
 			phase = "results"
+			finish += 1
+			if finish>=68:
+				break
+	print("Match overlap ",overlap," ticks, peak ",peak_gunners," attackers, scores ",session.scores)
 
 
 func crossing() -> bool:
@@ -162,14 +179,13 @@ func crossing() -> bool:
 	session.bot_random.seed = 16
 	phase = "overlook"
 	world.start(false)
-	for i in 30:
-		await get_tree().physics_frame
+	await pad.overlook()
 	var landed := false
 	var hero := session.player
 	for f in VioletPass.FRAMES:
-		await get_tree().physics_frame
 		ticks += 1
 		phase = pad.crossing(f)
+		await get_tree().physics_frame
 		if f==262:
 			landed = hero.grounded and hero.position.distance_to(world.arena.spawn_points[1])<2.5
 	var home := hero.grounded and hero.position.distance_to(world.arena.spawn_points[0])<2.5
@@ -282,7 +298,7 @@ func profile():
 		world.shutdown(1)
 		return
 	print("Samples written to ",path)
-	file.store_csv_line(["tick","stage","frame_ms","gpu_ms","render_cpu_ms","draws","primitives","physics_ms","frame","pass","canvas","mesh","surface","draw","specialization","opacity1","opacity2","opacity3"])
+	file.store_csv_line(["tick","stage","frame_ms","gpu_ms","render_cpu_ms","draws","primitives","physics_ms","frame","pass","canvas","mesh","surface","draw","specialization","opacity1","opacity2","opacity3","attackers"])
 	for row in data:
 		file.store_csv_line(PackedStringArray(row))
 	file.close()
@@ -290,7 +306,7 @@ func profile():
 	if violet:
 		complete = total_hooks>=4*passes and total_hits>=passes and crossed
 	elif full_match:
-		complete = session.state==Duel.WON and session.winner==0 and total_hits==5
+		complete = session.state==Duel.WON and session.winner==0 and total_hits==5 and overlap>=30
 	if not complete:
 		push_error("Benchmark did not exercise the complete arena")
 	world.shutdown(0 if complete else 1)

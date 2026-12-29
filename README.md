@@ -2,7 +2,31 @@
 
 [![Three Oaks match](docs/swing.jpg)](docs/review/explorer-match.mp4)
 
-Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. In Three Oaks or Violet Reach, knock out three bots by hitting them at ≥10 m/s with a speed advantage over 0.5 m/s. Either shield forces a bounce. First to 100 KOs wins by default.
+Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. Fight three bots in Three Oaks or Violet Reach. Everyone starts with 100 HP, an automatic rifle, a laser and a sword. The default round ends at 20 KOs. You can also choose 5, 10, 100 or unlimited.
+
+## Combat
+
+Hold the grapple and aim together to turn and shoot behind you mid-swing. The center reticle controls the weapon. The separate handhold marker shows your next cast. Leaves let attacks through. Trunks, branches and platforms stop them.
+
+| Action | Keyboard and mouse | Controller |
+|---|---|---|
+| Fire, tap to cut or hold for a heavy swing | Left mouse | RT |
+| Aim or guard | Right mouse | LT |
+| Grapple | F or Mouse 4 | LB |
+| Reload | R | X |
+| Rifle, laser, sword | 1, 2, 3 | D-pad left, up, right |
+| Cycle, previous weapon | Wheel, Q | Y, D-pad down |
+| Jump | Space | A |
+| Dash, hold to sprint | Shift | Left stick click |
+| Reel in, reel out | Z, E | View + X, View + B |
+| Dive, brake | X, V | RB, B |
+| Free look, recenter | Left Ctrl, C | Hold or tap right stick click |
+| Standings | Tab | View |
+| Recall or practice reset | Backspace | Hold View + Y |
+
+Reload on solid footing, even at a sprint. Leaving the ground, casting, switching or firing cancels the reload. The laser recharges after a second at rest, including while stowed. If you drain it, wait until full and press fire again. A sword guard covers the front 120° against blades.
+
+A ram deals 15–90 damage at speeds from 10 to 40 m/s if you are more than 0.5 m/s faster. Either shield turns a ram into a bounce. Health only returns on respawn, after three seconds. Attacking ends the two-second spawn shield early.
 
 ## First swing
 
@@ -10,10 +34,10 @@ From the yellow porch, hold **Left Alt** (Mac **Option**) and tap **W**. Release
 
 Eight oaks ring the four central trees. To reach the eastern oak, start at yellow facing the fork. Hold **Alt**, tap **D**, then tap **W** about 1½ seconds later. Release on the next rise, 1.3–1.5 seconds after **W**, to land on the mossy branch. Face yellow and repeat with two **W** taps to swing back.
 
-- Tap directions to cast, hold to steer. Alt+F rescues you from below. Release Alt after jumping before recasting or respawning.
-- On gamepad, hold RT to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
+- Tap directions to cast, hold to steer. Alt+F rescues you from below. Use Alt+Z or Alt+E for a diagonal and Alt+T for a high grip. Reel a quick cast with the wheel. On a controller, hold View + RB and tilt the left stick to recast. Release Alt after jumping before recasting or respawning.
+- On gamepad, hold LB to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
 - Tap **Space** or **A** at a full run for a 3.25 m rise and 9 m of travel on level ground. Hold to glide. Adjust **Jump Height** and **Jump Distance** separately in **Settings → Movement & paths**.
-- `make canyon` starts High Canyon practice without saving. Release Alt and press R to reset. See **How to Play** for controls.
+- `make canyon` starts High Canyon practice without saving. Release Alt and press Backspace to reset. See **How to Play** for controls.
 
 ## Violet Reach
 
@@ -57,12 +81,21 @@ See the [delivery guide](docs/agents/delivery.md) and [capture and comparison re
 
 After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
 
+Run `tools/check.sh weapons actions crossing transfer encounters geometry violet-geometry combat-pose combat-effects` to check timing, cancellations, matched crossings, cover, blade contact and effects. See [Arena weapons and combat](docs/combat-requirements.md) for the playtest rules.
+
+Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to record the same crossing from the chase and side cameras. Each movie follows a quiet pass with the rifle, laser, sword and simulated controller passes. Every pass steers right for 24 ticks while looking back. The headless check repeats all five without steering and tests a left turn into a trunk.
+
+The transfer movie follows a backward volley, running landing, interrupted reload and second grapple in one take. The chase and close cameras also show a staged duel, reload, guard, counters and two timed lethal impacts. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO match against three live bots.
+
+Measure live play with `tools/evidence.py profile NAME`. The match log counts physics ticks with at least two simultaneous attacks. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
+
 ### Asset contracts
 
 The [portrait study](docs/art/ranger-heads/index.html) compares the original heads with the Woodcut and Bristle designs across all five rangers.
 
 Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Step through the rope grip to see each paw close and release.
 
+- `make armory` rebuilds the three weapons, moving parts and harness from `blender/armory.py`. `make combat-sounds` uses NumPy and imageio-ffmpeg to generate the spatial effects. Run `make import` after rebuilding.
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
 - `make violet-assets` rebuilds the Violet Reach plants, leaf and mist maps and distant trees from `blender/violet.py`. Run `make import` afterward. Four giant trunks carry ten climbable stems. The arena builds the solid wood and collision surfaces together in Godot. The 14 landings and 24 main grips are specified in `game/scripts/violet.gd`.
 - The scan assets in `game/assets/forest/reach/` are adapted from [Poly Haven under CC0](https://polyhaven.com/license). `sections.tres` stores 72 radial samples across each of 64 cross sections of [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) in the red and green channels. The four surfaces in `reach_forks.res` are a leader from [Tree Small 02](https://polyhaven.com/a/tree_small_02), a broken stub from Dead Tree Trunk 02 and two reductions of [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01). Long spurs keep the denser mesh. Each surface has a matching list of bud positions for foliage. [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) supplies the color, normal and packed surface maps. These assets ship locally and are independent of the plant generator.

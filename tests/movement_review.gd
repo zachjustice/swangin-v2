@@ -130,13 +130,13 @@ func _flight():
 			"Hovering a grip on the deck should leave the flight path hidden")
 	_capture("hover-deck")
 	var grip := world.session.aim_point
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await _ticks(62)
 	_check(hero.hooked and grip.distance_to(hero.anchor)<.01,"Launch at the displayed grip")
 	_check(current.visible and current.segment_count>0 and world.session.grip_available(),
 			"Keep the current swing visible with another grip in reach")
 	_capture("hover-swing")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await _ticks(8)
 	_check(not hero.hooked and current.segment_count>0,"Release keeps the flight path")
 	_capture("hover-release")
@@ -219,7 +219,7 @@ func _impact(landing: bool):
 	world.camera.pitch = -.33
 	world.camera._look_time = 3.
 	world.camera._dolly = .0
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await _ticks(15)
 	var normal := world.trace.hit_normal
 	_check(normal!=Vector3.ZERO and (normal.y>=cos(hero.floor_max_angle))==landing,"Missing or wrong cue for "+label)
@@ -245,7 +245,7 @@ func _impact(landing: bool):
 			break
 	_check(hero.is_on_floor() if landing else hero.is_on_wall(),"Missed "+label)
 	_check(hero.chest().distance_to(predicted)<.35,"Unexpected contact position for "+label)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func _grab(at: Vector3, velocity: Vector3, label: String):

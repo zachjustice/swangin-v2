@@ -14,20 +14,25 @@ func _hint(x: float,y: float,key: String,verb: String,amount: float,color := IVO
 	_text(verb,at,21,Color(color,amount),false,true)
 
 
+func _key(action: String, pad := false) -> String:
+	return book.bindings.name_for(action,pad).to_upper()
+
+
 func _grip_label(pad: bool) -> String:
-	if pad:
-		return "RT"
 	if session.quick_hook and session.player.hooked:
-		return ArenaKeys.label(book.bindings.quick_cast).to_upper()
-	return "F" if session.keyboard_hook and not session.quick_cast_needs_release() else "LMB"
+		var showing_pad := session._quick_sources==2 or (pad and session._quick_sources==3)
+		return "RB" if showing_pad else _key("quick_cast")
+	if pad and (not session._hook_held or (controller and controller.swing)):
+		return _key("grapple",true)
+	return _key("grapple" if session.keyboard_hook else "grapple_alt")
 
 
 func _quick_cast_hint(x: float,y: float,amount: float,recover: bool):
-	var key := ArenaKeys.label(book.bindings.quick_cast).to_upper()
+	var key := _key("quick_cast")
 	if session.quick_cast_needs_release():
 		_hint(x,y,key,"RELEASE THEN CAST",amount,EMBER)
 	elif recover:
-		_hint(x,y,key+" + F","RECOVER",amount,EMBER)
+		_hint(x,y,key+" + "+_key("grapple"),"RECOVER",amount,EMBER)
 	else:
 		_hint(x,y,"HOLD "+key,"TAP W TO SWING",amount,MINT)
 
@@ -39,7 +44,7 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 	var deck := session._grove.spawn_points[station]
 	var level := maxf(.0,deck.y)
 	var grip := _grip_label(pad)
-	var focus := "RS" if pad else "C"
+	var focus := _key("free_look",true) if pad else "C"
 	var low := session.low_grip>.0 or p.position.y<level-.7
 	if low and not pad and not session.grip_blocked and not session.finding_grip():
 		if session.low_grip>.0 and session.quick_hook and p.hooked and p.recovering:
@@ -72,19 +77,18 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 		if p.hooked:
 			_hint(x+111,bottom,grip,"RELEASE",ink,EMBER)
 		if not p.hooked and p.velocity.y<.0 and p.dash_cooldown<=.0 and gap.length()>5.2:
-			_hint(x,bottom,"X" if pad else "SHIFT","DASH TO LAND",ink)
+			_hint(x,bottom,_key("sprint",pad),"DASH TO LAND",ink)
 		else:
 			_hint(x-95 if p.hooked else x,bottom,"LS" if pad else "WASD","STEER TO LAND",ink)
 	elif p.position.y>level-.7:
 		if p.hooked:
 			_hint(x-113,bottom,grip,"RELEASE",ink,EMBER)
 		if p.dash_cooldown<=.0:
-			_hint(x+86 if p.hooked else x,bottom,"X" if pad else "SHIFT","DASH TO LAND",ink)
+			_hint(x+86 if p.hooked else x,bottom,_key("sprint",pad),"DASH TO LAND",ink)
 	elif p.hooked and p.anchor.y<level:
 		_hint(x,bottom,grip,"AIM HIGHER & RECAST",ink)
 	elif p.hooked:
-		var wheel := session.quick_hook or session.quick_cast_needs_release()
-		var reel := "LB" if pad else ("WHEEL UP" if wheel else "Q")
+		var reel := "VIEW + X" if pad else ("WHEEL UP" if session.quick_hook else _key("reel_in"))
 		_hint(x-142,bottom,reel,"REEL IN TO CLIMB",ink,EMBER)
 		_hint(x+107,bottom,grip,"RELEASE ON THE RISE",ink)
 	else:
@@ -95,14 +99,14 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 	if grip.mode==Grip.WALL:
 		_hint(x-100,y,"LS" if pad else "WASD","CLIMB",1.,MINT)
-		_hint(x+90,y,"A" if pad else "SPACE","JUMP OFF",1.)
+		_hint(x+90,y,_key("jump",pad),"JUMP OFF",1.)
 	elif grip.mode==Grip.LEDGE:
 		if grip.blocked:
 			_hint(x-183,y,"LS" if pad else "A / D","SHIMMY CLEAR",1.,EMBER)
 		else:
 			_hint(x-163,y,"LS" if pad else "A / D","SHIMMY",1.)
 		if grip.jumps_away(Vector2(session._local_move.x,-session._local_move.z)):
-			_hint(x,y,"A" if pad else "SPACE","JUMP OFF",1.,MINT)
+			_hint(x,y,_key("jump",pad),"JUMP OFF",1.,MINT)
 		else:
 			_hint(x,y,"LS UP" if pad else "W","PULL UP",1.,MINT)
 		_hint(x+160,y,"LS DOWN" if pad else "S","DROP",1.)
@@ -110,20 +114,24 @@ func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 
 func _swing_hint(c: Vector2,bottom: float,pad: bool):
 	var p := session.player as Duel.Climber
-	if session.quick_miss>.0 and not pad:
+	if session.quick_miss>.0:
 		var alpha := smoothstep(.0,.16,session.quick_miss)
 		_text("NO CLEAR GRIP" if session._grove.practice else "NO CLEAR BRANCH",Vector2(c.x,bottom),21,Color(EMBER,alpha),true,true)
+		return
+	var kit := p.kit
+	if (kit.firing or kit.aiming or kit.reload_left>.0 or kit.switch_left>.0 or kit.hit_left>.0
+			or kit.shot_age<.4 or kit.sword_phase!=Duel.Arsenal.Phase.IDLE):
 		return
 	if session._grove.practice:
 		_practice_hint(c.x,bottom,pad,p)
 		return
 	if not p.hooked and _grapple_hint>.0:
 		if pad:
-			_hint(c.x-136,bottom,"RT","HOLD TO SWING",_grapple_hint)
-			_hint(c.x+115,bottom,"X","DASH INTO RIVALS",_dash_hint)
+			_hint(c.x-136,bottom,_key("grapple",true),"HOLD TO SWING",_grapple_hint)
+			_hint(c.x+115,bottom,_key("fire",true),"FIRE",_dash_hint)
 		else:
 			_quick_cast_hint(c.x-146,bottom,_grapple_hint,false)
-			_hint(c.x+115,bottom,"LMB","HOLD TO GRAPPLE",_grapple_hint)
+			_hint(c.x+115,bottom,_key("grapple"),"HOLD TO GRAPPLE",_grapple_hint)
 		return
 	if p.hooked and session.elapsed<5. and (not _learned_switch or _quick_casts==2):
 		var rising := p.in_window()
@@ -142,10 +150,10 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 			else:
 				_hint(c.x+135,bottom,"W A D","TAP TO SWITCH",cue,MINT)
 			return
-	elif _tracking_hint>.0:
-		_hint(c.x-136,bottom,"LT" if pad else "RMB","TRACK RIVAL",_tracking_hint)
+	elif _aim_hint>.0:
+		_hint(c.x-136,bottom,_key("aim",pad),"GUARD" if p.kit.weapon==2 else "AIM",_aim_hint)
 	if not _learned_switch:
-		_hint(c.x+115,bottom,"X" if pad else "SHIFT","DASH INTO RIVALS",_dash_hint)
+		_hint(c.x+115,bottom,_key("sprint",pad),"DASH INTO RIVALS",_dash_hint)
 
 
 func _practice_hint(x: float, y: float, pad: bool, p: Duel.Climber):
@@ -153,12 +161,12 @@ func _practice_hint(x: float, y: float, pad: bool, p: Duel.Climber):
 		var rising := p.in_window()
 		if Canyon.approaching_pad(p):
 			var jump := "JUMP TO PAD" if rising else "JUMP TO PAD ON THE RISE"
-			_hint(x,y,"A" if pad else "SPACE",jump,1.,EMBER if rising else IVORY)
+			_hint(x,y,_key("jump",pad),jump,1.,EMBER if rising else IVORY)
 			return
 		var key := _grip_label(pad)
 		var action_text := "RELEASE TO COAST" if rising else "HOLD TO SWING"
 		if pad and rising:
-			_hint(x,y,key,"RELEASE & SQUEEZE FOR NEXT BLOCK",1.,MINT)
+			_hint(x,y,key,"RELEASE & PRESS FOR NEXT BLOCK",1.,MINT)
 		elif session.quick_hook and not pad and (rising or p.hang_time>1.):
 			var transfer := "TAP FOR NEXT GRIP" if rising else "TAP ON THE RISE"
 			_hint(x-117,y,key,action_text,1.,EMBER if rising else IVORY)
@@ -166,15 +174,15 @@ func _practice_hint(x: float, y: float, pad: bool, p: Duel.Climber):
 		else:
 			_hint(x,y,key,action_text,1.,EMBER if rising else IVORY)
 	elif not p.grounded and p.air_time>.18:
-		var dive := "LS CLICK" if pad else ArenaKeys.label(book.bindings.dive).to_upper()
-		var brake := "B" if pad else ArenaKeys.label(book.bindings.brake).to_upper()
+		var dive := _key("dive",pad)
+		var brake := _key("brake",pad)
 		_hint(x-85,y,dive,"HOLD TO DIVE",1.,EMBER if p.diving else IVORY)
 		_hint(x+98,y,brake,"BRAKE",1.,MINT if p.air_braking else IVORY)
 	elif p.grounded and Canyon.facing_out(p.position,-get_viewport().get_camera_3d().basis.z):
-		_hint(x,y,"RS" if pad else "C","TURN TO SWING BACK",1.,MINT)
+		_hint(x,y,_key("free_look",true) if pad else "C","TURN TO SWING BACK",1.,MINT)
 	elif pad:
-		_hint(x-99,y,"RT","HOLD TO SWING",1.,MINT)
-		_hint(x+100,y,"A","JUMP",1.)
+		_hint(x-99,y,_key("grapple",pad),"HOLD TO SWING",1.,MINT)
+		_hint(x+100,y,_key("jump",pad),"JUMP",1.)
 	else:
 		_quick_cast_hint(x-120,y,1.,false)
-		_hint(x+131,y,"LMB","HOLD TO GRAPPLE",1.)
+		_hint(x+131,y,_key("grapple"),"HOLD TO GRAPPLE",1.)

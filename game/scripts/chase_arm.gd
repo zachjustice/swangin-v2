@@ -302,7 +302,7 @@ static func resolve(lens: CameraRig, origin: Vector3, dest: Vector3, velocity: V
 
 static func _manual_slide(lens: CameraRig, origin: Vector3, arm: Vector3, reach: float, remaining: float, dt: float) -> Vector3:
 	var turn := angle_difference(lens.rotation.y,lens.yaw)
-	if not lens._sliding and lens.session.player.grounded and lens.session.lock_index<0 and remaining>1.45 and absf(turn)>8.*dt:
+	if not lens._sliding and lens.session.player.grounded and remaining>1.45 and absf(turn)>8.*dt:
 		return Vector3.ZERO
 	var view := Basis.from_euler(Vector3(lens.pitch,lens.yaw,lens._bank))
 	var blocked := remaining<reach
@@ -327,11 +327,6 @@ static func _manual_slide(lens: CameraRig, origin: Vector3, arm: Vector3, reach:
 			prior-view.x*.32,prior-Vector3.UP*.32,prior+Vector3.UP*.52,prior+view.x*.64,prior-view.x*.64]:
 		var local := lens._frame_limit(view.transposed()*nearby,true)
 		var shift := view*local.normalized()*reach
-		if lens.session.lock_index>0:
-			var rival := lens.session.actors[lens.session.lock_index]
-			if lens.session._view_ray(origin+shift,rival.chest()) and lens.session._view_ray(
-					origin+shift,rival.position+Vector3.UP*1.74):
-				continue
 		if lens._travel(origin,shift)>=shift.length():
 			return shift
 		if shift.y>.0 and lens._sweep(origin,rise)==1. and lens._sweep(origin+rise,shift-rise)==1. and not lens.session._view_ray(
@@ -344,6 +339,8 @@ static func _place_arm(lens: CameraRig, origin: Vector3,arm: Vector3,remaining: 
 		dropping := lens._manual_drop()) -> Vector3:
 	var length := maxf(.01,arm.length())
 	var target := maxf(1.5 if lens._manual and not lens._framing_ledge() else MIN_AUTO_ARM,forecast)
+	if lens.weapon_aim() and forecast<1.45 and lens._manual:
+		target = maxf(.2,forecast)
 	var speed := 30. if lens._manual or lens._dropping_past_edge(length) else 21.
 	if dropping and forecast<1.45:
 		speed = 42.

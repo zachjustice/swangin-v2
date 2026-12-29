@@ -98,6 +98,7 @@ func _prime():
 
 func obscure(amount: float):
 	_fade = amount
+	rig.armed.gear.obscure(amount)
 	rope.set_instance_shader_parameter("occlusion",amount)
 
 
@@ -108,7 +109,7 @@ func _physics_process(dt: float):
 		if actor.anchor!=_tip:
 			_time = 0.
 			_windup = .0
-			if _tip==Vector3.INF:
+			if _tip==Vector3.INF and not rig.armed.enabled:
 				var reach := (rig.hand-actor.chest()).dot(actor.chest().direction_to(actor.anchor))
 				_windup = 1.-smoothstep(-.05,.23,reach)
 			_tip = actor.anchor
@@ -127,7 +128,7 @@ func _physics_process(dt: float):
 func _process(_dt: float):
 	if _priming or not visible or not actor.hooked:
 		return
-	var hand := rig.interpolated_hand()
+	var hand := rig.armed.gear.outlet() if rig.armed.enabled else rig.interpolated_hand()
 	var travel := minf(1.,_time/SHOT)
 	if travel<1. and _windup>.0:
 		var grip := .15/maxf(.15,hand.distance_to(actor.anchor))

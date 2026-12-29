@@ -23,6 +23,18 @@ const SwingTrace := Canvas.SwingTrace
 const TEAM := Canvas.TEAM
 const TYPE := Canvas.TYPE
 const Tuning := Canvas.Tuning
+const ARSENAL := {
+	"fire":"FIRE  /  SLASH", "aim":"AIM  /  GUARD", "reload":"RELOAD",
+	"rifle":"RIFLE", "laser":"LASER", "sword":"SWORD", "previous":"PREVIOUS WEAPON",
+	"next":"CYCLE FORWARD", "reverse":"CYCLE BACK"
+}
+const MOVEMENT := {
+	"grapple":"GRAPPLE", "grapple_alt":"SECOND GRAPPLE KEY", "quick_cast":"QUICK CAST",
+	"high_cast":"CAST HIGH", "reel_in":"REEL IN", "reel_out":"REEL OUT", "jump":"JUMP",
+	"sprint":"DASH  /  SPRINT", "brake":"AIR BRAKE", "dive":"DIVE", "free_look":"FREE LOOK",
+	"recall":"RESET"
+}
+const FIXED_PAD := {"quick_cast":"View + RB","reel_in":"View + X","reel_out":"View + B","recall":"View + Y"}
 
 
 static func _row(ui: Canvas, label: String, p: Vector2, width: float, value := "", px := 26, h := 49.):
@@ -108,75 +120,109 @@ static func pause(ui: Canvas):
 static func guide(ui: Canvas):
 	ui._shade()
 	var c := ui.size*.5
-	ui._text("How to play",c+Vector2(0,-273),44,IVORY,true,false,HEADLINE)
+	var pad := ui._using_pad()
+	var keys := ui.book.bindings
+	var cast := keys.name_for("quick_cast").to_upper()+" + "
+	var fire := keys.name_for("fire",pad).to_upper()
+	var grip := keys.name_for("grapple",pad).to_upper()
+	var reset := "VIEW + Y" if pad else keys.name_for("recall").to_upper()
+	var target: int = ui.session.target if ui._caller==Page.PAUSE else Duel.ROUND_TARGETS[ui.book.goal]
+	var rule := "Most KOs leads." if target==0 else "First to %d KOs wins."%target
+	ui._text("How to play",c+Vector2(0,-278),46,IVORY,true,false,HEADLINE)
+	var intro := rule+" Start with 100 HP. Health and ammunition reset when you respawn."
 	if ui.session._grove.practice:
-		ui._text("Chain the hanging blocks or run up a canyon wall.",c+Vector2(0,-222),22,IVORY,true,false,TYPE)
-		ui._text("Hold forward to go over the rim. Ease off to hang on.",c+Vector2(0,-191),19,PALE,true,false,TYPE)
-	else:
-		ui._text("Reach %d m/s and hit a slower rival for a knockout."%Duel.LETHAL_SPEED,c+Vector2(0,-222),22,IVORY,true,false,TYPE)
-		ui._text("You both bounce if speeds differ by %.1f m/s or less, or if either player has a shield."%Duel.TIE_SPEED,c+Vector2(0,-191),19,PALE,true,false,TYPE)
-	var controls := [
-		["HOLD LEFT MOUSE  /  F","Swing. Release to coast or press Space to jump."],
-		["W A S D","Move or climb. S steers back, even on a rope."],
-		["SPACE","Double jump. Grapple for another air jump."],
-		["HOLD "+ArenaKeys.label(ui.book.bindings.brake).to_upper(),"Brake a swing or glide without spending a jump."],
-		["HOLD "+ArenaKeys.label(ui.book.bindings.dive).to_upper(),"Dive on the way down. Release to fall freely."],
-		["ON A LEDGE","W pulls up. S drops. Jump while shimmying."],
-		["Q   /   E   /   WHEEL","Shorten or lengthen the rope. Reel in to climb."],
-		["MOUSE    /    TAP C","Aim and steer a swing. C finds a grip or recenters."],
-		["C  +  1   /   2   /   3","Switch between Steady, Banked and Look ahead."],
-		["HOLD "+ArenaKeys.label(ui.book.bindings.free_look).to_upper(),"Look around without turning or steering."],
-		["SHIFT    /    HOLD RMB","Dash. Hold right mouse to track a rival."],
-		["TAB    /    R","Check the standings. Press R to %s."%ui._reset_action()],
-		["ESC    /    M    /    F11","Pause, mute sound or toggle fullscreen."],
+		intro = "Chain the hanging blocks or run up a canyon wall. Hold forward to climb over the rim."
+	ui._text(intro,c+Vector2(0,-232),22,IVORY,true,false,TYPE)
+	var weapons := _pair(keys,"rifle","laser",pad)+"  /  "+keys.name_for("sword",pad).to_upper()
+	var change := _pair(keys,"next","previous",pad)
+	if pad:
+		weapons = weapons.replace("D-PAD ","").replace("LEFT","←").replace("UP","↑").replace("RIGHT","→")
+		if weapons=="←  /  ↑  /  →":
+			weapons = "D-PAD   ←   ↑   →"
+	elif keys.keys.next==ArenaKeys.ACTIONS.next and keys.keys.reverse==ArenaKeys.ACTIONS.reverse:
+		change = "WHEEL  /  "+keys.name_for("previous").to_upper()
+	var combat := [
+		[fire,"Hold to fire. Tap for a diagonal cut."],
+		["HOLD "+fire,"Raise the sword for a heavy strike."],
+		[keys.name_for("aim",pad),"Aim a rifle or guard against frontal cuts."],
+		[weapons,"Draw rifle, laser or sword."],
+		[change,"Cycle weapons or draw the previous one."],
+		[keys.name_for("reload",pad),"Reload on foot. Leaping or casting cancels."],
+		["LASER","An empty cell locks for five seconds."],
+		["COVER","Wood stops attacks. Leaves let them pass."],
+		["RAM AT 10+ M/S","Hit a rival more than 0.5 m/s slower."],
+		["SHIELD","Lasts two seconds or until you attack."],
+		["VIEW" if pad else "TAB","Hold to see the standings."],
+		[("HOLD " if pad else "")+reset,"Reset this room." if ui.session._grove.practice else "Respawn. This counts as a death."]
 	]
-	if ui._using_pad():
-		if ui.session._grove.practice:
-			ui._text("Aim a little higher. On each rise, release RT and squeeze it again.",
-					c+Vector2(0,-161),21,MINT,true,false,TYPE)
-		controls = [
-			["HOLD RT","Swing. Release to coast or press A to jump."],
-			["LEFT STICK","Move or climb. Pull back to steer backward."],
-			["A","Double jump. Grapple for another air jump."],
-			["HOLD B","Brake a swing or glide without spending a jump."],
-			["HOLD LEFT STICK IN","Dive on the way down. Release to fall freely."],
-			["ON A LEDGE","Up climbs over. Down drops. Jump while shimmying."],
-			["X","Dash where you steer or straight ahead."],
-			["LB    /    RB","Shorten or lengthen the rope. Reel in to climb."],
-			["RIGHT STICK","Aim and steer a swing. Click to recenter."],
-			["HOLD LT","Track a rival. Aim a dash at close range."],
-			["VIEW    /    HOLD Y","Check the standings. Hold Y to %s."%ui._reset_action()],
-			["MENU    /    B","Pause or resume. Press B to go back."],
-		]
+	var motion := [
+		["LEFT STICK" if pad else "W A S D","Run, climb or steer in the air."],
+		[keys.name_for("sprint",pad),"Press to dash. Hold to sprint."],
+		[keys.name_for("jump",pad),"Jump twice. Grappling restores an air jump."],
+		[grip if pad else _pair(keys,"grapple","grapple_alt",false),"Hold to swing. Release to coast."],
+		[_pair(keys,"brake","dive",pad),"Hold to brake or dive."],
+		["ON A LEDGE","Up pulls you over. Down lets go."]
+	]
+	if pad:
+		motion.append_array([
+			["VIEW + RB","Hold RB for a forward quick cast."],
+			["KEEP RB HELD","Tilt the left stick again to switch grips."],
+			["VIEW + X  /  B","Reel in or let out the rope."],
+			["RIGHT STICK","Aim. Turn with a rifle raised to fire behind."],
+			[keys.name_for("free_look",true),"Tap to recenter. Hold for free look."],
+			["MENU  /  B","Pause or resume. B goes back."]
+		])
 	else:
-		var cast := ArenaKeys.label(ui.book.bindings.quick_cast)
-		ui._text("Hold "+cast+" and tap W to swing. Tap again to switch. Release to coast.",
-				c+Vector2(-362,-151),21,MINT,false,false,TYPE)
-		_guide_row(ui,c,-118,[cast.to_upper()+"  +  W A D","Cast ahead, left or right. S starts a backward cast."])
-		_guide_row(ui,c,-89,[cast.to_upper()+"  +  Q   /   E","Swing diagonally to the left or right."])
-		_guide_row(ui,c,-60,[cast.to_upper()+"  +  R   /   F","Reach higher with R or recover from a fall with F."])
-		ui.draw_line(c+Vector2(-362,-42),c+Vector2(362,-42),Color(PALE,.29),1.,true)
-	for i in controls.size():
-		_guide_row(ui,c,-130+i*33 if ui._using_pad() else -16+i*22,controls[i])
-	_row(ui,"BACK",c+Vector2(-342,292),225)
-	var key := c+Vector2(-65,281)
+		motion.append_array([
+			[cast+"W A S D","Tap a direction to cast or transfer."],
+			[cast+_pair(keys,"reel_in","reel_out",false),"Cast diagonally left or right."],
+			[cast+_pair(keys,"high_cast","grapple",false),"Reach higher or recover from a fall."],
+			[_pair(keys,"reel_in","reel_out",false),"Reel in or out. Use the wheel on a quick cast."],
+			["C  /  "+keys.name_for("free_look"),"Tap C to recenter. Hold free look to turn."],
+			["C + 1  /  2  /  3","Choose a swing camera."]
+		])
+	_guide_column(ui,c+Vector2(-576,-184),"COMBAT",combat)
+	_guide_column(ui,c+Vector2(18,-184),"MOVEMENT",motion)
+	var tip := "Aim behind you on a swing to shoot without steering. The mint brackets mark a grip."
+	if ui.session._grove.practice:
+		tip = "Release "+grip+" on the rise. Press it again to catch the next block."
+	ui._text(tip,c+Vector2(0,239),21,MINT,true,false,TYPE)
+	_row(ui,"BACK",c+Vector2(-548,296),205)
+	var key := c+Vector2(-238,294)
 	ui.draw_line(key+Vector2.LEFT*14.,key+Vector2.RIGHT*14.,MINT,3.,true)
 	ui.draw_polyline(PackedVector2Array([key+Vector2(-3,-6),key+Vector2(5,0),key+Vector2(-3,6)]),MINT,3.,true)
 	ui._text("Every %d m"%SwingTrace.MARK_SPACING,key+Vector2(24,6),18,IVORY,false,false,TYPE)
-	key.x += 158.
+	key.x += 170.
 	ui.draw_line(key+Vector2.LEFT*30.,key+Vector2.LEFT*6.,MINT,3.,true)
 	ui.draw_circle(key,6.,MINT,false,2.5,true)
 	ui._text("Walkable",key+Vector2(16,6),18,IVORY,false,false,TYPE)
-	key.x += 137.
+	key.x += 157.
 	ui.draw_line(key+Vector2.LEFT*30.,key,Color("ff394c"),3.,true)
 	ui._collision_mark(key)
 	ui._text("Too steep",key+Vector2(16,6),18,IVORY,false,false,TYPE)
-	ui._text("The path ends at the first hit or U-turn.",c+Vector2(132,314),18,PALE,true,false,TYPE)
+	var menu := "The path ends at first contact or a U-turn." if pad else "Esc pauses. M mutes. F11 toggles fullscreen."
+	ui._text(menu,c+Vector2(394,300),17,PALE,true,false,TYPE)
 
 
-static func _guide_row(ui: Canvas, c: Vector2,y: float,row: Array):
-	ui._text(row[0],c+Vector2(-362,y),22,EMBER)
-	ui._text(row[1],c+Vector2(-113,y-1),20,IVORY,false,false,TYPE)
+static func _pair(keys: ArenaKeys, left: String, right: String, pad: bool) -> String:
+	return (keys.name_for(left,pad)+"  /  "+keys.name_for(right,pad)).to_upper()
+
+
+static func _guide_column(ui: Canvas, at: Vector2, title_text: String, rows: Array):
+	ui._text(title_text,at,22,MINT)
+	ui.draw_line(at+Vector2(0,13),at+Vector2(555,13),Color(PALE,.28))
+	for i in rows.size():
+		var row := at+Vector2(0,43+31*i)
+		var key: String = rows[i][0].to_upper()
+		var words: String = rows[i][1]
+		var px := 21
+		while px>12 and Canvas.DISPLAY.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>180.:
+			px -= 1
+		ui._text(key,row,px,EMBER)
+		px = 19
+		while px>15 and TYPE.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>367.:
+			px -= 1
+		ui._text(words,row+Vector2(188,0),px,IVORY,false,false,TYPE)
 
 
 static func settings(ui: Canvas):
@@ -192,7 +238,7 @@ static func settings(ui: Canvas):
 		["AUTO PAN","On" if ui.book.tracking else "Off"],
 		["SWING CAMERA",Chase.VIEW_NAMES[ui.book.swing_view]],
 		["LOOK SENSITIVITY","%d%%"%roundi(ui.book.sensitivity*100)],
-		["KEYBINDINGS","Adjust"],
+		["CONTROLS","Rebind"],
 		["SOUND","Off" if ui.book.muted else "On"],
 		["MUSIC","On" if ui.book.music else "Off"],
 		["FULLSCREEN","On" if ui.book.fullscreen else "Off"],
@@ -205,7 +251,9 @@ static func settings(ui: Canvas):
 	for i in options.size():
 		_row(ui,options[i][0],c+Vector2(-222,-210+i*spacing),462,options[i][1],22,spacing)
 	var tip := ""
-	if ui._items[ui._selected]=="quality":
+	if ui._items[ui._selected]=="assist":
+		tip = "Guide grapple casts and ease the right stick near visible rivals."
+	elif ui._items[ui._selected]=="quality":
 		tip = ["Matches 3D detail to your display size.","Fewer effects and no motion blur for smoother play.","Renders at full resolution. Best on a fast GPU."][ui.book.quality]
 	elif ui._items[ui._selected]=="movement":
 		tip = "Tune running jumps, air control, braking, climbing and paths."
@@ -215,7 +263,7 @@ static func settings(ui: Canvas):
 	elif ui._items[ui._selected]=="camera":
 		tip = "Follow your path when you stop moving the camera."
 	elif ui._items[ui._selected]=="bindings":
-		tip = "Rebind free look, quick cast, air brake and dive."
+		tip = "Change keyboard, mouse and controller bindings."
 	elif ui.session._grove.practice:
 		tip = "Changes last until you close High Canyon."
 	elif ui._caller==Page.PAUSE:
@@ -227,28 +275,36 @@ static func settings(ui: Canvas):
 static func bindings(ui: Canvas):
 	ui._shade()
 	var c := ui.size*.5
-	ui._text("Keybindings",c+Vector2(0,-228),48,IVORY,true,false,HEADLINE)
-	ui._text("Select an action and press a key. Changes apply immediately.",
-			c+Vector2(0,-186),19,PALE,true,false,TYPE)
-	var rows := [
-		["FREE LOOK","Look around without turning or steering."],
-		["QUICK CAST","Hold and tap a direction to grab or switch branches."],
-		["AIR BRAKE","Hold to slow a swing or glide through the air."],
-		["DIVE","Hold in freefall to pick up speed."],
-	]
-	for i in rows.size():
-		var key := ui._items[i]
-		var value := "Press a key…" if ui._binding==key else ArenaKeys.label(ui.book.bindings.get(key))
-		_row(ui,rows[i][0],c+Vector2(-222,-133+i*74),462,value,24,45.)
-		ui._text(rows[i][1],c+Vector2(-222,-95+i*74),18,PALE,false,false,TYPE)
-	var tip := "Choose another action’s key to swap the two."
+	ui._text("Controls",c+Vector2(0,-267),48,IVORY,true,false,HEADLINE)
+	ui._text("Choose an action, then press a key, mouse button or controller button.",
+			c+Vector2(0,-228),20,PALE,true,false,TYPE)
+	var keys := ui.book.bindings
+	for column in 2:
+		var head := c+Vector2(-491+524*column,-183)
+		ui._text("ARSENAL" if column==0 else "MOVEMENT",head,18,MINT)
+		ui._text("KEY / MOUSE",head+Vector2(267,0),17,PALE,true)
+		ui._text("CONTROLLER",head+Vector2(404,0),17,PALE,true)
+		ui.draw_line(head+Vector2(0,11),head+Vector2(462,11),Color(PALE,.35))
+	for i in ARSENAL.size()+MOVEMENT.size():
+		var action := ui._items[i]
+		var arms := action in ARSENAL
+		var row := i if arms else i-ARSENAL.size()
+		var position := c+Vector2(-491 if arms else 33,-148+32*row)
+		_row(ui,ARSENAL[action] if arms else MOVEMENT[action],position,462,"",21,32.)
+		if ui._binding==action:
+			ui._text("Waiting for input…",position+Vector2(334,7),19,IVORY,true,false,TYPE)
+			continue
+		var pad: String = keys.name_for(action,true) if action in ArenaKeys.PAD else FIXED_PAD.get(action,"–")
+		ui._text(keys.name_for(action),position+Vector2(267,7),19,IVORY,true,false,TYPE)
+		ui._text(pad,position+Vector2(404,7),19,IVORY if action in ArenaKeys.PAD else PALE,true,false,TYPE)
+	var tip := "Selecting an occupied input swaps the two actions. View combinations stay fixed."
 	if ui._binding!="":
-		tip = "Use an unused letter, number, Ctrl or "+OS.get_keycode_string(KEY_ALT)+". Esc cancels."
+		tip = "Esc or Menu cancels. The wheel only works for weapon changes and reload."
 		if ui._key_error:
-			tip = "Key unavailable. "+tip
-	ui._text(tip,c+Vector2(0,165),18,EMBER if ui._binding!="" else MINT,true,false,TYPE)
-	_row(ui,"BACK",c+Vector2(-222,219),153,"",23)
-	_row(ui,"RESET DEFAULTS",c+Vector2(42,219),201,"",23)
+			tip = "Input unavailable. "+tip
+	ui._text(tip,c+Vector2(0,252),18,EMBER if ui._binding!="" else MINT,true,false,TYPE)
+	_row(ui,"BACK",c+Vector2(-225,301),153,"",23)
+	_row(ui,"RESET DEFAULTS",c+Vector2(42,301),201,"",23)
 
 
 static func movement(ui: Canvas):
@@ -301,7 +357,7 @@ static func movement(ui: Canvas):
 
 static func result(ui: Canvas):
 	ui._edge()
-	var c := Vector2(ui.size.x*.088,ui.size.y*.5)
+	var c := Vector2(ui.size.x*.057,ui.size.y*.5)
 	var label: String = "Victory" if ui.session.winner==0 else TEAM[ui.session.winner]+" wins"
 	ui._text(label,c+Vector2(0,-172),48,IVORY,false,false,HEADLINE)
 	ui._ranking(c+Vector2(0,-98))

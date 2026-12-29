@@ -16,6 +16,10 @@ instance uniform float moon = 0.0;
 instance uniform vec3 sun = vec3(.4176,.6157,-.6683);
 instance uniform float marked = 0.0;
 instance uniform float surge = 0.0;
+instance uniform vec4 scar_a = vec4(0.);
+instance uniform vec4 scar_b = vec4(0.);
+instance uniform vec4 scar_c = vec4(0.);
+varying vec3 cloth_point;
 varying float height;
 varying flat float finish;
 
@@ -28,7 +32,13 @@ vec3 cut_fur(vec3 rgb, vec2 p) {
 	return max(vec3(.002),rgb*strength+(rgb+.036)*vec3(1.,.90,.72)*broken);
 }
 
+float stain(vec4 mark) {
+	vec3 gap = cloth_point-mark.xyz;
+	return dot(gap,gap)/max(.00001,mark.w*mark.w);
+}
+
 void vertex() {
+	cloth_point = VERTEX;
 	height = VERTEX.y;
 	finish = floor(COLOR.a * 16.0);
 }
@@ -103,6 +113,12 @@ void fragment() {
 		layer = IRON_MAP;
 		relief = .036;
 		bias = -.21;
+	}
+	if (scar_a.w > .0 && !coat && !paint && !fur && finish != 7. && finish != 8.) {
+		float dist = min(stain(scar_a),min(stain(scar_b),stain(scar_c)));
+		float wick = texture(wear,UV*5.).a;
+		float spot = 1.-smoothstep(.05+.42*wick,.44+1.23*wick,dist);
+		pigment = mix(pigment,vec3(.16,.014,.007)*(.46+wick),spot*.9);
 	}
 	ALBEDO = clamp(pigment,vec3(.0),vec3(1.));
 	float sunward = max(.0,dot(NORMAL,mat3(VIEW_MATRIX)*sun));

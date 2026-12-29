@@ -13,6 +13,8 @@ func _play():
 
 
 func _input_tick(f: int):
+	if f==413:
+		pad.move(Vector2(deg_to_rad(-4.)/Canopy.Controller.RADIANS_PER_PIXEL,.0))
 	if f==488:
 		pad.move(Vector2(deg_to_rad(-20.)/Canopy.Controller.RADIANS_PER_PIXEL,.0))
 	if nudge and f==547:

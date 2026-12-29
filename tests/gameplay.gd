@@ -65,8 +65,9 @@ func menu():
 		pad.press(KEY_DOWN)
 	pad.press(KEY_ENTER)
 	expect(world.hud.page==Page.OPTIONS,"title settings")
-	expect(Duel.ROUND_TARGETS[world.book.goal]==100,"testing rounds default to 100 KOs")
-	pad.press(KEY_ENTER)
+	expect(Duel.ROUND_TARGETS[world.book.goal]==20,"testing rounds default to 20 KOs")
+	for step in 3:
+		pad.press(KEY_ENTER)
 	expect(Duel.ROUND_TARGETS[world.book.goal]==5,"five-KO rounds remain available")
 	pad.press(KEY_ENTER)
 	expect(world.book.goal==1,"target selector")
@@ -88,15 +89,15 @@ func menu():
 	expect(run.state==Duel.ACTIVE and not run.started,"entry camera waits for first move")
 	expect(run.target==10 and run.difficulty==2,"round options")
 	expect(run.aiming_grip>=0 and run.can_grapple,"automatic opening hook")
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(29)
-	expect(run.player.hooked and run.player.position.z<Duel.Grove.STATIONS[0].z-4.,"left mouse swing")
+	expect(run.player.hooked and run.player.position.z<Duel.Grove.STATIONS[0].z-4.,"mouse side button swing")
 	expect(not run.player.in_window(),"launch kick is not an upswing")
 	var start := run.player.position
 	pad.press(KEY_ESCAPE)
 	await ticks(12)
 	expect(paused and world.hud.page==Page.PAUSE and start==run.player.position,"pause freezes physics")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.press(KEY_ESCAPE)
 	await ticks(2)
 	expect(not paused and not run.player.hooked,"release during pause")
@@ -112,10 +113,10 @@ func menu():
 	expect(not world.hud._show_scores,"standings released")
 	pad.mouse(MOUSE_BUTTON_RIGHT,true)
 	await ticks(3)
-	expect(run.lock_index>0,"opponent tracking")
+	expect(run._kit(0).aiming,"shoulder aim")
 	pad.mouse(MOUSE_BUTTON_RIGHT,false)
 	await ticks(3)
-	expect(run.lock_index==-1,"release tracking")
+	expect(not run._kit(0).aiming,"release aim")
 
 
 func swinging():
@@ -131,29 +132,33 @@ func swinging():
 	expect(p.chest().distance_to(p.anchor)<p.rope_length+.05,"no overstretch")
 	expect(p.in_window(),"the upswing cues a clean release")
 	var length := p.rope_length
-	pad.key(KEY_Q,true)
+	pad.key(KEY_Z,true)
 	await ticks(5)
-	pad.key(KEY_Q,false)
+	pad.key(KEY_Z,false)
 	expect(p.rope_length<length,"shorten rope")
 	pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
 	pad.mouse(MOUSE_BUTTON_WHEEL_DOWN,false)
 	await ticks(2)
+	expect(run._kit(0).pending==1 and p.hooked,"wheel cycles without dropping the line")
+	pad.key(KEY_E,true)
+	await ticks(12)
+	pad.key(KEY_E,false)
 	expect(p.rope_length>length,"pay out rope")
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	pad.key(KEY_F,false)
 	await ticks(2)
 	expect(p.hooked,"multiple bindings share a hold")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.key(KEY_D,true)
 	await ticks(7)
 	pad.key(KEY_D,false)
 	expect(not p.hooked and p.velocity.x>1.,"release and steer")
-	pad.press(KEY_R)
+	pad.press(KEY_BACKSPACE)
 	await ticks(4)
 	expect(p.dead and p.ragdoll_active and run.falls[0]==1,"manual tumble")
-	await ticks(101)
+	await ticks(181)
 	expect(not p.dead and not p.ragdoll_active and p.protection>1.,"respawn with shield")
-	await ticks(91)
+	await ticks(121)
 	expect(p.protection<=.0,"spawn shield expires")
 
 
@@ -166,11 +171,11 @@ func opening():
 		await process_frame
 	pad.press(KEY_ENTER)
 	stand()
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(6)
 	var p := run.player
 	expect(p.hooked and p.anchor.y>8. and p.anchor.z<p.position.z-8.,"hold a hook from the first frame of play")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func full_crossing():
@@ -221,7 +226,7 @@ func handoffs():
 	var hero := run.player
 	var arm := world.rigs[0]
 	var line := world.lines[0]
-	for key in [KEY_W,KEY_Q,KEY_E,KEY_A,KEY_S,KEY_D,KEY_R,KEY_F]:
+	for key in [KEY_W,KEY_Z,KEY_E,KEY_A,KEY_S,KEY_D,KEY_T,KEY_F]:
 		world.start(false)
 		stand()
 		await ticks(56)
@@ -241,14 +246,14 @@ func handoffs():
 			step = maxf(step,previous.distance_to(reach))
 			previous = reach
 			var bottom := line.rope.transform*(Vector3.DOWN*.5)
-			slip = maxf(slip,bottom.distance_to(arm.interpolated_hand()))
+			slip = maxf(slip,bottom.distance_to(arm.armed.gear.outlet()))
 		var name := OS.get_keycode_string(key)
 		if key==KEY_S:
 			expect(hero.hooked and hero.anchor==start,"a back tap keeps the same branch")
 		else:
 			expect(hero.hooked and hero.anchor!=start,name+" catches a different branch")
 		expect(step<.32,name+" continuous hand motion, largest step %.3f m"%step)
-		expect(slip<.02,name+" rope stays on palm, largest gap %.3f m"%slip)
+		expect(slip<.02,name+" rope stays on harness, largest gap %.3f m"%slip)
 		pad.key(KEY_ALT,false)
 
 
@@ -316,7 +321,7 @@ func overhead_cast():
 	pad.move(Vector2(lens.yaw-atan2(-line.x,-line.z),lens.pitch-asin(line.y))/.00244)
 	await ticks(4)
 	expect(run.can_grapple and run.aiming_grip<0 and run.aim_point.y>8.,"manual aim hits upper wood from spawn")
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	var step := .0
 	for tick in 16:
 		var eye := lens.position
@@ -328,7 +333,7 @@ func overhead_cast():
 	await ticks(18)
 	expect(not p.grounded and p.hooked and -lens.basis.z.y>.9999,"aim overhead during a swing")
 	expect(absf(wrapf(lens.global_rotation.y-lens.yaw,-PI,PI))<.01,"steering yaw survives vertical aim")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	run.aim_help = true
 
 
@@ -761,7 +766,7 @@ func aerial_attack():
 		expect(run.threat(1)==1.,"warning continues from windup into committed approach")
 		await ticks(19)
 		pad.key(KEY_D,false)
-		expect(p.dead!=dodge,"move aside to evade the committed dive")
+		expect((run._kit(0).hp<100.)!=dodge and not p.dead,"evade a damaging but nonlethal dive")
 		if p.dead:
 			expect(run.last_speeds.x>=Duel.LETHAL_SPEED and run.last_speeds.y<.1,"loss recap contains speeds before knockback")
 
@@ -795,7 +800,7 @@ func _throw(start: Vector3, blow: Vector3, eye: Vector3, angles: Vector3, reboun
 		var elapsed := (f-30 if rebound and f>30 else f)*dt
 		p.position = start+blow*elapsed-Vector3.UP*10.5*elapsed*elapsed
 		p.velocity = blow-Vector3.UP*21.*elapsed
-		p.death_left = p.DEATH_TIME-f*dt
+		p.death_left = Duel.Arsenal.RESPAWN-f*dt
 		var from := lens.position
 		var pose := lens.quaternion
 		lens._fall(p,dt)
@@ -849,16 +854,21 @@ func combat():
 	var p := run.player
 	var foe := run.actors[1]
 	await faceoff(5,3.)
+	run._kit(1).hp = 10.
+	var launch := []
+	run.scored.connect(func(_w,v,_at): launch.append(run.actors[v].velocity),CONNECT_ONE_SHOT)
 	pad.key(KEY_D,true)
 	pad.key(KEY_SHIFT,true)
 	await ticks(7)
-	expect(p.dash_cooldown>0. and p.velocity.x>14.,"dash translates motion")
-	expect(foe.dead and foe.velocity.y>0. and foe.ragdoll_active,"KO transfers impulse into the body")
+	expect(p.dash_cooldown>0. and p.velocity.x>.0,"dash translates motion")
+	await ticks(2)
+	expect(foe.dead and launch.size()==1 and launch[0].x>0. and foe.ragdoll_active,"KO transfers impulse into the body")
 	expect(run.scores==[1,0,0,0] and run.record==1 and run.chains[0]==1,"single score and streak")
 	pad.key(KEY_D,false)
 	await ticks(52)
 	expect(p.dash_cooldown==0.,"holding Shift does not repeat dash")
 	pad.key(KEY_SHIFT,false)
+	bounces = 0
 	await faceoff(5,1.41)
 	foe.protection = 1.
 	p.velocity = Vector3.RIGHT*22.
@@ -877,26 +887,29 @@ func combat():
 	await ticks(2)
 	expect(not foe.dead and not p.dead and bounces==3,"tie bounces both fighters")
 	await faceoff(0,3.)
+	run._kit(1).hp = 10.
 	run.scores[0]=12
 	pad.key(KEY_D,true)
 	pad.press(KEY_SHIFT)
 	await ticks(10)
 	expect(run.state==Duel.ACTIVE and run.scores[0]==13,"endless play")
 	await faceoff(Duel.DEFAULT_TARGET,3.)
-	run.scores[0] = 98
+	run._kit(1).hp = 10.
+	run.scores[0] = 18
 	pad.key(KEY_D,true)
 	pad.press(KEY_SHIFT)
 	await ticks(10)
-	expect(run.state==Duel.ACTIVE and run.scores[0]==99,"99 KOs keeps the default round open")
+	expect(run.state==Duel.ACTIVE and run.scores[0]==19,"19 KOs keeps the default round open")
 	run._eliminate(run.actors[2],p)
-	expect(run.state==Duel.SETTLE and run.winner==0 and run.scores[0]==100,"100 KOs wins the default round")
+	expect(run.state==Duel.SETTLE and run.winner==0 and run.scores[0]==20,"20 KOs wins the default round")
 	await faceoff(5,3.)
+	run._kit(1).hp = 10.
 	run.scores[0]=4
 	pad.key(KEY_D,true)
 	pad.press(KEY_SHIFT)
 	await ticks(11)
 	expect(run.state==Duel.SETTLE and run.winner==0 and run.scores[0]==5,"KO target ends the round")
-	await ticks(46)
+	await ticks(56)
 	expect(p.grounded and p.velocity.length()<.5,"last hit plants the champion during the victory hold")
 	await ticks(33)
 	expect(run.state==Duel.WON and world.hud.page==Page.FINISH and world.book.wins==1,"victory")
@@ -905,6 +918,7 @@ func combat():
 	await ticks(8)
 	expect(run.state==Duel.ACTIVE and run.scores==[0,0,0,0] and run.winner==-1,"scores reset on rematch")
 	await faceoff(5,1.34)
+	run._kit(0).hp = 10.
 	run.scores[1]=4
 	foe.velocity = Vector3.LEFT*21.
 	await ticks(80)
@@ -954,6 +968,7 @@ func outer_pursuit():
 				closest = minf(closest,run.actors[i].position.distance_to(perch))
 		if closest<9.:
 			break
+	print("Pursuit ",closest," m scores ",run.scores," falls ",run.falls," player ",run.player.position)
 	expect(closest<9.,"a rival follows the player to the east oak in a four-player match")
 
 

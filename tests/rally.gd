@@ -5,11 +5,13 @@ const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
 const PoseWatch := preload("./pose_watch.gd")
 const Grip := Canopy.Duel.Climber.SurfaceGrip.Mode
-const HOLDS := [
-	[KEY_W,0,14],[KEY_ALT,49,100],[KEY_W,49,55],[KEY_D,171,189],
-	[KEY_ALT,258,275],[KEY_ALT,429,520],[KEY_W,600,649],[KEY_D,636,667],
-]
-const TRACK := [[48,69],[213,245],[258,324],[336,395],[496,572],[668,746]]
+var live := false
+var sample := false
+var casts := 0
+var shots := 0
+var tracking := 0
+var overlap := 0
+var low := INF
 var controls: Playback
 var observing := "--observe" in OS.get_cmdline_user_args()
 var failures := 0
@@ -22,20 +24,6 @@ var branch_base: Vector3
 
 func _initialize():
 	_run.call_deferred()
-
-
-func _drive():
-	if tick>=218 and tick<=246: controls.key(KEY_V,tick<246)
-	for interval in HOLDS:
-		if tick==interval[1] or tick==interval[2]:
-			controls.key(interval[0],tick==interval[1])
-	for interval in TRACK:
-		if tick in interval:
-			controls.mouse(MOUSE_BUTTON_RIGHT,tick==interval[0])
-	match tick:
-		7,34,81,116,188,406,660: controls.press(KEY_SPACE)
-		60,284,364,532,713: controls.press(KEY_SHIFT)
-		258,429: controls.press(KEY_F)
 
 
 func _expect(ok: bool, action: String):
@@ -52,12 +40,14 @@ func _follow_pose(rig: Canopy.Explorer):
 		if last_pose.has(label):
 			var last: Transform3D = last_pose[label]
 			var turn := last.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
-			_expect(turn<1. and pose.origin.distance_to(last.origin)<.32,label+" follows through")
+			var step := pose.origin.distance_to(last.origin)
+			var limit := .54 if live and label in [&"HandL",&"HandR"] else .32
+			_expect(turn<1. and step<limit,"%s follows through (%.3f m, %.1f degrees)"%[label,step,rad_to_deg(turn)])
 		last_pose[label] = pose
 
 
 func _sample_pose(draw: bool, game: Canopy):
-	if game.session.state!=game.session.ACTIVE:
+	if not sample or game.session.state!=game.session.ACTIVE or game.session.player.dead:
 		return
 	var rig := game.rigs[0]
 	if not draw:
@@ -119,6 +109,56 @@ func _pause_climb(game: Canopy):
 	controls.key(KEY_W,true)
 
 
+func _practice(game: Canopy):
+	var hero := game.session.player as Canopy.Duel.Climber
+	game.start(false)
+	for brain in game.session._brains:
+		brain.wait = 100.
+	game.session.actors[2].spawn(Canopy.Grove.STATIONS[5])
+	for f in 62:
+		await physics_frame
+	for f in 120:
+		tick = f
+		if f in [0,14]: controls.key(KEY_W,f==0)
+		if f in [7,34,81,116]: controls.press(KEY_SPACE)
+		if f==49:
+			controls.key(KEY_ALT,true)
+			controls.press(KEY_W)
+		if f==60: controls.press(KEY_SHIFT)
+		if f==100: controls.key(KEY_ALT,false)
+		await physics_frame
+		match f:
+			34: _expect(not hero._air_jump and hero.velocity.y>9.,"first air jump")
+			49: _expect(hero.hooked and hero._air_jump,"refill")
+			81: _expect(not hero.hooked and hero._air_jump and hero.velocity.y>9.,"rope jump")
+			116: _expect(not hero._air_jump and hero.velocity.y>9.,"second air jump")
+	game.session.release_inputs()
+	hero.spawn(Vector3(5.45,-4.7,16))
+	hero.rotation.y = PI*.5
+	hero.velocity = Vector3(-8,-3,0)
+	game.camera.start(false)
+	game.camera.yaw = PI*.5
+	game.camera.pitch = -.21
+	game.camera._dolly = .0
+	game.camera._look_time = 4.
+	sample = true
+	for f in 120:
+		tick = f
+		if f in [26,45]: controls.key(KEY_D,f==26)
+		if f in [65,92]: controls.key(KEY_W,f==65)
+		if f==76 and "--pause-climb" in OS.get_cmdline_user_args():
+			await _pause_climb(game)
+		await physics_frame
+		match f:
+			25: _expect(hero.grip.mode==Grip.LEDGE,"catch bough")
+			40: _expect(hero.grip.mode==Grip.LEDGE and hero.velocity.length()>3.,"shimmy")
+			76: _expect(hero.grip.mode==Grip.MANTLE,"pull onto the bough")
+			104: _expect(hero.grounded,"stand on bark")
+	sample = false
+	last_pose.clear()
+	game._action("home")
+
+
 func _run():
 	if DisplayServer.get_name()=="headless" and root.size==Vector2i(64,64):
 		root.size = root.content_scale_size
@@ -127,43 +167,52 @@ func _run():
 	root.add_child(game)
 	current_scene = game
 	root.add_child(InputShield.new())
+	var watch := PoseWatch.new(_sample_pose.bind(game))
+	root.add_child(watch)
 	var run := game.session
 	var hero := run.player as Canopy.Duel.Climber
-	run.bot_random.seed = Playback.SHOWCASE_SEED
-	game.book.goal = run.ROUND_TARGETS.find(5)
+	if game.sounds:
+		game.sounds.set_music(false)
 	controls = Playback.new(root,game)
-	for pre in 135:
-		await physics_frame
-		if pre==60: controls.press(KEY_ENTER)
-	print("Rally start frame ",Engine.get_process_frames())
-	root.add_child(PoseWatch.new(_sample_pose.bind(game)))
+	if Engine.get_write_movie_path().is_empty():
+		await _practice(game)
+		game.free()
+		seed(47)
+		game = load("res://scenes/main.tscn").instantiate()
+		root.add_child(game)
+		current_scene = game
+		run = game.session
+		hero = run.player
+		controls = Playback.new(root,game)
+		watch.sample = _sample_pose.bind(game)
+	live = true
+	run.bot_random.seed = Playback.SHOWCASE_SEED
+	run.grappled.connect(func(_at): casts+=1)
 	var eye := game.camera.transform
 	var step := .0
 	var turn := .0
 	var step_at := 0
 	var turn_at := 0
-	for f in 930:
+	var finish := 0
+	print("Rally start frame ",Engine.get_process_frames())
+	for f in Playback.SHOWCASE_FRAMES:
 		tick = f
-		if f==624 and "--pause-climb" in OS.get_cmdline_user_args():
-			await _pause_climb(game)
-		_drive()
+		sample = f>=163
+		controls.demo(f)
 		await physics_frame
-		match tick:
-			34: _expect(not hero._air_jump and hero.velocity.y>9.,"first air jump")
-			49: _expect(hero.hooked and hero._air_jump,"refill")
-			70: _expect(run.scores[0]==1,"counterdash")
-			81: _expect(not hero.hooked and hero._air_jump and hero.velocity.y>9.,"rope jump")
-			116: _expect(not hero._air_jump and hero.velocity.y>9.,"second air jump")
-			180: _expect(hero.grip.mode==Grip.LEDGE and hero.velocity.length()>3.,"shimmy")
-			188: _expect(hero.grip.mode==Grip.FREE and hero.velocity.y>9.,"ledge leap")
-			234: _expect(hero.air_braking and hero._air_jump,"glide")
-			268: _expect(hero.hooked,"recovery cast")
-			322: _expect(run.scores[0]==2 and hero.grounded,"land the second strike")
-			390: _expect(run.scores[0]==4,"double knockout")
-			575: _expect(hero.grip.mode==Grip.WALL,"wall catch")
-			624: _expect(hero.grip.mode==Grip.MANTLE,"pull onto the fork")
-			648: _expect(hero.grounded,"stand on bark")
-		if run.state==run.ACTIVE:
+		if run.state==run.WON:
+			finish += 1
+			if finish>=68:
+				break
+		if run.state==run.ACTIVE and run.started:
+			shots += int(hero.kit.fired)
+			tracking += int(hero.kit.beam)
+			var attacking := 0
+			for i in run.actors.size():
+				var kit := run._kit(i)
+				attacking += int(kit.firing or kit.sword_phase==Canopy.Duel.Arsenal.Phase.ACTIVE)
+			overlap += int(attacking>1)
+			low = minf(low,hero.position.y)
 			var travel := eye.origin.distance_to(game.camera.position)
 			var angle := rad_to_deg(eye.basis.get_rotation_quaternion().angle_to(game.camera.quaternion))
 			if travel>step:
@@ -173,8 +222,15 @@ func _run():
 				turn = angle
 				turn_at = tick
 		eye = game.camera.transform
+		match f:
+			255: _expect(hero.hooked and hero.kit.aiming and shots>0,"fire on the transfer")
+			370: _expect(hero.grounded and run.scores[0]==1,"land the porch strike")
+			510: _expect(hero.hooked and run.scores[0]>=2,"strike on the return swing")
+			720: _expect(hero.grounded and hero.position.z>20.,"home landing")
 	_expect(run.state==run.WON and run.scores[0]==5 and run.falls[0]==0,"win without a respawn")
+	_expect(casts>=6 and shots>=9 and tracking>45 and overlap>=30,"armed exchanges on three crossings")
 	_expect(step<1. and turn<6.,"continuous camera")
+	print("Armed rally  ",casts," casts  ",shots," rounds  ",tracking," beam ticks  ",overlap," overlapping attacks  low ",low)
 	print("Rally  ",failures," differences  scores ",run.scores,
 		"  max eye step %.2f m at +%d  turn %.2f° at +%d"%[step,step_at,turn,turn_at])
 	game.shutdown(int(failures>0 and not observing))

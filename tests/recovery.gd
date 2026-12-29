@@ -50,9 +50,9 @@ func start_return(at: Vector3, delay: int, stick: float, speed: float, degrees: 
 		hero.protection = .0
 	world.camera.yaw += deg_to_rad(degrees)
 	if stick==.0:
-		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	else:
-		axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+		pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
 	if delay<0:
 		forward(stick,true)
 	await impact()
@@ -120,9 +120,9 @@ func recover(at: Vector3, delay: int, stick := .0, speed := .0, degrees := .0,
 	forward(stick,false)
 	jump(stick,false)
 	if stick==.0:
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	else:
-		axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+		pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
 	expect(detached,"one jump releases the line despite a held cast")
 	return {"result":result,"sides":sides,"turn":turn,"landed":landed}
 
@@ -147,14 +147,19 @@ func escape_below(stick: float, reel := false) -> Vector3:
 					pad_button(JOY_BUTTON_RIGHT_STICK,true)
 					pad_button(JOY_BUTTON_RIGHT_STICK,false)
 				94:
-					axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+					pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
 					jump(stick,false)
 				104:
-					axis(JOY_AXIS_TRIGGER_RIGHT,1.)
-					if reel: pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
-				194: pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
+					pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
+					if reel:
+						pad_button(JOY_BUTTON_BACK,true)
+						pad_button(JOY_BUTTON_X,true)
+				194:
+					if reel:
+						pad_button(JOY_BUTTON_X,false)
+						pad_button(JOY_BUTTON_BACK,false)
 		elif f==89:
-			pad.mouse(MOUSE_BUTTON_LEFT,false)
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 			jump(stick,false)
 		elif f==90:
 			pad.key(KEY_ALT,true)
@@ -169,8 +174,8 @@ func escape_below(stick: float, reel := false) -> Vector3:
 			high = high or hero.position.y>.0
 	expect(clear and anchor.y>.0 and hero.hang_time>1.5,"keep one clear high line for 90 more ticks")
 	if stick:
-		expect(high==reel,"LB reels above deck height, RT alone hangs below")
-		axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+		expect(high==reel,"View + X reels above deck height, LB alone hangs below")
+		pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
 	else:
 		pad.key(KEY_ALT,false)
 	return anchor
@@ -283,7 +288,7 @@ func rim_stops():
 		var tap: int = test[2]
 		run.bot_random.seed = 17
 		setup_spring(LOW,Vector3(-speed,-3,0))
-		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		await impact()
 		await ticks(6)
 		pad.key(KEY_SPACE,true)
@@ -309,7 +314,7 @@ func rim_stops():
 			break
 		expect(planted,"hold a neutral landing on the rim at %.2f m/s"%speed)
 		pad.key(KEY_SPACE,false)
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 		var short_tap := await recover(LOW,delay,.0,speed,.0,tap-1)
 		var overshoot := await recover(LOW,delay,.0,speed,.0,tap+1)
 		expect(short_tap.result=="land" and overshoot.landed<0,"one tick shorter lands and one longer misses")
@@ -322,7 +327,7 @@ func approach_fork(mode: String, slack := .88532):
 	if mode!="free":
 		hero.launch_hook(Vector3(.305579,18.21974,.218018))
 		hero.reel(slack)
-		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	hero.velocity = Vector3(-.395608,-5.864524,.320496)
 	hero.air_time = .4
 
@@ -347,23 +352,20 @@ func fork_landing():
 				await physics_frame
 				planted = planted and hero.grounded and hero.velocity.is_zero_approx()
 			expect(planted and hero.hooked==(mode=="slack") and hero.rope_length==rope,"hold the fork without reeling")
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 	for delay in [0,1]:
-		for button in [KEY_E,KEY_Q,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
-			var wheel: bool = button in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]
-			var direction := -1. if button in [KEY_Q,MOUSE_BUTTON_WHEEL_UP] else 1.
+		for button in [KEY_E,KEY_Z]:
+			var direction := -1. if button==KEY_Z else 1.
 			await approach_fork("slack",2.88532)
 			var rope := hero.rope_length
 			await ticks(delay)
-			if wheel: pad.mouse(button,true)
-			else: pad.key(button,true)
+			pad.key(button,true)
 			await physics_frame
 			expect(hero.hooked and (hero.rope_length-rope)*direction>.0 and hero._landing_downhill==Vector3.ZERO
 					and hero.velocity.length()>.0,"manual reel on or after contact keeps control")
-			if wheel: pad.mouse(button,false)
-			else: pad.key(button,false)
-			pad.mouse(MOUSE_BUTTON_LEFT,false)
+			pad.key(button,false)
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func repeated_starts():

@@ -152,7 +152,6 @@ func _ribbon() -> ArrayMesh:
 func _hit_by(w: int,v: int,at: Vector3):
 	if w<0:
 		return
-	at = at.lerp(_session.actors[w].chest(),.5)
 	var drive := _session.actors[v].velocity.normalized()
 	_throw(at,drive,1.)
 	_hit.position = at

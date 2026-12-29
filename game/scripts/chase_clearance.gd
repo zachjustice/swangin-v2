@@ -18,7 +18,6 @@ var _bank := 0.
 var _fall_room := .0
 var _reset := false
 var _pulse := .0
-var _tracking := .0
 var _probe_ray := PhysicsRayQueryParameters3D.new()
 var _guard := PhysicsShapeQueryParameters3D.new()
 var _eye_guard := PhysicsShapeQueryParameters3D.new()
@@ -361,7 +360,7 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 	var dropping := not _on_line and session.player.velocity.y< -3.
 	var caught := _on_line and (session.player as Duel.Climber).hang_time<Duel.Climber.CAST_INTERVAL
 	if ((dropping or caught) and room>=MIN_AUTO_ARM and target-room<.65
-			and not session.free_look and not tracking_rival()):
+			and not session.free_look and not weapon_aim()):
 		return room
 	var value := -INF
 	var base := atan2(prev.x,prev.z)
@@ -403,7 +402,7 @@ func _dropping_past_edge(reach := distance) -> bool:
 
 
 func _can_frame_ledge() -> bool:
-	return auto_pan and not session.free_look and session.lock_index<0 and (not _manual or pitch<.0)
+	return auto_pan and not session.free_look and not weapon_aim() and (not _manual or pitch<.0)
 
 
 func _framing_ledge() -> bool:
@@ -413,5 +412,6 @@ func _framing_ledge() -> bool:
 		Duel.Climber.SurfaceGrip.Mode.LEDGE,Duel.Climber.SurfaceGrip.Mode.MANTLE]
 
 
-func tracking_rival() -> bool:
-	return not session.free_look and (session.lock_index>0 or _tracking>.0)
+func weapon_aim() -> bool:
+	var kit := session._kit(0)
+	return kit.aiming or kit.wants_fire()

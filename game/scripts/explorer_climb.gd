@@ -281,7 +281,8 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		var s := float(2*i-1)
 		var reach := _step(.5*i,.625)
 		if _suspended>.0:
-			reach = reach.lerp(_hang.hand(i),_suspended)
+			var load := 1.-smoothstep(.0,.194,mantle) if _wood else _suspended
+			reach = reach.lerp(_hang.hand(i),load)
 		_hand(rig,i,s,lip,reach,dt)
 		_foot(rig,i,s,crown,_step(.5*(1-i)-.218,step_height),breath,dt)
 
@@ -364,7 +365,7 @@ func extend(i: int, shoulder: Vector3, span: float) -> Vector3:
 
 
 func _palm_turn(i: int) -> float:
-	return smoothstep(.135,.45,mantle) if _wood and i==1 else .0
+	return smoothstep(.264,.499,mantle) if _wood and i==1 else .0
 
 
 func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, dt := .0):
@@ -514,7 +515,7 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 	var upper_pose := start.slerp(clavicle.inverse()*arm,load)
 	if _wood and i==1 and release>.0:
 		var outward := (clavicle.inverse()*Vector3(1,3,3)).normalized()
-		upper_pose = upper_pose.rotated(outward,.81*sin(PI*release))
+		upper_pose = upper_pose.rotated(outward,.932*sin(PI*release))
 	return [upper_pose,elbow.slerp(arm.inverse()*lower,load),
 			palm.slerp(lower.inverse()*wrist.basis,load)]
 

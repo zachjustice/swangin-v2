@@ -8,7 +8,7 @@ const Duel := preload("res://scripts/duel.gd")
 const Interface := preload("res://scripts/field_ui.gd")
 const PLANAR := Vector3(1,0,1)
 const TEAMS := Interface.TEAM
-const DIRECTIONS := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_Q]
+const DIRECTIONS := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_Z]
 var scene: Main
 var duel: Duel
 var controls: Controls
@@ -128,6 +128,7 @@ func _play():
 	duel.bot_random.seed = random_seed
 	controls = Controls.new(root,scene)
 	duel.scored.connect(_score)
+	duel.rammed.connect(_rammed)
 	duel.restored.connect(_restore)
 	duel.grappled.connect(_grappled)
 	duel.dashed.connect(_dash)
@@ -143,19 +144,25 @@ func _play():
 		return
 	var label: String = Interface.DIFFICULTY[mode]
 	print("BOUT ",label," seed=",random_seed," order=",TEAMS,
-			" controls=Alt+W, Alt+F, LMB swing, mouse aim, RMB track, WASD, Space jump, Shift dash, Q reel")
+			" controls=Alt+W, Alt+F, Mouse 4 swing, LMB fire, mouse aim, RMB shoulder, WASD, Space jump, Shift dash, Z reel")
 	home = scene.arena.spawn_points[2]
+	physics_frame.connect(_observe_brake)
 	for tick in seconds*60:
 		if duel.state!=Duel.ACTIVE:
 			break
 		if not player.dead:
-			_check_brake()
 			if tick%3==0:
 				_decide()
+			var shooting := phase==Phase.GUARD and player.grounded
+			if not check_brake:
+				shooting = phase==Phase.GUARD or (phase==Phase.SWING and player.hooked)
+				if arena=="play" and phase==Phase.APPROACH and player.position.y>=.0:
+					shooting = true
+			controls.engage(shooting,.17 if check_brake else .11)
 			if trace and tick%30==0:
 				_status()
-			_sample_brake()
 		await process_frame
+	physics_frame.disconnect(_observe_brake)
 	for tick in 120:
 		if duel.state!=Duel.SETTLE:
 			break
@@ -200,16 +207,20 @@ func _status():
 			others.append("%s %s"%[TEAMS[i],other.position.snapped(Vector3.ONE)])
 	print("%6.2f %s "%[duel.elapsed,Phase.keys()[phase]],player.position.snapped(Vector3.ONE*.1),
 			" v",player.velocity.snapped(Vector3.ONE*.1)," g",player.grounded," h",player.hooked,
-			" lock",duel.lock_index," cam",snappedf(scene.camera.rotation.y,.1)," ",others)
+			" aim",lock," cam",snappedf(scene.camera.rotation.y,.1)," ",others)
+
+
+func _rammed(w: Duel.Actor,_v: Duel.Actor):
+	if w==player:
+		last_hit = duel.elapsed
+		sampled_velocity = Vector3.ZERO
 
 
 func _score(w: int,v: int,at: Vector3):
-	if w==0:
-		last_hit = duel.elapsed
-		sampled_velocity = Vector3.ZERO
 	if w==0 or v==0:
 		last_contact = duel.elapsed
 	if v==0:
+		controls.engage(false)
 		_release_cast()
 		misses += int(w<0)
 		hits += int(w>0)
@@ -239,7 +250,11 @@ func _restore(index: int):
 		_enter(Phase.GUARD)
 
 
-func _sample_brake():
+func _observe_brake():
+	if player.dead or duel.state!=Duel.ACTIVE:
+		sampled_velocity = Vector3.ZERO
+		return
+	_check_brake()
 	sampled_velocity = Vector3.ZERO
 	if duel.elapsed-last_hit>.47 or player.grounded or player.hooked or grapple:
 		return
@@ -272,10 +287,11 @@ func _check_brake():
 
 func _buttons(swing: bool,tracking: bool):
 	if grapple!=swing:
-		controls.mouse(MOUSE_BUTTON_LEFT,swing)
+		controls.mouse(MOUSE_BUTTON_XBUTTON1,swing)
 		grapple = swing
 	if lock!=tracking:
-		controls.mouse(MOUSE_BUTTON_RIGHT,tracking)
+		if check_brake:
+			controls.mouse(MOUSE_BUTTON_RIGHT,tracking)
 		lock = tracking
 		tracks += int(lock)
 		last_lock = duel.elapsed
@@ -288,7 +304,7 @@ func _move(wish: Vector3,wind := false):
 		var key: Key = DIRECTIONS[i]
 		if active[i]!=keys.get(key,false):
 			controls.key(key,active[i])
-			if key==KEY_Q and active[i]:
+			if key==KEY_Z and active[i]:
 				reels += 1
 			keys[key] = active[i]
 
@@ -409,7 +425,7 @@ func _intercept() -> bool:
 		_buttons(false,false)
 		return false
 	_buttons(false,true)
-	if duel.lock_index!=target or gap.length()>9.8:
+	if ahead<.93 or gap.length()>9.8:
 		return false
 	if absf(gap.y)>.9 and not rival.grounded and (rival.velocity.y-player.velocity.y)*gap.y>0.:
 		return false
@@ -463,7 +479,7 @@ func _guard():
 			return
 	var incoming := duel.incoming
 	if incoming>0 and duel.threat(incoming)>.0 and player.grounded and player.dash_cooldown<=0.:
-		_buttons(false,duel.lock_index==incoming)
+		_buttons(false,opponent==incoming)
 		_move(duel.actors[incoming].position-player.position)
 		controls.press(KEY_SHIFT)
 		return
@@ -504,17 +520,18 @@ func _guard():
 	var line := other.position-player.position
 	var flat := (line*PLANAR).normalized()
 	var facing := -scene.camera.basis.z.dot(flat)
-	_face(line,clampf(atan2(line.y,line.length()),-.22,.42))
-	var want_lock := (duel.lock_index<1 or duel.lock_index==opponent) and facing>.70
+	if check_brake:
+		_face(line,clampf(atan2(line.y,line.length()),-.22,.42))
+	var want_lock := facing>.70
 	want_lock = want_lock and line.length()<16 and (lock or duel.elapsed>last_lock+.33)
 	_buttons(false,want_lock)
-	if (duel.lock_index==opponent and player.dash_cooldown>.0 and not player.grounded
+	if (want_lock and player.dash_cooldown>.0 and not player.grounded
 			and speed.length()>player.run_speed and speed.dot(line)>.0):
 		_move(Vector3.ZERO)
 		return
 	var eta := clampf(line.length()/maxf(10.,24.-other.velocity.dot(flat)),0.,.57)
 	var height := line.y if other.grounded else line.y+eta*(other.velocity.y-10.5*eta)
-	if (duel.lock_index==opponent and player.dash_cooldown<=0 and line.length()<10.2
+	if (want_lock and player.dash_cooldown<=0 and line.length()<10.2
 			and facing>.72 and height> -1.0 and height<2.20 and other.protection<eta
 			and line.y<3.6 and (line*PLANAR).length()>1.0 and player.grounded):
 		_move(Vector3.ZERO)

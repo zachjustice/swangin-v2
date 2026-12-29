@@ -146,6 +146,9 @@ var _style := 0.0
 var _stance := Vector3(.161,.094,.18)
 var _carriage := Vector3(-.15,.231,.27)
 var _steps := 0
+var _leg_hit := .0
+var _pain := .0
+var _resolve := .0
 var _alarm := 0.0
 var _drop := 0.0
 var _spin := Vector3.ZERO
@@ -340,7 +343,7 @@ func _present_pose() -> void:
 		skeleton.set_bone_pose(i,_pose_from[i].interpolate_with(_pose_to[i],t))
 
 
-func _gaze(chest: Transform3D, hang: float, dt: float):
+func _gaze(chest: Transform3D, hang: float, dt: float, aim := Vector3.INF):
 	var look := Vector3(0,-_pivot.lag*.58,0)
 	var eye_line := _pivot.threat if _pivot.threat.is_finite() else focus
 	if eye_line.is_finite() or actor.hooked:
@@ -399,7 +402,12 @@ func _gaze(chest: Transform3D, hang: float, dt: float):
 	look.y -= .22*_leap.recoil.x
 	look.z += .16*_leap.recoil.z
 	look *= 1-smoothstep(0,.12,_fall)
-	_look = look if _first else _pivot.follow_point(_look,look,dt)
+	if aim.is_finite():
+		look = aim
+		_look = aim if _first else _look.lerp(aim,1.-exp(-29.*dt))
+		hang = .0
+	else:
+		_look = look if _first else _pivot.follow_point(_look,look,dt)
 	var gaze := _look
 	if _climb.weight>.0:
 		gaze.x = minf(gaze.x,chest.basis.get_euler().x+.93)
@@ -449,6 +457,9 @@ func _expression(look: Vector3, hang: float, dt: float):
 	elif celebrating:
 		joy += _portrait.warmth
 		blink = _portrait.lids
+	blink = maxf(blink,.73*_pain)
+	effort = maxf(effort,maxf(_resolve,.88*_pain))
+	dazed = maxf(dazed,.36*_pain)
 	_joy = minf(1,joy) if _first else lerpf(_joy,minf(1,joy),1-exp(-10*dt))
 	_effort = lerpf(_effort,effort,1-exp(-11*dt))
 	blink *= (1-_alarm)*(1-dazed)
@@ -479,7 +490,7 @@ func _expression(look: Vector3, hang: float, dt: float):
 		_angles("Brow"+LABEL[i],Vector3(0,0,s*roll),UP*rise)
 
 
-func _secondary(wind: float, hang: float, dt: float):
+func _secondary(wind: float, hang: float, dt: float, mounted := false):
 	var wave := sin(_clock*5.4)+.34*sin(_clock*9.2)
 	var bob := _gait.pace*(1.-_flight)*cos(_gait.phase*TAU*2)
 	var load := clampf(_inertia.y*.005,-.18,.24)
@@ -516,6 +527,12 @@ func _secondary(wind: float, hang: float, dt: float):
 	if _vertical.weight>.0:
 		turn = lerpf(turn,_vertical.tail.y,_vertical.weight)
 		pitch = lerpf(pitch,_vertical.tail.x,_vertical.weight)
+	if mounted:
+		var rack := _frames[_bones.Chest]*Vector3(.0,-.36,.34)
+		var lane := _frames[_bones.Hip].affine_inverse()*rack-_rest[_bones.Tail]
+		var heading := clampf(atan2(lane.x,lane.z)-.27,-.89,.59)
+		turn = lerpf(turn,heading,.86-.37*_flight)
+		pitch += .205*(1.-.42*_flight)
 	var root := _tail.follow(Vector3(pitch,turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
 	_angles("Tail",root)

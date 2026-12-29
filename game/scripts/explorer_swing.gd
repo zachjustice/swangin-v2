@@ -18,6 +18,8 @@ var _back := Spring.new()
 var _drift := Spring.new()
 var _momentum := .0
 var _sway := .0
+var _course := Vector3.FORWARD
+var across := .0
 var _follow_course := false
 var yaw := .0
 var weight := .0
@@ -49,6 +51,8 @@ func _reset_flight():
 	_back.angle = REST
 	_momentum = .0
 	_sway = .0
+	_course = Vector3.FORWARD
+	across = .0
 	_follow_course = false
 	yaw = .0
 	weight = .0
@@ -134,6 +138,10 @@ func _swing(actor: Actor, frame: Basis, span: Vector3, taut: float, lead: float,
 	var travel := frame.inverse()*drift
 	_sway = clampf(travel.x,-1.,1.)
 	var forward := clampf(travel.z,-1.,1.)
+	if actor is Climber and actor.kit.enabled:
+		_course = -travel.normalized()
+		var turning := (1.-smoothstep(-.39,.82,forward))*smoothstep(7.,18.,speed)
+		across = move_toward(across,turning,dt*7.)
 	var descent := smoothstep(.0,.83,-phase)*intensity*smoothstep(.0,2.5,speed)
 	load = move_toward(load,descent,dt*9./weight)
 	rise = lerpf(rise,smoothstep(.03,.73,phase)*intensity,1.-exp(-16.*dt*catch))
@@ -254,6 +262,18 @@ func ankle(at: Vector3, side: float, leading: bool, origin: Vector3) -> Vector3:
 	var boot := at.lerp(target,smoothstep(.0,1.,weight))
 	boot = boot.lerp(Vector3(side*.315,.425,-.33 if leading else -.102),brace)
 	return boot.lerp(landing_step(side,leading),landing)
+
+
+func trailing(side: float, leading: bool) -> Vector3:
+	var outside := side*_course.x
+	var front := lerpf(float(leading),float(outside>.0),smoothstep(.18,.76,absf(outside)))
+	var angle := -.2-.57*load+.64*rise+lerpf(-.135,.2,front)
+	var bend := lerpf(.64+.34*front,1.45+.47*front,rise)
+	return (Vector3.DOWN*cos(angle)+_course*sin(angle))*(.843*cos(.5*bend))
+
+
+func knee_turn() -> float:
+	return -.74*_course.x
 
 
 func pitch(original: float, leading: bool) -> float:

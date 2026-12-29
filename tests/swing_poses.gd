@@ -72,6 +72,13 @@ func _on_bark(boot: Transform3D) -> bool:
 	return true
 
 
+func _prepare():
+	await super()
+	if route=="crossing" and return_shift>0:
+		for i in range(1,4):
+			world.session._kit(i).hp = 12.
+
+
 func _observe(f: int):
 	super(f)
 	if f==LENGTHS[route]-1 and not failed:
@@ -209,7 +216,7 @@ func _run(name: String, skin: String, frames: int):
 		print(route," low ",low)
 	for key in [KEY_W,KEY_ALT,KEY_E,KEY_A,KEY_D,KEY_SPACE]:
 		pad.key(key,false)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func _regrab(cast: int):
@@ -220,7 +227,7 @@ func _regrab(cast: int):
 	var last := {}
 	for f in 58:
 		if f==0 or f==cast: pad.key(KEY_W,f==0)
-		if f in [cast,cast+10,45]: pad.mouse(MOUSE_BUTTON_LEFT,f==cast or f==45)
+		if f in [cast,cast+10,45]: pad.mouse(MOUSE_BUTTON_XBUTTON1,f==cast or f==45)
 		await physics_frame
 		if f<cast: continue
 		_expect(hero.hooked==(f<cast+10 or f>=45),"missed the quick release or second cast at %d"%f)
@@ -235,7 +242,7 @@ func _regrab(cast: int):
 			if last.has(key):
 				_expect(at.distance_to(last[key])<.18,"restarted the running launch on recast at %d"%f)
 			last[key] = at
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func _loaded_transfer(tick: int, key: Key):
@@ -270,7 +277,7 @@ func _loaded_transfer(tick: int, key: Key):
 		previous = wrist
 	_expect(worst<.20,"supporting hand jumped %.3f m on %s at %d"%[worst,OS.get_keycode_string(key),tick])
 	pad.key(KEY_ALT,false)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func _graze():
@@ -293,7 +300,7 @@ func _graze():
 			last[key] = at
 	_expect(touched and not hero.grounded,"no rising contact")
 	world.session._eliminate(hero,null)
-	for f in 120:
+	for f in 182:
 		await physics_frame
 		if not hero.dead: break
 	_expect(not hero.dead and not hero.ragdoll_active,"did not return")
@@ -446,8 +453,8 @@ func _play():
 	await _run("release","raccoon",125)
 	await _run("low","raccoon",90)
 	await _loaded_transfer(63,KEY_E)
-	await _loaded_transfer(65,KEY_Q)
-	await _loaded_transfer(70,KEY_R)
+	await _loaded_transfer(65,KEY_Z)
+	await _loaded_transfer(70,KEY_T)
 	await _run("blue","panda",72)
 	await _run("fast","bear",62)
 	await _run("left","squirrel",97)
@@ -463,3 +470,7 @@ func _play():
 	await _response()
 	print("Swing poses  ",failures," failures")
 	world.shutdown(1 if failed else 0)
+
+
+func _unarmed() -> bool:
+	return true

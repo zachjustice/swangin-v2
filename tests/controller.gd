@@ -102,10 +102,10 @@ func menus_and_intro():
 	await ticks(28)
 	expect(world.arena is Canopy.Violet and hud.page == PAGE.PLAY and not run.started, "open Violet Reach with a gamepad")
 	expect(world.rigs[0].species == "fox" and run.target > 0, "keep the selected ranger in an arena match")
-	axis(JOY_AXIS_TRIGGER_RIGHT, 1.)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(14)
-	expect(run.player.hooked and run.player.anchor.y > 14., "trigger reaches the Violet Reach bough")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
+	expect(run.player.hooked and run.player.anchor.y > 14., "LB reaches the Violet Reach bough")
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 	tap(JOY_BUTTON_START)
 	select("home")
 	await ticks(10)
@@ -200,9 +200,10 @@ func menus_and_intro():
 	expect(world.book.fullscreen, "display mode selector")
 	select("fullscreen")
 	select("difficulty")
-	expect(Canopy.Duel.ROUND_TARGETS[world.book.goal] == 100, "long round by default")
-	select("goal")
-	select("goal")
+	expect(Canopy.Duel.ROUND_TARGETS[world.book.goal] == 20, "first to 20 by default")
+	for expected in [100,0,5,10]:
+		select("goal")
+		expect(Canopy.Duel.ROUND_TARGETS[world.book.goal]==expected,"cycle to %s KOs"%expected)
 	select("assist")
 	expect(
 		world.book.challenge == 2 and world.book.goal == 1 and not run.aim_help, "match settings"
@@ -274,7 +275,7 @@ func sticks_and_actions():
 	await ticks(2)
 	expect(run.player.velocity.y > 5., "short jump press")
 	axis(JOY_AXIS_LEFT_X, -.38)
-	tap(JOY_BUTTON_X)
+	tap(JOY_BUTTON_LEFT_STICK)
 	await ticks(2)
 	expect(run.player.velocity.x < -15. and run.player.dash_cooldown > .7, "full directional dash")
 	axis(JOY_AXIS_LEFT_X, .0)
@@ -396,7 +397,7 @@ func brake_and_pause():
 
 func hold_dive(use_pad: bool, down: bool):
 	if use_pad:
-		button(JOY_BUTTON_LEFT_STICK, down)
+		button(JOY_BUTTON_RIGHT_SHOULDER, down)
 	else:
 		physical(KEY_X, down)
 
@@ -405,7 +406,7 @@ func dive_and_pause():
 	await restart()
 	var hero := run.player as Canopy.Duel.Climber
 	for use_pad in [false, true]:
-		var key := "Left Stick" if use_pad else "X"
+		var key := "RB" if use_pad else "X"
 		hero.spawn(Vector3(30., 50., 1.))
 		hero.velocity = Vector3.UP * 2.
 		hold_dive(use_pad, true)
@@ -448,7 +449,7 @@ func paused_rope_jump():
 		var short_jump := .0
 		for action in ["release","pause release","pause hold"]:
 			await restart()
-			axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+			button(JOY_BUTTON_LEFT_SHOULDER,true)
 			await ticks(48)
 			expect(hero.hooked,"swing before pausing")
 			if use_pad: button(JOY_BUTTON_A,true)
@@ -459,7 +460,7 @@ func paused_rope_jump():
 				if use_pad: button(JOY_BUTTON_A,false)
 				else: physical(KEY_SPACE,false)
 			if action!="release": tap(JOY_BUTTON_START)
-			axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+			button(JOY_BUTTON_LEFT_SHOULDER,false)
 			await ticks(1)
 			match action:
 				"release": short_jump = hero.velocity.y
@@ -473,19 +474,19 @@ func paused_rope_jump():
 
 func steer_swing():
 	await restart()
-	axis(JOY_AXIS_TRIGGER_RIGHT, 1.)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(40)
 	var anchor := run.player.anchor
 	axis(JOY_AXIS_RIGHT_X, 1.)
 	await ticks(12)
 	axis(JOY_AXIS_RIGHT_X, .0)
 	expect(run.player.hooked and run.player.anchor == anchor and run.player.velocity.x > 6.,
-			"turn a swing with only the right stick and trigger")
+			"turn a swing with only the right stick and LB")
 	axis(JOY_AXIS_LEFT_Y, 1.)
 	await ticks(8)
 	var hero := run.player as Canopy.Duel.Climber
 	expect(hero.hooked and not hero.air_braking and hero.anchor==anchor and hero._steer.length()>.95,
-			"pull back to steer on RT")
+			"pull back to steer on LB")
 	axis(JOY_AXIS_LEFT_Y, .0)
 	button(JOY_BUTTON_B, true)
 	await ticks(3)
@@ -494,9 +495,9 @@ func steer_swing():
 	button(JOY_BUTTON_B, false)
 	button(JOY_BUTTON_A, true)
 	await ticks(3)
-	axis(JOY_AXIS_TRIGGER_RIGHT, .94)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(4)
-	expect(not hero.hooked and hero.velocity.y>10. and not pad.swing, "A jumps clear of a held trigger")
+	expect(not hero.hooked and hero.velocity.y>10. and not pad.swing, "A jumps clear of a held shoulder button")
 	button(JOY_BUTTON_A, false)
 	axis(JOY_AXIS_RIGHT_X, -1.)
 	for i in 20:
@@ -505,41 +506,39 @@ func steer_swing():
 			break
 	axis(JOY_AXIS_RIGHT_X, .0)
 	expect(run.can_grapple and not hero.hooked, "a new target waits for a fresh press")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
-	axis(JOY_AXIS_TRIGGER_RIGHT, 1.)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(2)
-	expect(hero.hooked and pad.swing, "squeeze again for a fresh rope")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
+	expect(hero.hooked and pad.swing, "press again for a fresh rope")
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 
 
 func grapple_and_pause():
 	await restart()
-	axis(JOY_AXIS_TRIGGER_RIGHT, .26)
-	await ticks(3)
-	expect(not run.player.hooked, "trigger threshold")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .77)
+	var hero := run.player as Canopy.Duel.Climber
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(9)
-	var grip := run.bark_grip(run.player.chest(),run.player.anchor)
-	expect(run.player.hooked and grip.is_finite() and grip.y>9., "trigger catches a high bough")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .24)
-	expect(pad.swing, "trigger hysteresis")
-	var rope := run.player.rope_length
-	button(JOY_BUTTON_LEFT_SHOULDER, true)
+	var grip := run.bark_grip(hero.chest(),hero.anchor)
+	expect(hero.hooked and grip.is_finite() and grip.y>9., "LB catches a high bough")
+	var rope := hero.rope_length
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_X,true)
 	await ticks(5)
-	expect(run.player.rope_length < rope, "reel in")
-	rope = run.player.rope_length
-	button(JOY_BUTTON_RIGHT_SHOULDER, true)
-	expect(pad.wind == .0, "opposing shoulders cancel")
-	button(JOY_BUTTON_LEFT_SHOULDER, false)
+	expect(hero.rope_length < rope and not pad.scores, "View + X reels in without hiding play")
+	rope = hero.rope_length
+	button(JOY_BUTTON_B,true)
+	expect(pad.wind == .0 and not pad.brake_held, "opposing reel controls cancel")
+	button(JOY_BUTTON_X,false)
 	await ticks(5)
-	button(JOY_BUTTON_RIGHT_SHOULDER, false)
-	expect(run.player.rope_length > rope and pad.wind == .0, "pay out")
+	button(JOY_BUTTON_B,false)
+	button(JOY_BUTTON_BACK,false)
+	expect(hero.rope_length > rope and pad.wind == .0, "pay out")
 	axis(JOY_AXIS_TRIGGER_LEFT, .85)
 	await ticks(3)
-	expect(run.lock_index > 0, "hold rival tracking")
+	expect(hero.kit.aiming, "LT aims over the shoulder")
 	axis(JOY_AXIS_TRIGGER_LEFT, .0)
 	await ticks(2)
-	expect(run.lock_index == -1, "stop tracking")
+	expect(not hero.kit.aiming, "release LT")
 	button(JOY_BUTTON_BACK, true)
 	expect(pad.scores, "hold standings")
 	button(JOY_BUTTON_X, true)
@@ -555,17 +554,17 @@ func grapple_and_pause():
 	expect(hud.page == PAGE.PAUSE and paused, "guide returns to pause")
 	tap(JOY_BUTTON_START)
 	await ticks(3)
-	expect(not paused and run.player.hooked, "uninterrupted trigger survives pause")
+	expect(not paused and run.player.hooked, "uninterrupted shoulder button survives pause")
 	expect(run.player.dash_cooldown == .0, "no queued dash on resume")
 	tap(JOY_BUTTON_START)
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
-	axis(JOY_AXIS_TRIGGER_RIGHT, 1.)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	axis(JOY_AXIS_LEFT_Y, -.82)
 	tap(JOY_BUTTON_B)
 	await ticks(3)
 	expect(not run.player.hooked and not pad.swing, "pause release and re-press cannot rehook")
 	expect(pad.move == Vector3.ZERO, "pause navigation never runs")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 	axis(JOY_AXIS_LEFT_Y, .0)
 	tap(JOY_BUTTON_START)
 	select("retry")
@@ -573,25 +572,79 @@ func grapple_and_pause():
 	expect(not paused and not run.started and run.player.grounded, "clean retry")
 
 
+func quick_cast_and_pause():
+	var hero := run.player as Canopy.Duel.Climber
+	var casts := []
+	var record := func(point): casts.append(point)
+	run.grappled.connect(record)
+	for action in ["hold","release","repress","disconnect","keyboard"]:
+		await restart()
+		casts.clear()
+		button(JOY_BUTTON_BACK,true)
+		button(JOY_BUTTON_RIGHT_SHOULDER,true)
+		button(JOY_BUTTON_BACK,false)
+		await ticks(3)
+		expect(hero.hooked and run.quick_hook and casts.size()==1,"quick cast before pause")
+		var anchor := hero.anchor
+		var age := hero.hang_time
+		if action=="keyboard":
+			physical(KEY_ALT,true)
+		tap(JOY_BUTTON_START)
+		select("guide")
+		match action:
+			"release","repress","keyboard":
+				button(JOY_BUTTON_RIGHT_SHOULDER,false)
+				if action=="repress":
+					button(JOY_BUTTON_RIGHT_SHOULDER,true)
+			"disconnect":
+				Input.joy_connection_changed.emit(device,false)
+				Input.joy_connection_changed.emit(device,true)
+		tap(JOY_BUTTON_B)
+		tap(JOY_BUTTON_START)
+		await ticks(3)
+		if action in ["hold","keyboard"]:
+			expect(hero.hooked and run.quick_hook and run.quick_key==KEY_W and hero.anchor==anchor
+					and hero.hang_time>age,action+" keeps the same quick cast through pause")
+		else:
+			expect(not hero.hooked and not run.quick_hook,action+" drops the paused quick cast")
+		expect(not paused and casts.size()==1 and not pad.dive_held,action+" resumes without recasting or diving")
+		if action=="keyboard":
+			physical(KEY_ALT,false)
+		button(JOY_BUTTON_RIGHT_SHOULDER,false)
+		await ticks(2)
+		expect(not hero.hooked and not run._quick_held,action+" releases the last quick cast input")
+	await restart()
+	casts.clear()
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_RIGHT_SHOULDER,true)
+	button(JOY_BUTTON_BACK,false)
+	tap(JOY_BUTTON_START)
+	tap(JOY_BUTTON_START)
+	await ticks(3)
+	expect(casts.is_empty() and not hero.hooked and not run._quick_held,"pause discards a pending quick cast")
+	button(JOY_BUTTON_RIGHT_SHOULDER,false)
+	run.grappled.disconnect(record)
+
+
 func simultaneous_bindings():
-	axis(JOY_AXIS_TRIGGER_RIGHT, 1.)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(4)
 	keyboard.key(KEY_F, true)
-	axis(JOY_AXIS_TRIGGER_RIGHT, .1)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 	await ticks(3)
-	expect(run.player.hooked, "keyboard hold survives RT release")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .95)
+	expect(run.player.hooked, "keyboard hold survives LB release")
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	keyboard.key(KEY_F, false)
 	await ticks(2)
-	expect(run.player.hooked, "RT survives keyboard release")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
+	expect(run.player.hooked, "LB survives keyboard release")
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 	await ticks(2)
 	expect(not run.player.hooked, "last grapple binding releases")
 	keyboard.mouse(MOUSE_BUTTON_RIGHT, true)
 	axis(JOY_AXIS_TRIGGER_LEFT, .9)
 	axis(JOY_AXIS_TRIGGER_LEFT, .0)
 	await ticks(2)
-	expect(run.lock_index > 0 and run.lock_key, "mouse lock survives trigger release")
+	expect(run._kit(0).aiming, "mouse aim survives trigger release")
 	keyboard.mouse(MOUSE_BUTTON_RIGHT, false)
 	keyboard.key(KEY_TAB, true)
 	tap(JOY_BUTTON_BACK)
@@ -616,58 +669,142 @@ func recover():
 	run.nearest_pad = 4
 	world.camera._dolly = .0
 	world.camera._focus = p.position
-	axis(JOY_AXIS_TRIGGER_RIGHT, .95)
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(5)
-	expect(run.low_grip>.0 and hud._recover_time>.0, "prompt appears as the trigger catches an underslung line")
-	expect(hud._grip_label(hud._using_pad()) == "RT", "controller prompt matches the grapple trigger")
+	expect(run.low_grip>.0 and hud._recover_time>.0, "prompt appears as the shoulder button catches an underslung line")
+	expect(hud._grip_label(hud._using_pad()) == "LB", "controller prompt matches the grapple shoulder button")
 	tap(JOY_BUTTON_RIGHT_STICK)
 	await ticks(4)
 	expect(run.finding_grip() and p.hooked, "stick click targets a high grip before releasing")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 	await ticks(10)
-	expect(run.finding_grip() and not p.hooked, "trigger release keeps the high target in view")
-	axis(JOY_AXIS_TRIGGER_RIGHT, .98)
-	button(JOY_BUTTON_LEFT_SHOULDER, true)
+	expect(run.finding_grip() and not p.hooked, "shoulder button release keeps the high target in view")
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_X,true)
 	await ticks(12)
 	expect(p.hooked and p.anchor.y>3. and run.low_grip==.0, "recast takes the high grip")
-	button(JOY_BUTTON_LEFT_SHOULDER, false)
-	axis(JOY_AXIS_TRIGGER_RIGHT, .0)
+	button(JOY_BUTTON_X,false)
+	button(JOY_BUTTON_BACK,false)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
 	await ticks(3)
 	keyboard.key(KEY_F, true)
 	keyboard.key(KEY_F, false)
 	expect(hud._grip_label(hud._using_pad()) == "F", "recast remembers a keyboard grip after release")
-	keyboard.mouse(MOUSE_BUTTON_LEFT, true)
-	keyboard.mouse(MOUSE_BUTTON_LEFT, false)
-	expect(hud._grip_label(hud._using_pad()) == "LMB", "recast switches to the mouse")
+	keyboard.mouse(MOUSE_BUTTON_XBUTTON1, true)
+	keyboard.mouse(MOUSE_BUTTON_XBUTTON1, false)
+	expect(hud._grip_label(hud._using_pad()) == "MOUSE 4", "recast switches to the mouse")
 
 
 func deliberate_reset():
 	await restart()
-	button(JOY_BUTTON_Y, true)
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_Y,true)
 	await ticks(35)
 	expect(pad.reset_fraction > .45 and not run.player.dead, "visible reset hold")
-	button(JOY_BUTTON_Y, false)
+	button(JOY_BUTTON_Y,false)
+	button(JOY_BUTTON_BACK,false)
 	await ticks(31)
 	expect(pad.reset_fraction == .0 and run.falls[0] == 0, "short reset cancels")
-	button(JOY_BUTTON_Y, true)
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_Y,true)
 	await ticks(48)
 	tap(JOY_BUTTON_START)
 	await ticks(26)
 	tap(JOY_BUTTON_START)
 	await ticks(25)
 	expect(not run.player.dead and pad.reset_fraction == .0, "pause cancels reset")
-	button(JOY_BUTTON_Y, false)
-	button(JOY_BUTTON_Y, true)
+	button(JOY_BUTTON_Y,false)
+	button(JOY_BUTTON_BACK,false)
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_Y,true)
 	await ticks(62)
 	expect(run.player.dead and run.falls[0] == 1 and run.recalled, "one deliberate recall")
-	button(JOY_BUTTON_BACK, true)
+	button(JOY_BUTTON_BACK,false)
+	button(JOY_BUTTON_BACK,true)
 	expect(pad.scores, "standings available during a fall")
-	await ticks(173)
+	await ticks(185)
 	expect(not run.player.dead and run.falls[0] == 1, "held reset cannot repeat across respawn")
 	expect(pad.scores, "standings hold survives respawn")
 	button(JOY_BUTTON_BACK, false)
 	expect(not pad.scores, "release standings after respawn")
-	button(JOY_BUTTON_Y, false)
+	button(JOY_BUTTON_Y,false)
+	button(JOY_BUTTON_BACK,false)
+
+
+func weapon_controls():
+	await restart()
+	var hero := run.player as Canopy.Duel.Climber
+	var kit := hero.kit
+	axis(JOY_AXIS_TRIGGER_RIGHT,.26)
+	await ticks(3)
+	expect(kit.loaded==30 and not run.started, "trigger threshold")
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
+	axis(JOY_AXIS_TRIGGER_LEFT,.85)
+	axis(JOY_AXIS_TRIGGER_RIGHT,.8)
+	await ticks(4)
+	var anchor := hero.anchor
+	expect(hero.hooked and kit.aiming and kit.loaded==29, "grapple, aim and fire independently")
+	axis(JOY_AXIS_TRIGGER_RIGHT,.24)
+	await ticks(5)
+	expect(kit.loaded==28 and kit.wants_fire(), "trigger hysteresis")
+	keyboard.mouse(MOUSE_BUTTON_LEFT,true)
+	axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+	await ticks(6)
+	expect(kit.loaded==27 and kit.wants_fire(), "mouse fire survives trigger release")
+	keyboard.mouse(MOUSE_BUTTON_LEFT,false)
+	axis(JOY_AXIS_RIGHT_X,1.)
+	await ticks(37)
+	axis(JOY_AXIS_RIGHT_X,.0)
+	expect(kit.loaded==27 and not kit.wants_fire() and kit.aiming, "release stops fire and keeps aim")
+	expect(hero.hooked and hero.anchor==anchor and hero.swing_turn==.0 and
+			absf(angle_difference(world.camera.yaw,hero.rotation.y))>2.5,"look backward without turning the course")
+	axis(JOY_AXIS_TRIGGER_LEFT,.0)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
+	await restart()
+	kit = hero.kit
+	for pair in [[JOY_BUTTON_DPAD_UP,1],[JOY_BUTTON_DPAD_RIGHT,2],[JOY_BUTTON_DPAD_DOWN,1],
+			[JOY_BUTTON_DPAD_LEFT,0],[JOY_BUTTON_Y,1]]:
+		tap(pair[0])
+		await ticks(11)
+		expect(kit.switch_left>.0 and kit.weapon!=pair[1], "stow before draw")
+		await ticks(14)
+		expect(kit.switch_left==.0 and kit.weapon==pair[1], "direct, previous and cycle buttons")
+	tap(JOY_BUTTON_DPAD_LEFT)
+	await ticks(25)
+	kit.loaded = 7
+	tap(JOY_BUTTON_X)
+	await ticks(1)
+	expect(kit.reload_left>1.7 and hero.dash_cooldown==.0, "X reloads without dashing")
+	button(JOY_BUTTON_LEFT_STICK,true)
+	await ticks(1)
+	expect(hero.dash_cooldown>.8 and pad.sprint_held, "LS dashes on press")
+	button(JOY_BUTTON_LEFT_STICK,false)
+	await restart()
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_RIGHT_SHOULDER,true)
+	button(JOY_BUTTON_BACK,false)
+	await ticks(3)
+	expect(hero.hooked and run.quick_hook and run.quick_key==KEY_W and not pad.dive_held,
+			"quick cast by pad leaves dive off")
+	button(JOY_BUTTON_RIGHT_SHOULDER,false)
+	await ticks(1)
+	expect(not hero.hooked and not run.quick_hook, "release quick cast")
+	await restart()
+	tap(JOY_BUTTON_START)
+	select("options")
+	select("bindings")
+	select("reload")
+	tap(JOY_BUTTON_Y)
+	expect(run.bindings.pad.reload==JOY_BUTTON_Y and run.bindings.pad.next==JOY_BUTTON_X,
+			"a rebound button swaps once without cycling")
+	var book := Canopy.Logbook.new(world.book.snapshot())
+	expect(book.bindings.pad==run.bindings.pad,"controller mapping survives save")
+	select("reset")
+	expect(run.bindings.pad.reload==JOY_BUTTON_X,"restore default controller")
+	tap(JOY_BUTTON_B)
+	tap(JOY_BUTTON_B)
+	tap(JOY_BUTTON_START)
 
 
 func hotplug():
@@ -702,8 +839,20 @@ func hotplug():
 
 func interruptions():
 	await restart()
+	pad.playback = true
+	button(JOY_BUTTON_LEFT_SHOULDER,true)
+	axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+	await ticks(2)
+	pad.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await ticks(6)
+	expect(run.player.hooked and run._kit(0).rounds==2,"movie capture keeps the scripted grapple and fire inputs")
+	pad.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+	button(JOY_BUTTON_LEFT_SHOULDER,false)
+	pad.playback = false
+	await restart()
 	tap(JOY_BUTTON_A)
-	tap(JOY_BUTTON_X)
+	tap(JOY_BUTTON_LEFT_STICK)
 	keyboard.press(KEY_ESCAPE)
 	keyboard.press(KEY_ESCAPE)
 	await ticks(3)
@@ -725,7 +874,7 @@ func interruptions():
 	axis(JOY_AXIS_TRIGGER_RIGHT, .97)
 	axis(JOY_AXIS_TRIGGER_LEFT, .97)
 	await ticks(7)
-	expect(not run.started and not pad.track and not pad.swing, "held axes quarantined on refocus")
+	expect(not run.started and not run._kit(0).aiming and not pad.swing, "held axes quarantined on refocus")
 	expect(pad.wind == .0 and pad.reset_fraction == .0, "held buttons ignored on refocus")
 	expect(is_equal_approx(world.camera.yaw, Canopy.Chase.YAW), "no drift on refocus")
 	button(JOY_BUTTON_LEFT_SHOULDER, false)
@@ -869,10 +1018,10 @@ func dash_buffer():
 		await restart()
 		hero.spawn(Vector3(32,45,0))
 		pulses.clear()
-		tap(JOY_BUTTON_X)
+		tap(JOY_BUTTON_LEFT_STICK)
 		await ticks(51-lead)
 		axis(JOY_AXIS_LEFT_X,1.)
-		tap(JOY_BUTTON_X)
+		tap(JOY_BUTTON_LEFT_STICK)
 		await ticks(1)
 		axis(JOY_AXIS_LEFT_X,.0)
 		await ticks(lead-1)
@@ -901,7 +1050,7 @@ func dash_buffer():
 			hero.dash_cooldown = float(lead)/60.
 			if use_pad:
 				axis(JOY_AXIS_LEFT_X,1.)
-				tap(JOY_BUTTON_X)
+				tap(JOY_BUTTON_LEFT_STICK)
 				axis(JOY_AXIS_LEFT_X,.0)
 			else:
 				keyboard.key(KEY_D,true)
@@ -912,7 +1061,7 @@ func dash_buffer():
 		await restart()
 		hero.spawn(Vector3(32,45,0))
 		if use_pad:
-			tap(JOY_BUTTON_X)
+			tap(JOY_BUTTON_LEFT_STICK)
 			axis(JOY_AXIS_LEFT_X,-1.)
 		else:
 			keyboard.press(KEY_SHIFT)
@@ -962,7 +1111,9 @@ func play():
 	await steer_swing()
 	await grapple_and_pause()
 	await simultaneous_bindings()
+	await quick_cast_and_pause()
 	await recover()
+	await weapon_controls()
 	await deliberate_reset()
 	await interruptions()
 	await ledge_exits()

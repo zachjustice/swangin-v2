@@ -75,6 +75,15 @@ suite() {
     check grips tests/movement_review 'Movement review' -- --climb --no-save
     check view tests/view 'Three Oaks camera passed'
     check sightlines tests/sightlines 'Low approaches passed' -- --no-save
+    check combat-pose tests/combat_pose 'Armed poses passed' -- --no-save
+    check actions tests/combat_actions 'Live combat actions  ' -- --no-save
+    check geometry tests/combat_geometry 'Combat geometry  ' -- --no-save
+    check violet-geometry tests/combat_geometry 'Combat geometry  ' -- --no-save --violet
+    check crossing tests/combat_crossing 'Armed crossings  0 failures' -- --no-save
+    check transfer tests/combat_crossing 'Armed transfer  0 failures' -- --no-save --transfer
+    check encounters tests/combat_encounters 'Armed encounters  0 failures' -- --no-save
+    check weapons tests/combat 'Armed Arena  ' -- --no-save
+    check combat-effects tests/combat_effects 'Combat effects passed' -- --no-save
     check arena tests/gameplay 'Canopy Adventure  '
     check canyon tests/canyon 'High Canyon  ' -- --canyon --no-save
     check violet tests/violet 'Violet Reach  ' -- --violet --no-save
@@ -97,6 +106,7 @@ suite() {
     check trunk-turn tests/trunk 'Traversal attack' -- --no-save --nudge
     check bout tests/bout 'RESULT Regular' -- --regular --seed=16
     check counterdash tests/bout 'Counterdash brake verified' -- --novice --target=10 --seed=16 --check-brake --no-save
+    check_at 30 counterdash-30 tests/bout 'Counterdash brake verified' -- --novice --target=5 --seed=16 --check-brake --no-save
     check sound tools/soundtrack_check 'Arena audio check passed'
     check score tools/soundtrack_check 'Arena audio check passed' -- --bout
 }

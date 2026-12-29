@@ -85,6 +85,9 @@ func _prepare():
 	if route=="attack":
 		return
 	world.start(false)
+	if _unarmed():
+		for ranger in world.session.actors:
+			ranger.kit.enabled = false
 	if not live:
 		for brain in run._brains:
 			brain.wait = 100.
@@ -178,14 +181,16 @@ func _input_tick(f: int):
 				317: pad.press(KEY_C)
 			if f in [0,86,325,413]: pad.key(KEY_W,true)
 			if f in [7,93,332,420]: pad.key(KEY_W,false)
+			if return_shift<0:
+				pad.line_burst(1,f,93,170,195,.0,-.07)
 		"release","low":
 			if f==0:
-				pad.mouse(MOUSE_BUTTON_LEFT,true)
+				pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 			if f==(87 if route=="release" else 70):
-				pad.mouse(MOUSE_BUTTON_LEFT,false)
+				pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 		"loaded":
 			match f:
-				0: pad.mouse(MOUSE_BUTTON_LEFT,true)
+				0: pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 				63:
 					pad.key(KEY_ALT,true)
 					pad.key(KEY_E,true)
@@ -235,7 +240,7 @@ func _input_tick(f: int):
 				pad.key(key,false)
 		"recovery","lip","tap","skim","glance","retry","rim":
 			var hold: Vector2i = JUMP_HOLD[route]
-			if f==0: pad.mouse(MOUSE_BUTTON_LEFT,true)
+			if f==0: pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 			if f==hold.x: pad.key(KEY_SPACE,true)
 			if f==hold.y: pad.key(KEY_SPACE,false)
 			if route=="skim":
@@ -251,7 +256,7 @@ func _input_tick(f: int):
 				if f==(steer+12 if route=="tap" else hold.y): pad.key(KEY_W,false)
 		"attack":
 			if f<352:
-				pad.demo(f)
+				pad.opening(f)
 			if f>=352 and f<413:
 				pad.move(Vector2(-19.18137,-1.763827))
 			match f:
@@ -272,7 +277,7 @@ func _input_tick(f: int):
 		"edge":
 			if f==0 or f==15: pad.key(KEY_W,f==0)
 		"left","right","curve":
-			var key := KEY_Q if route=="left" else KEY_E
+			var key := KEY_Z if route=="left" else KEY_E
 			match f:
 				0:
 					pad.key(KEY_ALT,true)
@@ -295,6 +300,8 @@ func _check_crossing(f: int):
 	var near := hero.position.distance_to(STATIONS[0 if back else 1])<4.
 	porch_ticks = porch_ticks+1 if near and stable>0 else 0
 	if tick==316:
+		if return_shift<0:
+			_check(hits==1,"rifle strike on the way out")
 		_check(knocked_out<0 and planted and porch_ticks>=31,"blue porch")
 	if tick==330:
 		_check(hero.hooked and hero.velocity.z>8.,"failed to launch back")
@@ -356,7 +363,7 @@ func _observe(f: int):
 		if route=="attack":
 			expected = int(f>=313)+int(f>=476)
 		_check(dashes==expected,"unexpected dash count at tick %d"%f)
-		_check(not world.session.free_look and (route=="attack" or world.session.lock_index<=0),
+		_check(not world.session.free_look and (route=="attack" or return_shift<0 or not hero.kit.aiming),
 				"unexpected camera input at tick %d"%f)
 	if not failed and route in JUMP_HOLD:
 		var hold: Vector2i = JUMP_HOLD[route]
@@ -592,3 +599,7 @@ func _play():
 	print("Traversal ",route," live ",live," end ",hero.position," stable ",stable," max camera step ",step," hits ",hits," dashes ",dashes," returns ",returns," first wall ",first_wall,
 			" touchdown ",touchdown," planted ",planted," KO ",knocked_out)
 	world.shutdown(1 if failed else 0)
+
+
+func _unarmed() -> bool:
+	return false

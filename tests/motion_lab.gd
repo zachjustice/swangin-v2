@@ -83,6 +83,8 @@ func _start():
 	var session := world.session
 	session.bot_random.seed = BOT_SEED
 	world.start(false)
+	for ranger in session.actors:
+		(ranger as Canopy.Duel.Climber).kit.enabled = false
 	for brain in session._brains:
 		brain.wait = 100.
 	session.actors[2].spawn(Canopy.Grove.STATIONS[5])
@@ -212,7 +214,7 @@ func _drive():
 		"grapple","held","flyout","apex":
 			_key(KEY_W,0,RUNNING_CAST)
 			if tick==RUNNING_CAST or tick==RELEASES.get(drill,-1):
-				pad.mouse(MOUSE_BUTTON_LEFT,tick==RUNNING_CAST)
+				pad.mouse(MOUSE_BUTTON_XBUTTON1,tick==RUNNING_CAST)
 		"dash":
 			_key(KEY_W,3,14)
 			if tick in [15,19]: pad.press(KEY_SHIFT)

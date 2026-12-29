@@ -1,5 +1,10 @@
 extends Node
 
+const ArenaKeys := preload("res://scripts/arena_keys.gd")
+const CHORDS := {
+	JOY_BUTTON_X:"reel_in", JOY_BUTTON_B:"reel_out", JOY_BUTTON_Y:"recall",
+	JOY_BUTTON_RIGHT_SHOULDER:"quick_cast"
+}
 const Grip := preload("res://scripts/surface_grip.gd")
 const MOVE_DEADZONE := .18
 const LOOK_DEADZONE := .16
@@ -33,11 +38,13 @@ var jump_held := false
 var brake_held := false
 var dive_held := false
 var swing := false
-var track := false
+var sprint_held := false
 var wind := .0
 var scores := false
+var score_age := .0
 var using_pad := false
 var reset_fraction := .0
+var playback := false
 
 var _run
 var _camera
@@ -57,6 +64,10 @@ var _block_right := false
 var _block_lt := false
 var _block_rt := false
 var _resume_grip := false
+var _modifier := false
+var _chords := {}
+var _cast_ready := false
+var _look_age := -1.
 var _shorten := false
 var _lengthen := false
 var _jump := false
@@ -77,9 +88,10 @@ func setup(run, camera, hud):
 	_hud.controller = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = -10
-	Input.joy_connection_changed.connect(_connection)
-	for id in Input.get_connected_joypads():
-		_connection(id, true)
+	if not playback:
+		Input.joy_connection_changed.connect(_connection)
+		for id in Input.get_connected_joypads():
+			_connection(id, true)
 	_sync()
 
 
@@ -93,7 +105,7 @@ func _connection(id: int, connected: bool):
 	_removed[id] = true
 	if id != _device:
 		return
-	var engaged := using_pad or jump_held or brake_held or dive_held or swing or track or move != Vector3.ZERO or wind != .0
+	var engaged := using_pad or jump_held or brake_held or dive_held or swing or not _buttons.is_empty() or move != Vector3.ZERO or wind != .0
 	var pause_game: bool = engaged and _hud.page == _hud.Page.PLAY and not get_tree().paused
 	_device = -1
 	using_pad = false
@@ -124,28 +136,28 @@ func _sample_device():
 
 
 func _notification(what: int):
-	if not _hud:
+	if not _hud or playback:
 		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focused = false
 		_resume_grip = false
-		_run._pressed.erase(KEY_SPACE)
-		_run._brake_held = false
-		_run._dive_held = false
+		_run.release_bindings()
 		_clear()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_focused = true
 		_sample_device()
 
 
-func _clear():
-	move = Vector3.ZERO
+func clear_actions():
 	jump_held = false
 	brake_held = false
 	dive_held = false
 	swing = false
-	track = false
-	scores = false
+	sprint_held = false
+	_modifier = false
+	_chords.clear()
+	_cast_ready = false
+	_look_age = -1.
 	wind = .0
 	_shorten = false
 	_lengthen = false
@@ -154,6 +166,20 @@ func _clear():
 	_center = false
 	_resetting = false
 	reset_fraction = .0
+
+
+func _clear(keep_cast := false):
+	clear_actions()
+	for action in ["fire","aim","free_look"]:
+		_run.command(action,false,true)
+	if keep_cast:
+		_chords[JOY_BUTTON_RIGHT_SHOULDER] = "quick_cast"
+		_cast_ready = _left.length()<.25
+	else:
+		_run.command("quick_cast",false,true)
+	move = Vector3.ZERO
+	scores = false
+	score_age = .0
 	_nav_source = -1
 	_block_left = _left.length() > MOVE_DEADZONE
 	_block_right = _right.length() > LOOK_DEADZONE
@@ -164,7 +190,6 @@ func _clear():
 func release_swing():
 	swing = false
 	_resume_grip = false
-	_block_rt = _rt > TRIGGER_OFF
 
 
 func _sync():
@@ -182,17 +207,20 @@ func _sync():
 	var keep_dive := dive_held and (playing or get_tree().paused)
 	if _playing and get_tree().paused:
 		_resume_grip = swing and _run.player.hooked
+	var keep_cast: bool = ((playing or get_tree().paused) and _chords.has(JOY_BUTTON_RIGHT_SHOULDER)
+			and _run.quick_hook and _run.player.hooked)
 	var keep_scores: bool = scores and _page == _hud.page
-	_clear()
+	var held_time := score_age
+	_clear(keep_cast)
 	jump_held = keep_jump
 	brake_held = keep_brake
 	dive_held = keep_dive
 	scores = keep_scores
+	score_age = held_time if keep_scores else .0
 	_playing = playing
 	_page = _hud.page
-	if playing and _resume_grip and _run.player.hooked and _rt > TRIGGER_OFF:
+	if playing and _resume_grip and _run.player.hooked and _buttons.has(_run.bindings.pad.grapple):
 		swing = true
-		_block_rt = false
 	if not get_tree().paused:
 		_resume_grip = false
 
@@ -211,11 +239,8 @@ func _input(event: InputEvent):
 	if not _hud or not _focused:
 		return
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion:
-		if event is InputEventKey and not event.pressed and get_tree().paused:
-			var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
-			_run.release_binding(_run.ArenaKeys.physical(event))
-			if code == KEY_SPACE:
-				_run._pressed.erase(KEY_SPACE)
+		if not event is InputEventMouseMotion and not event.pressed and get_tree().paused:
+			_run.release_binding(ArenaKeys.physical(event))
 		if _device >= 0 and not event is InputEventMouseMotion:
 			_sync()
 		if (
@@ -254,6 +279,12 @@ func _axis(axis: JoyAxis, value: float):
 					_run._drop_requested = true
 				move = Vector3(stick.x, .0, stick.y)
 				using_pad = using_pad or move != Vector3.ZERO
+				if _chords.has(JOY_BUTTON_RIGHT_SHOULDER):
+					if stick.length()<.25:
+						_cast_ready = true
+					elif _cast_ready and stick.length()>.67:
+						_run.pad_cast(move)
+						_cast_ready = false
 			elif _page != _hud.Page.PLAY:
 				var vertical := absf(_left.y) >= absf(_left.x)
 				if _nav_source == NAV_STICK:
@@ -278,24 +309,19 @@ func _axis(axis: JoyAxis, value: float):
 			_rt = value
 			if value <= TRIGGER_OFF:
 				_block_rt = false
-				_resume_grip = false
-				if swing:
-					swing = false
-					_run.note_hook_release()
-			elif value >= TRIGGER_ON and not _block_rt and _playing:
-				using_pad = true
-				swing = true
+				_button(ArenaKeys.RT,false)
+			elif value >= TRIGGER_ON and not _block_rt:
+				_button(ArenaKeys.RT,true)
 		JOY_AXIS_TRIGGER_LEFT:
 			_lt = value
 			if value <= TRIGGER_OFF:
 				_block_lt = false
-				track = false
-			elif value >= TRIGGER_ON and not _block_lt and _playing:
-				using_pad = true
-				track = true
+				_button(ArenaKeys.LT,false)
+			elif value >= TRIGGER_ON and not _block_lt:
+				_button(ArenaKeys.LT,true)
 
 
-func _button(button: JoyButton, down: bool):
+func _button(button: int, down: bool):
 	if _buttons.has(button) == down:
 		return
 	if down:
@@ -305,52 +331,84 @@ func _button(button: JoyButton, down: bool):
 		_buttons.erase(button)
 		if _nav_source == button:
 			_nav_source = -1
+		if not _playing and button==JOY_BUTTON_RIGHT_SHOULDER and _chords.erase(button):
+			_run.command("quick_cast",false,true)
+			return
+	if down and _hud._binding!="":
+		_hud.bind_button(button)
+		return
 	if down and button == JOY_BUTTON_START:
 		_menu_key(KEY_ENTER if _page == _hud.Page.TITLE else KEY_ESCAPE)
 		return
+	var action: Variant = _run.bindings.pad.find_key(button)
 	if _page != _hud.Page.PLAY:
-		if button == JOY_BUTTON_LEFT_STICK and not down:
-			dive_held = false
-		if button == JOY_BUTTON_B and not down:
-			brake_held = false
-		if button == JOY_BUTTON_A and not down:
-			jump_held = false
-		if down:
-			if button in DIRECTIONS:
-				_navigate(button, DIRECTIONS[button])
-			elif button == JOY_BUTTON_A:
-				_menu_key(KEY_ENTER)
-			elif button == JOY_BUTTON_B:
-				_menu_key(KEY_ESCAPE)
+		if not down:
+			match action:
+				"dive": dive_held = false
+				"brake": brake_held = false
+				"jump": jump_held = false
+				"grapple": _resume_grip = false
+		elif button in DIRECTIONS:
+			_navigate(button, DIRECTIONS[button])
+		elif button == JOY_BUTTON_A:
+			_menu_key(KEY_ENTER)
+		elif button == JOY_BUTTON_B:
+			_menu_key(KEY_ESCAPE)
 		return
 	if button == JOY_BUTTON_BACK:
+		_modifier = down and _playing
+		if not down:
+			_resetting = false
+			reset_fraction = .0
 		scores = down
+		score_age = .0
 		return
 	if not _playing:
 		return
-	match button:
-		JOY_BUTTON_A:
+	if down and _modifier and button in CHORDS:
+		_chords[button] = CHORDS[button]
+		scores = false
+	if button in _chords:
+		action = _chords[button]
+		if not down:
+			_chords.erase(button)
+	match action:
+		"jump":
 			if down and not _run._pressed.has(KEY_SPACE):
 				_run.note_jump()
 				_jump = true
 			jump_held = down
-		JOY_BUTTON_B:
-			brake_held = down
-		JOY_BUTTON_LEFT_STICK:
-			dive_held = down
-		JOY_BUTTON_X:
+		"brake": brake_held = down
+		"dive": dive_held = down
+		"sprint":
+			sprint_held = down
 			if down:
 				_run.note_dash()
 				_dash = true
-		JOY_BUTTON_RIGHT_STICK:
-			_center = _center or down
-		JOY_BUTTON_LEFT_SHOULDER:
-			_shorten = down
-		JOY_BUTTON_RIGHT_SHOULDER:
-			_lengthen = down
-		JOY_BUTTON_Y:
+		"free_look":
+			_run.command(action,down,true)
+			if not down and _look_age>=.0 and _look_age<.21:
+				_center = true
+			_look_age = .0 if down else -1.
+		"grapple":
+			if not down and swing:
+				swing = false
+				_run.note_hook_release()
+			else:
+				swing = down
+		"quick_cast":
+			_run.command(action,down,true)
+			if down:
+				_run.pad_cast(move)
+				_cast_ready = move.length()<.25
+		"reel_in": _shorten = down
+		"reel_out": _lengthen = down
+		"recall":
 			_resetting = down
 			reset_fraction = .0
+		_:
+			if action!=null:
+				_run.command(action,down,true)
 	wind = float(_lengthen) - float(_shorten)
 
 
@@ -380,20 +438,28 @@ func look_delta(dt: float) -> Vector2:
 	if _device < 0 or not _focused or not _playing or _block_right or _right.length() <= LOOK_DEADZONE:
 		return Vector2.ZERO
 	var look := _stick(_right, LOOK_DEADZONE)
-	return look * pow(look.length(), .66) * TURN_RATE * dt / RADIANS_PER_PIXEL
+	return look * pow(look.length(), .66) * TURN_RATE * dt * _run.slowdown() / RADIANS_PER_PIXEL
 
 
 func _physics_process(dt: float):
 	if _device < 0 or not _focused:
 		return
 	_sync()
+	if scores:
+		score_age += dt
 	if not _playing:
+		if _hud._binding!="":
+			_nav_source = -1
 		if _nav_source != -1:
 			_repeat -= dt
 			if _repeat <= .0:
 				_repeat = .12
 				_menu_key(_nav_key)
 		return
+	if _look_age>=.0:
+		_look_age += dt
+		if _right.length()>LOOK_DEADZONE:
+			_look_age = maxf(_look_age,.21)
 	if _resetting:
 		reset_fraction = minf(1., reset_fraction + dt / RESET_SECONDS)
 		if reset_fraction >= .99999:

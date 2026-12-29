@@ -14,6 +14,14 @@ var interrupted := false
 var interruptions := 0
 
 
+func pad_button(button: JoyButton, down: bool):
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = down
+	event.device = 7
+	root.push_input(event)
+
+
 func _axis(axis: JoyAxis, value: float):
 	var event := InputEventJoypadMotion.new()
 	event.device = 7
@@ -30,7 +38,7 @@ func _arrive(name: String, cut: int, hidden := false, stick := false):
 	hero.protection = .0
 	for f in cut:
 		if stick and f==0:
-			_axis(JOY_AXIS_TRIGGER_RIGHT,.95)
+			pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
 		else:
 			_input_tick(f)
 		await physics_frame
@@ -123,7 +131,7 @@ func _choice(row: Array, holding: bool, hidden := false) -> PackedVector3Array:
 		if route in SIDE_KEYS:
 			pad.key(KEY_ALT,false)
 		else:
-			pad.mouse(MOUSE_BUTTON_LEFT,false)
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	return await _compare(path,holding)
 
 
@@ -144,9 +152,9 @@ func _brake(stick: bool, braking: bool):
 	var path := _release()
 	_check_mark(path)
 	if stick:
-		_axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+		pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
 	else:
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await _compare(path,false,1 if braking else 0)
 	_check(hero._steer.is_equal_approx(steer),"keep steering backward on release")
 	var flying := not hero.grounded and hero.grip.mode==hero.SurfaceGrip.Mode.FREE
@@ -178,9 +186,10 @@ func _stick_turn(cut: int, move: Vector2, turn: float, hold: bool, free := false
 	if hold:
 		await _compare(held,true)
 	else:
-		_axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+		pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
 		await _compare(released,false)
-	for axis in [JOY_AXIS_TRIGGER_RIGHT,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_RIGHT_X]:
+	pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
+	for axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_RIGHT_X]:
 		_axis(axis,.0)
 
 
@@ -259,11 +268,11 @@ func _camera_steering():
 	pad.key(KEY_D,true)
 	for i in 3:
 		await physics_frame
-		_check(world.session.lock_index>0 and not _marked(),"no release prediction under changing aim")
-		_check(_held().points==_held(false).points,"target lock excludes swing follow")
+		_check(hero.kit.aiming and world.session._aim_on_rope,"aim independently on a rope")
+		_check(_held().points==_held(false).points,"shoulder aim excludes swing follow")
 	pad.mouse(MOUSE_BUTTON_RIGHT,false)
 	await physics_frame
-	_check(world.camera.tracking_rival() and not _marked(),"lock still easing out")
+	_check(not world.camera.weapon_aim(),"release shoulder aim")
 	route = "blue"
 	await _prepare()
 	world.camera.auto_pan = true
@@ -338,8 +347,8 @@ func _transitions():
 	hero.grip.reset()
 	trace.update_path(run)
 	_check(_marked()==preview,"fresh forecast after a grip")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await physics_frame
 	_check(hero.hooked and hero.hang_time<.02,"recast between ticks")
 	_check_mark(_release())
@@ -354,7 +363,7 @@ func _transitions():
 	pad.key(KEY_ALT,false)
 	await _compare(handoff,false)
 	await _arrive("release",81)
-	pad.press(KEY_R)
+	pad.press(KEY_BACKSPACE)
 	await physics_frame
 	_check(hero.dead and not trace.visible and not _marked() and _release().points.is_empty(),"knockout")
 
@@ -367,6 +376,7 @@ func _choices(hidden: bool) -> Array:
 	pad = Playback.new(root,world)
 	hero = world.session.player
 	world.session.scored.connect(func(w,v,_at): interrupted = interrupted or (w>=0 and 0 in [w,v]))
+	world.session.rammed.connect(func(a,b): interrupted = interrupted or hero in [a,b])
 	world.session.deflected.connect(func(a,b): interrupted = interrupted or hero in [a,b])
 	_check((world.trace.release_marker!=null)==preview,"opt-in only")
 	var result := []

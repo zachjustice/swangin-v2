@@ -3,6 +3,7 @@ extends "res://scripts/explorer_rig.gd"
 const Legs := preload("res://scripts/explorer_legs.gd")
 const Arms := preload("res://scripts/explorer_arms.gd")
 
+var armed := preload("res://scripts/explorer_armed.gd").new()
 var aiming := false
 var nearby: Array[Actor] = []
 var _land_rate := 0.0
@@ -36,13 +37,20 @@ func _physics_process(dt: float) -> void:
 		_retire_fall()
 		_recover = 1
 		_land_rate = -3.7
+	armed.prepare(self,dt)
 	if not actor.dead:
 		var goal := focus if aiming and not (greeting or celebrating) else Vector3.INF
+		if armed.carrying:
+			goal = actor.chest()+armed.kit.aim_dir*10.
 		var facing := _old_yaw+rotation.y
 		var twist := _arc.yaw*_arc.weight*(1.-_wall.weight)
 		var planned := _pivot.follow(actor,_old_yaw,rotation.y,goal,tracking,nearby,dt,twist,_run_jump.weight)
+		planned = armed.turn(self,planned,dt)
 		rotation.y = _wall.follow(actor,_old_yaw+rotation.y,planned,_pivot,dt)
 		_climb.follow(actor,self,facing,actor.global_position-_old_position,_old_velocity,_clock,dt)
+		armed.support(self,dt)
+		if armed.carrying and actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
+			rotation.y = planned
 	if actor.dead:
 		if _ko==null:
 			_ko = Fall.new()
@@ -73,7 +81,10 @@ func _physics_process(dt: float) -> void:
 		_impact_time = 1
 	_swing(dt)
 	_gestures(dt)
-	_strike.follow(actor,global_transform,nearby,dt)
+	if armed.enabled:
+		_strike.reset()
+	else:
+		_strike.follow(actor,global_transform,nearby,dt)
 	_support_load *= 1.-_strike.weight*(1.-_strike.knee)
 	var suspended := not actor.grounded and _arc.brace==.0 and _burst==.0
 	var grip := _arc.weight
@@ -124,7 +135,10 @@ func _physics_process(dt: float) -> void:
 		_ragdoll(dt)
 	else:
 		_locomotion(speed,dt)
-	if (_primary and visible and not (actor.dead or greeting or celebrating or actor.hooked)
+	armed.finish(self,dt)
+	if armed.enabled and visible and not actor.dead and is_physics_interpolated_and_enabled():
+		_contact_blend = 1.
+	elif (_primary and visible and not (actor.dead or greeting or celebrating or actor.hooked)
 			and actor.dash_cooldown<Actor.DASH_PERIOD and is_physics_interpolated_and_enabled()):
 		var supported: bool = actor.grounded or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE or _run_jump.weight==1.
 		supported = supported or _vertical.weight==1.
@@ -132,7 +146,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		_contact_blend = .0
 	if _contact_blend>.0:
-		_capture_pose(reset or _first)
+		_capture_pose(reset or _first or armed.started)
 	elif not _pose_to.is_empty():
 		_end_pose()
 	_old_yaw = actor.rotation.y
@@ -446,7 +460,11 @@ func _locomotion(speed: float, dt: float):
 	shift += _leap.deflection()*impact
 	shift.y -= .087*_leap.compress*_climb.weight
 	hip += Vector3(.11*_leap.spring.z,.15*_leap.recoil.z,-.19*_leap.recoil.x)*impact
-	var pelvis := _angles("Hip",hip+_dive.hip,shift)
+	hip += _dive.hip
+	if armed.stance>.0:
+		hip = hip.lerp(armed.hips(hip),armed.stance)
+		shift += armed.shift()*armed.stance
+	var pelvis := _angles("Hip",hip,shift)
 	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
 	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
 	lean -= (.111+.066*_leap.fall)*float_step*_leap.forward+.409*brake
@@ -521,14 +539,23 @@ func _locomotion(speed: float, dt: float):
 	lean += flinch.x
 	counter += flinch.y
 	tilt += flinch.z
-	var waist := _angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
-	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
+	var lower := Basis.from_euler(Vector3(.58*lean,.50*counter,.36*tilt))
+	var upper := Basis.from_euler(Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
-	_gaze(chest,hang,dt)
-	_secondary(lift,hang,dt)
+	if armed.stance>.0:
+		var spine := armed.spine(pelvis,Vector3(lean,counter,tilt),_burst)
+		lower = lower.slerp(Basis.IDENTITY.slerp(spine,.48),armed.stance)
+		upper = upper.slerp(Basis.IDENTITY.slerp(spine,.52),armed.stance)
+	var waist := _set_pose("Waist",lower)
+	var chest := _set_pose("Chest",upper)
+	_gaze(chest,hang,dt,armed.gaze() if armed.carrying else Vector3.INF)
+	_secondary(lift,hang,dt,armed.enabled)
 	for i in 2:
 		Legs.pose(self,i,pelvis,speed,hang,dt)
-		Arms.pose(self,i,run,hang,dt)
-		if (hang>0 and (i==1 or _support_load>0)) or _strike.weight>0:
-			Arms.pose(self,i,run,hang,dt,true)
+		if not armed.carrying:
+			Arms.pose(self,i,run,hang,dt)
+			if (hang>0 and (i==1 or _support_load>0)) or _strike.weight>0:
+				Arms.pose(self,i,run,hang,dt,true)
+	if armed.carrying:
+		armed.carry(self,chest)
 	_belt(waist.affine_inverse(),tilt,step,dt,run*free,_gait.power)
