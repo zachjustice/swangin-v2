@@ -8,6 +8,7 @@ const Plants = preload("res://scripts/forest_plants.gd")
 const CLUSTER := preload("res://assets/forest/cluster.png")
 const LEAVES := preload("res://shaders/forest_leaves.gdshader")
 var groundcover: ShaderMaterial
+var foreground: Array[ShaderMaterial] = []
 var _lit_materials: Array[ShaderMaterial] = []
 var _sun: DirectionalLight3D
 var _incident := Vector3.ZERO
@@ -17,6 +18,12 @@ var _tint := Color.TRANSPARENT
 func follow_sun(sun: DirectionalLight3D):
 	_sun = sun
 	_update_light()
+
+
+func clear_player_view(view: Vector3):
+	groundcover.set_shader_parameter("climber",view)
+	for surface in foreground:
+		surface.set_shader_parameter("climber",view)
 
 
 func clear_aim(close: float):

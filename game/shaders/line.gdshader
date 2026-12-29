@@ -7,6 +7,7 @@ instance uniform float slack;
 instance uniform float lift;
 instance uniform float occlusion = 0.0;
 instance uniform bool local_hero = false;
+instance uniform bool moonlit = false;
 instance uniform vec4 turn_tip = vec4(0.);
 instance uniform vec3 turn_leg = vec3(0.);
 varying float lengthwise;
@@ -66,5 +67,10 @@ void fragment() {
 	if (local_hero) {
 		EMISSION += vec3(.071,.042,.018) * (.51+lengthwise*.39+lift*.2);
 		EMISSION += vec3(.23,.152,.068) * smoothstep(.41,.93,rim);
+	}
+	if (moonlit) {
+		float fiber_light = .41+.59*mix(.72,smoothstep(.19,.77,braid),wick);
+		vec3 tint = local_hero ? vec3(.46,.215,.046) : vec3(.049,.072,.127);
+		EMISSION += tint*fiber_light*(1.-.87*smoothstep(.36,.84,rim));
 	}
 }

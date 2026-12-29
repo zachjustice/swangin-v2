@@ -38,13 +38,14 @@ class CleanTests(unittest.TestCase):
             "build/explorer/ranger/front.png", "build/review/play/frame-0012.png",
             "build/traversal/attack/0023.jpg", "build/line-review/leap.png",
             "build/motion/run.csv", "build/motion/take.avi", "build/motion/take.csv",
-            "build/motion/rally.avi",
+            "build/motion/rally.avi", "build/motion/violet.avi",
         ]
         saved = [
             "game/assets/iron.png", "docs/review/match.jpg", "build/render-upgrade/index.html",
             "build/render-upgrade/phase-before/start0.png", "build/render-upgrade/verification.md",
             "build/render-upgrade/rendering.patch", "build/render-upgrade/rally-final/rally.mp4",
             "build/evidence/render-dash-verified/take.avi", "build/evidence/render-verified/match.log",
+            "build/evidence/violet-crossing/violet.avi",
             "build/home/export_templates/macos.zip", "build/tools/bin/python",
             "build/delivery/game.zip", "build/other/bout.avi", "build/checks/notes.txt",
             "build/gauntlet/experiment/frame-0001.png", "build/gauntlet/screens/saved/title.png",

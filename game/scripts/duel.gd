@@ -359,7 +359,7 @@ func _physics_process(dt: float) -> void:
 	if not player.dead:
 		peak_speed = maxf(peak_speed,player.velocity.length())
 		nearest_pad = _nearest(player.position)
-		if started and state==ACTIVE and not _grove.practice:
+		if started and state==ACTIVE and not _grove.practice and _grove.changes_sky:
 			_cross_grove()
 	_climb(dt)
 	if _break_lock>.0:

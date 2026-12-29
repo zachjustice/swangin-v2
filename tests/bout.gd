@@ -16,6 +16,7 @@ var player: Duel.Climber
 var mode := 0
 var random_seed := 16
 var goal := 5
+var arena := "play"
 var seconds := 0
 var trace := false
 var check_brake := false
@@ -63,6 +64,7 @@ func _options() -> bool:
 			"--veteran": mode = 2
 			"--trace": trace = true
 			"--check-brake": check_brake = true
+			"--arena=violet": arena = "violet"
 			"--no-save": continue
 			_:
 				var value := arg.get_slice("=",1)
@@ -102,6 +104,9 @@ func _menu():
 		await process_frame
 	controls.press(KEY_ESCAPE)
 	await process_frame
+	for step in scene.hud._items.find(arena):
+		controls.press(KEY_DOWN)
+		await process_frame
 	controls.press(KEY_ENTER)
 	for tick in 70:
 		await process_frame
@@ -111,7 +116,7 @@ func _play():
 	if DisplayServer.get_name()=="headless":
 		root.size = Vector2i(1280,720)
 	if not _options():
-		push_error("Expected --novice, --regular or --veteran, --target=N, --seed=N, --seconds=N, --trace or --check-brake")
+		push_error("Expected --novice, --regular or --veteran, --arena=violet, --target=N, --seed=N, --seconds=N, --trace or --check-brake")
 		quit(2)
 		return
 	seed(47)
@@ -131,7 +136,7 @@ func _play():
 		scene.shutdown(2)
 		return
 	await _menu()
-	if (duel.state!=Duel.ACTIVE or duel.difficulty!=mode or duel.target!=goal
+	if (duel.state!=Duel.ACTIVE or duel.difficulty!=mode or duel.target!=goal or (arena=="violet")!=(scene.arena is Main.Violet)
 			or not duel.aim_help or scene.rigs.size()!=4 or scene.hud.page!=Interface.Page.PLAY):
 		push_error("Menu failed to enter the requested assisted %d-KO round with four explorers"%goal)
 		scene.shutdown(2)

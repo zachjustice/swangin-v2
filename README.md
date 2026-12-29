@@ -2,7 +2,7 @@
 
 [![Three Oaks match](docs/swing.jpg)](docs/review/explorer-match.mp4)
 
-Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. In Three Oaks, knock out three bots by hitting them at ≥10 m/s with a speed advantage over 0.5 m/s. Either shield forces a bounce. First to 100 KOs wins by default.
+Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. In Three Oaks or Violet Reach, knock out three bots by hitting them at ≥10 m/s with a speed advantage over 0.5 m/s. Either shield forces a bounce. First to 100 KOs wins by default.
 
 ## First swing
 
@@ -14,6 +14,14 @@ Eight oaks ring the four central trees. To reach the eastern oak, start at yello
 - On gamepad, hold RT to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
 - Tap **Space** or **A** at a full run for a 3.25 m rise and 9 m of travel on level ground. Hold to glide. Adjust **Jump Height** and **Jump Distance** separately in **Settings → Movement & paths**.
 - `make canyon` starts High Canyon practice without saving. Release Alt and press R to reset. See **How to Play** for controls.
+
+## Violet Reach
+
+Choose **Violet Reach** on the title screen to play in the rainforest at first light, or run `make violet` to play without saving.
+
+For the first 55 m crossing, hold **Left Alt** (**Left Option** on Mac) and tap **W** from the mossy branch. Tap **W** again about 1.6 seconds later. Release the modifier on the next rise and hold **V** briefly to land across the gap. Turn around to take the same two handholds home. If you slip, try **Alt+F** before the lower branches are out of reach.
+
+After `make import`, run `tools/check.sh violet violet-bout` for the crossing, backswing, recovery and a full match with three bots. Record the round trip with `make violet-replay MOTION_DIR=build/evidence/NAME`. Use `tools/evidence.py profile NAME --violet` for live frame times. Choose a fresh name for each run.
 
 ## Development
 
@@ -56,5 +64,7 @@ The [portrait study](docs/art/ranger-heads/index.html) compares the original hea
 Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Step through the rope grip to see each paw close and release.
 
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
+- `make violet-assets` rebuilds the Violet Reach plants, leaf and mist maps and distant trees from `blender/violet.py`. Run `make import` afterward. Four giant trunks carry ten climbable stems. The arena builds the solid wood and collision surfaces together in Godot. The 14 landings and 24 main grips are specified in `game/scripts/violet.gd`.
+- The scan assets in `game/assets/forest/reach/` are adapted from [Poly Haven under CC0](https://polyhaven.com/license). `sections.tres` stores 72 radial samples across each of 64 cross sections of [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) in the red and green channels. The four surfaces in `reach_forks.res` are a leader from [Tree Small 02](https://polyhaven.com/a/tree_small_02), a broken stub from Dead Tree Trunk 02 and two reductions of [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01). Long spurs keep the denser mesh. Each surface has a matching list of bud positions for foliage. [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) supplies the color, normal and packed surface maps. These assets ship locally and are independent of the plant generator.
 - Use `make sky` for EXRs, `make surfaces` for the atlas or `make lighting` for both. `make explorers` generates wear before packing surfaces. Run `make import` after asset changes. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
 - `make soundtrack` needs NumPy and `imageio-ffmpeg`.

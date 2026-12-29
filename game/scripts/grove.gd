@@ -19,6 +19,8 @@ var ridge := Ridge.new()
 var air := Thermal.new()
 var phase := 0
 var practice := false
+var title := "Three Oaks"
+var changes_sky := true
 
 
 static func out_of_bounds(point: Vector3) -> bool:
