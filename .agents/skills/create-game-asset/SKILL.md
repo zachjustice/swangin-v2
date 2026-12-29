@@ -1,25 +1,26 @@
 ---
 name: create-game-asset
-description: Build or refine Canopy Adventure characters, gear, props, materials and scenery in Blender and Godot.
+description: Design, build or refine game characters, props and environments. Use for art direction, models, rigging, procedural geometry, materials, lighting and shaders.
 ---
 
-# Build for the gameplay camera
+# Design for what the player needs to see
 
-Follow the [delivery guide](../../../docs/agents/delivery.md). Compare the current asset and the proposed change at the same distance, angle and lighting. Check the silhouette and visible points of contact first. Keep timing fixed while comparing shapes. Use $deliver-animation if movement changes too.
+Check the project's art direction, production constraints and review workflow. Identify what the player should notice first, what they should feel and when they need to act. For a focused fix, reproduce the moment the current asset fails.
 
-## Edit the Blender generator
+## Choose a direction
 
-Read the [asset contracts and visual references](../../../README.md#asset-contracts) for units, axes and material data.
+For an open design, study real subjects and relevant games. Credit the references and explain which observations inform the design. Compare distinct sketches in the intended view. Vary the shape language, composition, lighting or material contrast to test different ways of directing attention.
 
-- For characters, start in `blender/explorer.py`. Preserve UV seams and the single material. Check face orientation, normals, shape keys and mirrored weights. Test expressions on each affected species. Watch how hands grip and gear fits as the body bends, twists and stretches.
-- For props and terrain, preserve pivots, scale, collision and deck order. Approach from gameplay angles. Check that players can see, reach and leave each handhold.
+Judge the result at play speed, scale and lighting. For a time-sensitive cue, compare the first moment a player can recognize it with the last moment they can respond. If the gap is too short, try simplifying competing shapes or bringing the cue into view earlier.
 
-## Preview and export
+## Make appearance agree with behavior
 
-Use Blender 5.3. Run `make -n turntables` to see the preview commands. Set `STUDIO_DIR` to a fresh absolute path. Keep `--preview` and add `--head` for faces or `--quick` to skip contact shading.
+- **Characters and props.** Check identity and expression at the distance players see them. Follow a loaded contact through release. Inspect deformation, grip and attachment points on the moving character.
+- **Environments.** Use overlap, scale and landmarks to convey depth and orientation. Approach from likely directions. Can players tell what they can use, cross or collide with before committing?
+- **Materials and lighting.** Check whether surface response, motion and shadows clarify shape and contact as the view changes. Watch for distracting highlights, shimmer and lost silhouettes.
 
-Save existing exports before rebuilding. `make explorers` rewrites all five character models, fabric and texture atlas. `make assets` also rebuilds the world. Run `make import` afterward.
+## Protect what already works
 
-## Verify in Godot
+Trace the asset to its authoring source. Check what else uses its geometry, rig, texture channels or random sequence. Protect existing work before regenerating outputs. For a cosmetic change, verify that collision and interaction still behave as before.
 
-For characters, use NumPy and `python3 tools/check_rangers.py --before BASELINE_MODEL_DIR` to compare the skeletons with saved exports. Omit `--before` for structural checks alone. Compare [character renders](../../../docs/agents/evidence.md#art) and watch the same action in play. Inspect contact under load and at release.
+Compare matched views and repeat the interaction in play. If rendering cost could change, measure frame times under comparable load. Spend detail where the player can perceive the difference.
