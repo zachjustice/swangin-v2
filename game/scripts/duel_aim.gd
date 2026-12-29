@@ -87,7 +87,9 @@ func _sightlines():
 
 func _fall_offset(p: Actor,t: float) -> float:
 	var rise := p.velocity.y*t
-	return maxf(.0,rise) if p.grounded else rise-.5*Actor.GRAVITY*t*t
+	if p.grounded:
+		return maxf(.0,rise)
+	return rise-(p as Climber).gravity_drop(t)
 
 
 func threat(index: int) -> float:
@@ -429,7 +431,8 @@ func _intercept(line: Vector3, other: Actor) -> Vector3:
 	var lead := line+other.velocity.limit_length(19.)*eta
 	if other.grounded:
 		lead.y += .5*Actor.GRAVITY*eta*eta
-	lead -= (player.velocity*eta).limit_length(line.length()*.72)
+	var carry := (player as Climber).stride_exit_velocity(player.velocity)
+	lead -= (carry*eta).limit_length(line.length()*.72)
 	var span := maxf(.1,Vector2(lead.x,lead.z).length())
 	var dive := not player.grounded and line.y<-.9
 	lead.y = clampf(lead.y,-.52*span if dive else .0,.51*span)

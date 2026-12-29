@@ -63,6 +63,13 @@ func _sample_pose(draw: bool, game: Canopy):
 	if not draw:
 		_follow_pose(rig)
 	var grip := (game.session.player as Canopy.Duel.Climber).grip
+	if not draw and grip.mode==Grip.WALL and rig._climb.weight<1.:
+		for side in 2:
+			var glove := rig._frames[rig._bones[&"HandL" if side==0 else &"HandR"]]
+			var center := rig.to_global(glove*Vector3(.024 if side==0 else -.024,-.08,0))
+			for point: Vector3 in [center,rig.tips[2*side]]:
+				var hit := game.session._ray(point+grip.normal*.6,point+grip.normal*.035)
+				_expect(hit.is_empty(),"keep both gloves clear of bark while turning into the catch")
 	if grip.mode!=Grip.MANTLE or grip.progress<=.24:
 		palm = Vector3.INF
 		return

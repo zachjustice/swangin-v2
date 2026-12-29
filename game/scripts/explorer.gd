@@ -40,9 +40,9 @@ func _physics_process(dt: float) -> void:
 		var goal := focus if aiming and not (greeting or celebrating) else Vector3.INF
 		var facing := _old_yaw+rotation.y
 		var twist := _arc.yaw*_arc.weight*(1.-_wall.weight)
-		var planned := _pivot.follow(actor,_old_yaw,rotation.y,goal,tracking,nearby,dt,twist)
+		var planned := _pivot.follow(actor,_old_yaw,rotation.y,goal,tracking,nearby,dt,twist,_run_jump.weight)
 		rotation.y = _wall.follow(actor,_old_yaw+rotation.y,planned,_pivot,dt)
-		_climb.follow(actor,self,facing,actor.global_position-_old_position,_clock,dt)
+		_climb.follow(actor,self,facing,actor.global_position-_old_position,_old_velocity,_clock,dt)
 	if actor.dead:
 		if _ko==null:
 			_ko = Fall.new()
@@ -105,7 +105,10 @@ func _physics_process(dt: float) -> void:
 		_run_jump.follow(actor,_floor_time,_impact_time,interrupted or reaction>.0,dt)
 		var occupied := interrupted or reaction>.01 or _run_jump.weight>.0 or _release_time>.0 or _climb.weight>.0
 		occupied = occupied or _air.dive>.0 or _wall.weight>.0
-		_vertical.follow(actor,_air_time,_floor_time,_impact_time,_impact_load,occupied,dt)
+		var stride := .0
+		if not _first and _air_time==dt and velocity.y<.0 and not occupied:
+			stride = _frames[_bones.BootL].origin.z-_frames[_bones.BootR].origin.z
+		_vertical.follow(actor,_air_time,_floor_time,_impact_time,_impact_load,occupied,stride,dt)
 		var busy := maxf(maxf(landing,_burst),maxf(_leap.weight,_leap.shock))
 		_air.follow(actor,global_basis,_lead,_release_time>.0,maxf(busy,_arc.brace),dt)
 	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
@@ -183,7 +186,7 @@ func _swing(dt: float):
 		taken = smoothstep(-.33,.48,toward.z)
 		var pull := smoothstep(-.93,.45,toward.z)
 		_swing_arc = lerpf(_swing_arc,pull,1.-exp(-16*dt))
-	elif actor.grounded:
+	elif actor.grounded or (actor is Climber and actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE):
 		_missed = false
 		_hold_time = 0
 		_release_time = 0
@@ -240,8 +243,9 @@ func _prepare_landing(dt: float) -> float:
 			if hit:
 				arrival = (feet.y-hit.position.y)/maxf(1.,-actor.velocity.y)
 				normal = hit.normal
-		approach = 1.-smoothstep(.09,horizon,arrival)
-		if normal.y>.55:
+		var floor_hit := normal.y>.55 and _climb.brace==.0
+		approach = 1.-smoothstep(.09 if floor_hit else .014,horizon,arrival)
+		if floor_hit:
 			_floor_time = arrival
 			amount = 1.-smoothstep(.01,.18,arrival)
 			if actor.hooked and amount>.0 and _arc.landing==.0:
@@ -436,6 +440,12 @@ func _locomotion(speed: float, dt: float):
 	if _vertical.weight>.0:
 		hip = hip.lerp(_vertical.hip,_vertical.weight)
 		shift = shift.lerp(_vertical.shift,_vertical.weight)
+	shift.z -= .261*_climb.brace
+	hip.x -= .51*_climb.brace
+	var impact := (1.-.7*hang)*(1.-.78*_climb.weight)
+	shift += _leap.deflection()*impact
+	shift.y -= .087*_leap.compress*_climb.weight
+	hip += Vector3(.11*_leap.spring.z,.15*_leap.recoil.z,-.19*_leap.recoil.x)*impact
 	var pelvis := _angles("Hip",hip+_dive.hip,shift)
 	var lean := clampf(_inertia.z*.0037,-.19,.19)-.45*_burst+1.64*_land
 	lean -= (.057+.208*sprint)*run*maxf(.19,-_gait.toward.z)
@@ -506,6 +516,11 @@ func _locomotion(speed: float, dt: float):
 		lean = lerpf(lean,_vertical.spine.x,_vertical.weight)
 		counter = lerpf(counter,_vertical.spine.y,_vertical.weight)
 		tilt = lerpf(tilt,_vertical.spine.z,_vertical.weight)
+	var flinch := _leap.fold()*impact
+	lean -= .17*_climb.brace
+	lean += flinch.x
+	counter += flinch.y
+	tilt += flinch.z
 	var waist := _angles("Waist",Vector3(.58*lean,.50*counter,.36*tilt))
 	var chest := _angles("Chest",Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))

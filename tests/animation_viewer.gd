@@ -50,6 +50,21 @@ func _run():
 		_side()
 		var target := rig.actor.position+Vector3.UP
 		_expect(target.direction_to(lens.position).is_equal_approx(PORCH_VIEW.normalized()),"match the porch camera")
+	_select("stride")
+	cue.pressed.emit()
+	_expect(not playing and cursor==36,"seek to the running jump apex")
+	for key in ["crash","kickoff","shimmy","stepoff","flyout","apex"]:
+		_select(key)
+		_expect(cue.visible and playing,"missing action shortcut for "+key)
+		cue.pressed.emit()
+		_expect(not playing and cursor==CUES[key][1],"seek to the action in "+key)
+		if key in RELEASES:
+			_expect(not world.lines[0].visible,"rope still attached on release")
+			_keypress(KEY_LEFT)
+			_expect(world.lines[0].visible,"missing the last loaded frame")
+		_side()
+		var target := rig.actor.position+Vector3.UP
+		_expect(target.direction_to(lens.position).is_equal_approx(profiles[key].normalized()),"match the side camera in "+key)
 	_check_cast()
 	var line := world.lines[0]
 	_seek(RISING_RELEASE-1)

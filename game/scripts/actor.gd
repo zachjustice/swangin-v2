@@ -128,9 +128,10 @@ func step(delta: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -
 	protection = maxf(0.0, protection - delta)
 	_coyote_time = maxf(0.0, _coyote_time - delta)
 	_jump_buffer = 0.13 if jump else maxf(0.0, _jump_buffer - delta)
+	var dashing := dash != Vector3.ZERO and dash_cooldown == 0.0
 	if _jump_buffer > 0.0 and _coyote_time > 0.0:
-		_jump_from_ground()
-	if dash != Vector3.ZERO and dash_cooldown == 0.0:
+		_jump_from_ground(delta, dashing)
+	if dashing:
 		velocity += dash * clampf(2.0 * run_speed - velocity.dot(dash), 6.0, 32.0)
 		if dash.y >= -0.03:
 			velocity.y = maxf(velocity.y, 3.8)
@@ -161,7 +162,7 @@ func step(delta: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -
 		rotation.y = lerp_angle(rotation.y, atan2(-facing.x, -facing.z), 1.0 - exp(-14.0 * delta))
 
 
-func _jump_from_ground() -> void:
+func _jump_from_ground(_dt: float, _dashing: bool) -> void:
 	velocity.y = JUMP_SPEED
 	_coyote_time = 0.0
 	_jump_buffer = 0.0

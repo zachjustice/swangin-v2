@@ -207,7 +207,7 @@ static func settings(ui: Canvas):
 	if ui._items[ui._selected]=="quality":
 		tip = ["Matches 3D detail to your display size.","Fewer effects and no motion blur for smoother play.","Renders at full resolution. Best on a fast GPU."][ui.book.quality]
 	elif ui._items[ui._selected]=="movement":
-		tip = "Tune air control, braking, climbing and the flight path."
+		tip = "Tune running jumps, air control, braking, climbing and paths."
 	elif ui._items[ui._selected]=="swing_view":
 		tip = ["Shift the view into turns with a steady horizon.",
 			"Lean the horizon slightly into turns.","Turn the view a little ahead of your swing."][ui.book.swing_view]
@@ -256,15 +256,15 @@ static func movement(ui: Canvas):
 	ui._text("Movement & paths",c+Vector2(0,-275),46,IVORY,true,false,HEADLINE)
 	var help := "Use the D-pad to adjust." if ui._using_pad() else "Drag a slider or use the left and right keys."
 	ui._text(help+" Changes apply immediately.",c+Vector2(0,-236),18,PALE,true,false,TYPE)
-	var y := -191.
+	var y := -199.
 	for key: String in Tuning.KNOBS:
 		var spec: Array = Tuning.KNOBS[key]
 		var selected := ui._boxes.size()==ui._selected
-		if key=="path_time":
-			ui.draw_line(c+Vector2(-270.,y-16.),c+Vector2(270.,y-16.),Color(PALE,.28),1.,true)
-			y += 12.
+		if key in ["jump_height","path_time"]:
+			ui.draw_line(c+Vector2(-270.,y-13.),c+Vector2(270.,y-13.),Color(PALE,.28),1.,true)
+			y += 10.
 		var p := c+Vector2(0,y)
-		_row(ui,spec[Tuning.TITLE],p+Vector2(-266,0),548,"",22,43.)
+		_row(ui,spec[Tuning.TITLE],p+Vector2(-266,0),548,"",21,36.)
 		var value: Variant = ui.book.tuning.get(key)
 		if value is bool:
 			var color := Color(MINT,1. if value else .24)
@@ -288,7 +288,7 @@ static func movement(ui: Canvas):
 				if side>0.:
 					ui.draw_line(at+Vector2.UP*6.,at+Vector2.DOWN*6.,ink,2.,true)
 		ui._text(ui.book.tuning.label(key),p+Vector2(221,7),20,IVORY,true,false,TYPE)
-		y += 43.
+		y += 36.
 	var item := ui._items[ui._selected]
 	var tip := "Return to Settings." if item=="back" else "Restore all movement and path settings."
 	if item in Tuning.KNOBS:

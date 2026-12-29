@@ -29,7 +29,8 @@ func _state() -> Array:
 		hero.grip.mode,hero.grip.normal,hero.grip.lip,hero.grip.motion,hero._steer,
 		hero.hooked,hero.anchor,hero.rope_length,hero._take_up,hero.hang_time,hero.released,hero.swing_turn,hero.cast_axis,
 		hero._pending_pull,hero._pull_cooldown,hero._coyote_time,hero._jump_age,hero._air_jump,
-		hero.air_braking,hero.air_brake_left,hero._exhausted,hero._brake_left,hero._jump_cut,hero._landing_left]
+		hero.air_braking,hero.air_brake_left,hero._exhausted,hero._brake_left,hero._jump_cut,hero._landing_left,
+		hero.jump_gravity,hero._stride_left]
 
 
 func _step(wind := .0):
@@ -68,7 +69,45 @@ func _compare(label: String, wind := .0, cast := Vector3.INF) -> Path.Forecast:
 	return path
 
 
+func _jump_tracking():
+	hero.spawn(Vector3(96,26,22))
+	hero.grounded = true
+	hero.velocity = Vector3.RIGHT*hero.run_speed
+	hero.tuning.jump_height = 4.
+	hero.tuning.jump_distance = 8.
+	hero.player_step(Path.DT,Vector3.RIGHT,Vector2.ZERO,true,Vector3.ZERO,.0)
+	var rival := Duel.Climber.new()
+	rival.grounded = true
+	var line := Vector3(7.,4.8,0)
+	var before := _state()
+	var aim := run._intercept(line,rival)
+	_expect(before==_state(),"aiming a dash preserves the running jump")
+	hero.interrupt_stride()
+	_expect(aim.is_equal_approx(run._intercept(line,rival)),"lock-on uses the vertical speed carried into a dash")
+	rival.free()
+	hero.tuning.reset()
+	for charge in [30.,.09]:
+		hero.spawn(Vector3(96,26,22))
+		hero.velocity = Vector3.DOWN*25.
+		hero.air_brake_left = charge
+		hero.jump_input(Path.DT,false,false,true)
+		var predicted := hero.position.y+run._fall_offset(hero,.25)
+		for tick in 15:
+			_step()
+		_expect(absf(hero.position.y-predicted)<.01,"strike warning follows braking with %.2f s of charge"%charge)
+
+
 func _fall():
+	for held in [false,true]:
+		hero.spawn(Vector3(96,26,22))
+		hero.grounded = true
+		hero.velocity = Vector3.RIGHT*hero.run_speed
+		hero.tuning.jump_distance = 8.5
+		hero.tuning.jump_height = 3.75
+		var jump := hero.jump_input(Path.DT,true,held)
+		hero.player_step(Path.DT,Vector3.RIGHT,Vector2.ZERO,jump,Vector3.ZERO,.0)
+		_compare("running jump into a glide" if held else "running jump into a fall")
+	hero.tuning.reset()
 	hero.spawn(Vector3(96,26,22))
 	hero.velocity = Vector3(8,-28,6)
 	hero._steer = Vector3.LEFT
@@ -407,6 +446,7 @@ func _test():
 	hero = run.player
 	await physics_frame
 	_tight_arc()
+	_jump_tracking()
 	_fall()
 	_casts()
 	_momentum()

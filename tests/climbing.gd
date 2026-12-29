@@ -109,6 +109,114 @@ func lip_catch():
 	expect(contacts==8,"catch on the impact tick and hold through the drop")
 
 
+func check_bark_hold(settled := true) -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	var rig := world.rigs[0]
+	var axis := rig.global_basis.z
+	if hero.grip.mode==Mode.LEDGE:
+		axis = (axis+Vector3.UP).normalized()
+	for i in 2:
+		var glove := rig._frames[rig._bones[&"HandL" if i==0 else &"HandR"]]
+		var palm := rig.to_global(glove*Vector3(.024 if i==0 else -.024,-.08,0))
+		points.append(palm)
+		if settled:
+			var hit := run._ray(palm+axis*.065,palm-axis*.065)
+			expect(not hit.is_empty(),"keep both palms on the curved bark")
+		else:
+			expect(run._ray(palm+axis*.5,palm+axis*.025).is_empty(),"reach around the rim without clipping")
+		if hero.grip.mode==Mode.LEDGE:
+			var tip := rig.tips[i*2]
+			expect(run._ray(tip+axis*.4,tip+axis*.025).is_empty(),"lay the fingers along the branch")
+	return points
+
+
+func return_to_fork():
+	var rig := world.rigs[0]
+	for jump in [28,34,36,41,42,44]:
+		setup_fall(Vector3(-9.5,7.5,-1.6))
+		hero.velocity = Vector3(-19,-3,0)
+		hero.rotation.y = PI*.5
+		world.camera.start(false)
+		world.camera.yaw = PI*.5
+		world.camera._look_time = 4.
+		var last := {}
+		var caught := false
+		for tick in 108:
+			if tick==26: pad.key(KEY_W,true)
+			if tick==jump:
+				expect(hero.grip.mode==Mode.WALL,"set up a short wall jump")
+				pad.press(KEY_SPACE)
+			await physics_frame
+			if tick<=jump or hero.grip.mode==Mode.FREE:
+				continue
+			if hero.grip.mode==Mode.WALL:
+				caught = true
+				var joint := rig._frames[rig._bones.ElbowL].origin
+				var point := rig.to_global(joint)
+				expect(run._ray(point+rig.global_basis.z*.6,point).is_empty(),"bend the elbow around the fork")
+			elif hero.grip.mode==Mode.LEDGE:
+				check_bark_hold(false)
+			for key: StringName in [&"ElbowL",&"ElbowR",&"HandL",&"HandR"]:
+				var pose := rig._frames[rig._bones[key]]
+				if key in last and hero.grip.mode==Mode.LEDGE:
+					var prior: Transform3D = last[key]
+					var turn := prior.basis.get_rotation_quaternion().angle_to(pose.basis.get_rotation_quaternion())
+					expect(turn<.96 and pose.origin.distance_to(prior.origin)<.30,key+" follows the reach over the rim")
+				last[key] = pose
+		pad.key(KEY_W,false)
+		expect(caught and hero.grip.mode==Mode.LEDGE,"catch the wall again and climb to the rim")
+		check_bark_hold()
+
+
+func rounded_shimmy():
+	var rig := world.rigs[0]
+	var first := Vector3.INF
+	for stop in [29,25,18,21,28]:
+		setup_fall(BOUGH)
+		hero.rotation.y = PI*.5
+		world.camera.yaw = PI*.5
+		world.camera._look_time = 4.
+		await ticks(52)
+		pad.key(KEY_D,true)
+		var last: Array[Vector3] = []
+		for tick in stop+52:
+			if tick==stop: pad.key(KEY_D,false)
+			if tick==stop+4: pad.key(KEY_A,true)
+			if tick==stop+22: pad.key(KEY_A,false)
+			if tick==stop+42: pad.key(KEY_W,true)
+			await physics_frame
+			if tick<stop+42:
+				expect(hero.grip.mode==Mode.LEDGE,"keep a hand on the bough through reversal")
+				var palms := check_bark_hold(false)
+				if tick==0:
+					if first.is_finite():
+						expect(first.distance_to(palms[1])<.025,"start a fresh reach on the next catch")
+					first = palms[1]
+				if not last.is_empty():
+					var movement := minf(palms[0].distance_to(last[0]),palms[1].distance_to(last[1]))
+					expect(movement<.062,"carry weight through one hand around the bend")
+				last = palms
+			else:
+				expect(hero.grip.mode==Mode.MANTLE,"pull up after hanging on the bend")
+			for key: StringName in [&"ElbowL",&"ElbowR"]:
+				var point := rig.to_global(rig._frames[rig._bones[key]].origin)
+				var back := rig.global_basis.z
+				var hit := run._ray(point+back*.6,point-back)
+				if hit and hit.collider.has_meta(&"bark"):
+					var wood: TriangleMesh = hit.collider.get_meta(&"bark")
+					var at: Vector3 = point-hit.collider.global_position
+					expect(not wood.intersect_segment(at+back*.6,at-back*.045),"keep the elbows clear while reaching")
+		pad.key(KEY_W,false)
+
+
+func narrow_hold():
+	setup_fall(Vector3(-1.577,-45.106,-39.70))
+	hero.velocity = Vector3(.29,-34.17,-24.42)
+	await ticks(30)
+	expect(hero.grip.mode==Mode.WALL,"catch the narrow ridge on descent")
+	check_bark_hold()
+
+
 func ledges():
 	await approach(PORCH)
 	var hang := hero.position
@@ -124,6 +232,7 @@ func ledges():
 	await ticks(20)
 	expect(hero.grip.mode==Mode.FREE and hero.grounded and absf(hero.position.y)<.08,"stand on the porch")
 	await approach(BOUGH)
+	check_bark_hold()
 	hang = hero.position
 	await hold(KEY_D,18)
 	expect(hero.grip.mode==Mode.LEDGE and hero.position.distance_to(hang)>.22,
@@ -131,6 +240,7 @@ func ledges():
 	await hold(KEY_A,18)
 	await ticks(10)
 	expect(hero.position.distance_to(hang)<.25,"return along the rounded bough")
+	check_bark_hold()
 	await hold(KEY_W,16)
 	await ticks(42)
 	expect(hero.grip.mode==Mode.FREE and hero.grounded and hero.position.y> -4.5,"W climbs onto a curved bough")
@@ -674,6 +784,9 @@ func play():
 	await setup_world()
 	await takeoff_and_contact()
 	await lip_catch()
+	await return_to_fork()
+	await narrow_hold()
+	await rounded_shimmy()
 	await ledges()
 	await shimmy_exits()
 	await grip_dash()
