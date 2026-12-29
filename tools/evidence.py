@@ -315,14 +315,16 @@ def frames(args, folder):
     print(path)
 
 
-def profile(folder):
+def profile(folder, violet=False):
     folder.mkdir(parents=True)
     data = {}
     if shutil.which("pmset"):
         data["power"] = subprocess.check_output(["pmset", "-g", "batt"], text=True).splitlines()[0]
-    for test in ("stress", "match"):
+    for test in (("violet",) if violet else ("stress", "match")):
         target = folder / test
-        flags = f"--no-save --profile-dir=res://../{target}" + (" --match" if test == "match" else "")
+        flags = f"--no-save --profile-dir=res://../{target}"
+        if test != "stress":
+            flags += f" --{test}"
         log = run(folder / f"{test}.log", ["make", "profile", "RESOLUTION=1920x1080 --no-focus --always-on-top",
                                          f"ARGS={flags}"], "Samples written to ")
         with (target / "frames.csv").open() as stream:
@@ -378,7 +380,9 @@ def main():
     strip.add_argument("name")
     strip.add_argument("drill")
     strip.add_argument("tick", type=int)
-    sub.add_parser("profile", help="Time a live stress test and match at 1080p").add_argument("name")
+    timing = sub.add_parser("profile", help="Time a live stress test and match at 1080p")
+    timing.add_argument("name")
+    timing.add_argument("--violet", action="store_true", help="Time two live crossings of Violet Reach")
     args = parser.parse_args()
     if hasattr(args, "handler"):
         return args.handler(args)
@@ -390,7 +394,7 @@ def main():
     if args.action == "frames":
         frames(args, folder)
     elif args.action == "profile":
-        profile(folder)
+        profile(folder, args.violet)
     else:
         data = summary(folder) if args.action == "report" else {}
         before = args.before or data.get("before")

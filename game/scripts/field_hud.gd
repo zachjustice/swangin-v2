@@ -277,7 +277,7 @@ static func draw(ui: Canvas):
 	var pad := ui._using_pad()
 	if ui._show_scores or (ui.controller and ui.controller.scores):
 		ui._shade()
-		ui._text("High Canyon" if ui.session._grove.practice else "Three Oaks",c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
+		ui._text(ui.session._grove.title,c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
 		ui._ranking(c+Vector2(-174,-58))
 		return
 	if ui.session._grove.practice:

@@ -9,7 +9,7 @@ GENERATE = HOME="$(TOOL_HOME)" BLENDER_USER_RESOURCES="$(TOOL_HOME)/blender" "$(
 CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
 REVIEW = $(CAPTURE) --disable-render-loop
 
-.PHONY: run animations canyon editor import check bundle benchmark profile record stills playtest motion-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack
+.PHONY: run animations canyon violet violet-assets violet-replay editor import check bundle benchmark profile record stills playtest motion-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack
 
 run: import
 	"$(GODOT)" --path game
@@ -19,6 +19,9 @@ animations: import
 
 canyon: import
 	"$(GODOT)" --path game -- --canyon --no-save
+
+violet: import
+	"$(GODOT)" --path game -- --violet --no-save
 
 editor:
 	"$(GODOT)" --path game --editor
@@ -101,6 +104,12 @@ rally: import
 		--script ../tests/rally.gd -- --no-save; \
 	publish "$$stage/run.log" '^Rally  0 differences' "$$stage/rally.avi"
 
+violet-replay: import
+	@$(STAGE_MOTION); \
+	$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/run.log" --write-movie "$$stage/violet.avi" \
+		--script ../tests/violet.gd -- --violet --no-save; \
+	publish "$$stage/run.log" '^Violet Reach  .*  0 failures' "$$stage/violet.avi"
+
 interface: RESOLUTION = 1280x720
 interface: import
 	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/interface.gd -- $(ARGS)
@@ -128,7 +137,7 @@ sheets: | build/home
 	$(HEADLESS) --script ../tests/forest_sheets.gd
 	$(HEADLESS) --script ../tests/album.gd
 
-assets: sky | build/home
+assets: sky violet-assets | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py
@@ -161,3 +170,6 @@ turntables: | build/home
 
 soundtrack:
 	"$(PYTHON)" tools/soundtrack.py
+
+violet-assets: | build/home
+	$(GENERATE) blender/violet.py

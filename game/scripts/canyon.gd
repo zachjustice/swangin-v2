@@ -47,6 +47,7 @@ static func approaching_pad(p: Actor) -> bool:
 
 
 func _ready():
+	title = "High Canyon"
 	practice = true
 	spawn_points.assign([LAUNCH, Vector3(-52,23,56), Vector3(5,12,-81), Vector3(67,23,20)])
 	add_child(valley)

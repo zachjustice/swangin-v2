@@ -2,6 +2,7 @@ extends Node3D
 
 const Grove := preload("res://scripts/grove.gd")
 const Canyon := preload("res://scripts/canyon.gd")
+const Violet := preload("res://scripts/violet.gd")
 const Duel := preload("res://scripts/duel.gd")
 const Chase := preload("res://scripts/chase.gd")
 const Explorer := preload("res://scripts/explorer.gd")
@@ -15,7 +16,7 @@ const Audio := preload("res://scripts/soundscape.gd")
 const OPEN_VIEW := [7.,15.,26.,39.,72.,Chase.HORIZON]
 const Impacts := preload("res://scripts/impacts.gd")
 
-var arena: Grove = Canyon.new() if OS.get_cmdline_user_args().has("--canyon") else Grove.new()
+var arena: Grove = _initial_arena()
 var session := Duel.new()
 var camera := Chase.new()
 var hud := Interface.new()
@@ -38,6 +39,13 @@ var interactive := (not headless and not profiling and not OS.get_cmdline_args()
 var _fade := [0.,0.,0.,0.]
 var _aura := [0.,0.,0.,0.]
 var _tracked := [0.,0.,0.,0.]
+
+
+func _initial_arena() -> Grove:
+	var args := OS.get_cmdline_user_args()
+	if "--violet" in args:
+		return Violet.new()
+	return Canyon.new() if "--canyon" in args else Grove.new()
 
 
 func _ready():
@@ -74,6 +82,7 @@ func _ready():
 	add_child(trace)
 	if not headless:
 		trace.prime(session.player.chest())
+		get_tree().process_frame.connect(_clear_foreground)
 	add_child(impacts)
 	impacts.setup(session,rigs)
 	session.practice_reset.connect(impacts.reset)
@@ -99,7 +108,7 @@ func _ready():
 		sounds.setup(session,camera)
 	_capture(false)
 	_apply_settings()
-	if arena.practice:
+	if arena.practice or arena is Violet:
 		start(false)
 	if profiling:
 		add_child(preload("res://scripts/benchmark.gd").new())
@@ -110,7 +119,7 @@ func _mount_arena():
 	add_child(arena)
 	arena.valley.lighting.connect(_light_changed)
 	display.environment = arena.valley.environment
-	get_window().title = "Canopy Adventure  ·  High Canyon" if arena.practice else "Canopy Adventure"
+	get_window().title = "Canopy Adventure  ·  "+arena.title if arena.practice or arena is Violet else "Canopy Adventure"
 	book = Logbook.new(_main_book.snapshot()) if arena.practice else _main_book
 	session.bindings = book.bindings
 	hud.book = book
@@ -128,6 +137,8 @@ func _switch_arena(next: Grove):
 
 func _light_changed(_haze: Color,_energy: float,phase: Vector3):
 	var sun := arena.valley.sun.transform.basis.z
+	for line in lines:
+		line.rope.set_instance_shader_parameter("moonlit",arena is Violet)
 	for rig in rigs:
 		for part: MeshInstance3D in rig.skeleton.get_children():
 			part.set_instance_shader_parameter("moon",phase.y)
@@ -188,6 +199,9 @@ func _action(id: String):
 		"canyon":
 			_switch_arena(Canyon.new())
 			start(false)
+		"violet":
+			_switch_arena(Violet.new())
+			start(false)
 		"previous_animal","next_animal":
 			var choices := Explorer.MODELS.keys()
 			var step := -1 if id=="previous_animal" else 1
@@ -198,7 +212,7 @@ func _action(id: String):
 			display.camera_cut()
 			get_tree().paused = false
 			impacts.reset()
-			if arena.practice:
+			if arena.practice or arena is Violet:
 				_switch_arena(Grove.new())
 			session.present()
 			arena.reset_sky()
@@ -301,6 +315,13 @@ func _scored(winner: int, victim: int, _at: Vector3):
 		book.best = maxi(book.best,session.record)
 
 
+func _clear_foreground():
+	if arena is Violet and not get_tree().paused:
+		var hero := session.player
+		var point := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
+		arena.forest.clear_player_view(camera.get_camera_transform().affine_inverse()*point)
+
+
 func _physics_process(dt: float):
 	var hero := session.player
 	if _launched and (hero.dead or not _launched.dead):
@@ -313,7 +334,8 @@ func _physics_process(dt: float):
 	arena.outposts.stir(session.actors,dt)
 	var view := camera.to_local(hero.chest())
 	arena.outposts.finish.set_shader_parameter("climber",view)
-	arena.forest.groundcover.set_shader_parameter("climber",view)
+	if not arena is Violet:
+		arena.forest.groundcover.set_shader_parameter("climber",view)
 	arena.valley.portrait(1. if session.state in [Duel.READY,Duel.WON] else smoothstep(.0,.71,session.intro))
 	for i in rigs.size():
 		var actor := session.actors[i]
@@ -376,6 +398,11 @@ func shutdown(code := 0):
 		get_tree().paused = true
 		sounds.stop_all()
 		await get_tree().create_timer(.12,true,false,true).timeout
+		if OS.has_feature("macos") and OS.has_feature("release"):
+			var pending := WorkerThreadPool.add_task(Time.get_ticks_msec)
+			while not WorkerThreadPool.is_task_completed(pending):
+				await get_tree().process_frame
+			WorkerThreadPool.wait_for_task_completion(pending)
 	get_tree().quit(code)
 
 

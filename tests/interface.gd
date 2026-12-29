@@ -129,6 +129,28 @@ func canyon():
 	check(not game.arena.practice and not paused,"return from practice")
 
 
+func violet():
+	var quality := game.book.quality
+	var ssr := game.display.environment.ssr_enabled
+	click(game.hud._items.find("violet"))
+	await shot("violet-reach",Page.PLAY,38)
+	check(game.arena is Canopy.Violet and game.session.target>0,"start a Violet Reach match")
+	pad.key(KEY_TAB,true)
+	await shot("violet-score",Page.PLAY)
+	pad.key(KEY_TAB,false)
+	pad.press(KEY_ESCAPE)
+	await shot("violet-pause",Page.PAUSE)
+	click(game.hud._items.find("retry"))
+	await shot("violet-retry",Page.PLAY,35)
+	check(game.arena is Canopy.Violet and game.session.player.grounded,"restart on the same bough")
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	click(game.hud._items.find("home"))
+	await shot("violet-return",Page.TITLE,28)
+	check(game.arena.title=="Three Oaks" and not paused,"return from Violet Reach")
+	check(ssr==game.display.environment.ssr_enabled and quality==game.book.quality,"restore the graphics profile")
+
+
 func tour(capture_profiles: bool):
 	click(game.hud._items.find("guide"))
 	await shot("guide",Page.GUIDE)
@@ -376,6 +398,7 @@ func inspect():
 		check(size==root.size,"requested "+str(size))
 		await title()
 		await canyon()
+		await violet()
 		if current or size in SIZES:
 			await tour(size==sizes[0])
 		else:

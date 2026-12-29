@@ -85,10 +85,11 @@ static func title(ui: Canvas):
 	var center := Vector2(ui.size.x*.25,ui.size.y*.5)
 	_wordmark(ui,"CANOPY",center+Vector2(0,-143),117)
 	_wordmark(ui,"ADVENTURE",center+Vector2(0,-71),76)
-	var labels := ["THREE OAKS  ·  ARENA","HIGH CANYON  ·  PRACTICE","HOW TO PLAY","SETTINGS","QUIT"]
+	var labels := ["THREE OAKS  ·  ARENA","HIGH CANYON  ·  PRACTICE","VIOLET REACH  ·  ARENA",
+			"HOW TO PLAY","SETTINGS","QUIT"]
 	for i in labels.size():
-		var p := center+Vector2(-139,-3+56*i)
-		_row(ui,labels[i],p,292,"",27,53.)
+		var p := center+Vector2(-139,-7+50*i)
+		_row(ui,labels[i],p,292,"",27,48.)
 	_animal_picker(ui)
 	if ui.book.knockouts:
 		var record := "%d  KOs       %d  WINS       %d  BEST STREAK"%[ui.book.knockouts,ui.book.wins,ui.book.best]

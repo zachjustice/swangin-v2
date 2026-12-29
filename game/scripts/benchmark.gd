@@ -1,6 +1,7 @@
 extends Node
 
 const Controls := preload("res://scripts/playback.gd")
+const VioletPass := preload("res://scripts/violet_pass.gd")
 const Duel := preload("res://scripts/duel.gd")
 const DEV_OUTPUT := "res://../build/gauntlet/"
 const APP_OUTPUT := "user://profile/"
@@ -156,6 +157,25 @@ func showcase(pad: Controls):
 			phase = "results"
 
 
+func crossing() -> bool:
+	var pad := VioletPass.new(get_tree().root,world)
+	session.bot_random.seed = 16
+	phase = "overlook"
+	world.start(false)
+	for i in 30:
+		await get_tree().physics_frame
+	var landed := false
+	var hero := session.player
+	for f in VioletPass.FRAMES:
+		await get_tree().physics_frame
+		ticks += 1
+		phase = pad.crossing(f)
+		if f==262:
+			landed = hero.grounded and hero.position.distance_to(world.arena.spawn_points[1])<2.5
+	var home := hero.grounded and hero.position.distance_to(world.arena.spawn_points[0])<2.5
+	return landed and home and session.peak_speed>19. and session.scores[0]>0
+
+
 func launch():
 	if not "--no-save" in OS.get_cmdline_user_args():
 		push_error("Launch timing requires --no-save")
@@ -191,6 +211,11 @@ func profile():
 	RenderingServer.viewport_set_measure_render_time(viewport,true)
 	session = world.session
 	var args := OS.get_cmdline_user_args()
+	var violet := "--violet" in args
+	if violet and ("--match" in args or "--launch" in args):
+		push_error("Use --violet alone for crossings. The --match and --launch profiles start on the title screen.")
+		world.shutdown(1)
+		return
 	if "--performance" in args:
 		world.display.apply(world.Display.Profile.PERFORMANCE)
 	if "--native" in args:
@@ -210,7 +235,7 @@ func profile():
 		" scale ",root.scaling_3d_scale," samples ",1<<root.msaa_3d," TAA ",root.use_taa,
 		" quality ",world.Display.LABELS[world.display.profile],
 		" sync ",DisplayServer.window_get_vsync_mode()," device ",RenderingServer.get_video_adapter_name())
-	phase = "title"
+	phase = "overlook" if violet else "title"
 	sample = true
 	wall_start = Time.get_ticks_usec()
 	for i in 90:
@@ -224,7 +249,13 @@ func profile():
 	session.scored.connect(func(w,_v,_at): total_hits+=int(w==0))
 	session.restored.connect(func(i): total_returns+=int(i==0))
 	var full_match := "--match" in args
-	if full_match:
+	var crossed := true
+	if violet:
+		for j in passes:
+			loop = j
+			var success := await crossing()
+			crossed = crossed and success
+	elif full_match:
 		await showcase(pad)
 	else:
 		for j in passes:
@@ -256,7 +287,9 @@ func profile():
 		file.store_csv_line(PackedStringArray(row))
 	file.close()
 	var complete := total_hits>=passes and total_hooks>=3*passes and total_returns>=passes
-	if full_match:
+	if violet:
+		complete = total_hooks>=4*passes and total_hits>=passes and crossed
+	elif full_match:
 		complete = session.state==Duel.WON and session.winner==0 and total_hits==5
 	if not complete:
 		push_error("Benchmark did not exercise the complete arena")

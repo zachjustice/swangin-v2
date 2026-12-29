@@ -8,7 +8,11 @@ const FAST_PIXELS := 1090000.
 var profile := Profile.AUTOMATIC
 var _resize := .0
 var _window: Window
-var environment: Environment
+var environment: Environment:
+	set(value):
+		environment = value
+		_reflections = value.ssr_enabled
+var _reflections := true
 var _blur: MotionBlur
 
 
@@ -69,7 +73,7 @@ func apply(mode: Profile):
 	_window.scaling_3d_mode = upscaler
 	_window.scaling_3d_scale = scale
 	var full := mode!=Profile.PERFORMANCE and RenderingServer.get_current_rendering_method()=="forward_plus"
-	environment.ssr_enabled = full
+	environment.ssr_enabled = full and _reflections
 	environment.ssao_enabled = full
 	if _blur and _blur.enabled!=full:
 		_blur.reset()

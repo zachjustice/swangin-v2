@@ -77,6 +77,8 @@ suite() {
     check sightlines tests/sightlines 'Low approaches passed' -- --no-save
     check arena tests/gameplay 'Canopy Adventure  '
     check canyon tests/canyon 'High Canyon  ' -- --canyon --no-save
+    check violet tests/violet 'Violet Reach  ' -- --violet --no-save
+    check violet-bout tests/bout 'RESULT Regular' -- --regular --arena=violet --seed=16 --no-save
     check shared tests/classic_gameplay 'Gameplay passed'
     check recovery tests/replay 'Recorder collected'
     check match tests/replay 'Recorder collected' -- --demo

@@ -9,7 +9,7 @@ BUILD = Path(__file__).resolve().parents[1] / "build"
 OUTPUTS = {
     ".": ("*.log", "Notices.txt"),
     "checks": ("*.log", "results.tsv"),
-    "motion": ("run.csv", "take.csv", "take.avi", "rally.avi"),
+    "motion": ("run.csv", "take.csv", "take.avi", "rally.avi", "violet.avi"),
     "gauntlet": ("bout.avi", "frames.csv", "basin[0-9].png"),
     "gauntlet/screens": (),
     "traversal": (),
