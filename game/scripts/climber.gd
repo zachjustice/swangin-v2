@@ -48,6 +48,7 @@ func spawn(at: Vector3) -> void:
 	_impact_normal = Vector3.ZERO
 	_impact_wait = .0
 	clear_jump()
+	_end_stride()
 	last_floor = at
 	strike_point = Vector3.INF
 	strike_eta = INF
@@ -62,6 +63,7 @@ func spawn(at: Vector3) -> void:
 
 
 func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Launch:
+	incoming = stride_exit_velocity(incoming)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		incoming = grip.normal*4.+Vector3.UP*3.
 	var push_off := grounded or _coyote_time>0.
@@ -111,6 +113,7 @@ func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		grip.release()
 	clear_jump()
+	_end_stride()
 	_attach(point,cast)
 	_impact_wait = .0
 	_air_jump = true
@@ -153,6 +156,7 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 	step(dt,wish,jump,dash,wind,wheeled)
 	grip.catch_contact(self,_sweep_velocity,wish,climb,dt)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
+		_end_stride()
 		air_braking = false
 		_air_jump = true
 		_brake_left = .0
@@ -230,7 +234,13 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 	var resume_recovery := recovering and dash!=Vector3.ZERO
 	if not hooked or resume_recovery:
 		recovering = false
+	if _stride_left>.0 and dash!=Vector3.ZERO and dash_cooldown<=dt:
+		interrupt_stride()
 	super(dt,wish,jump,dash,wind)
+	if _stride_left>.0:
+		_stride_left -= dt
+		if _stride_left<.00001 or grounded or dead or is_on_ceiling():
+			_end_stride()
 	if resume_recovery and hooked:
 		recovering = true
 	if get_slide_collision_count()>0:

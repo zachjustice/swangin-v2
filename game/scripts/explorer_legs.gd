@@ -49,6 +49,9 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 	air = air.lerp(drive if i==1 else trail,rig._burst)
 	if rig._air.weight>.0:
 		air = air.lerp(rig._air.ankle(s),rig._air.weight)
+	if rig._leap.shock>.0 and not rig.actor.hooked:
+		var fold := Vector3(.18*s,.43+.14*s,-.22-.075*s)
+		air = air.lerp(fold,.76*rig._leap.shock)
 	var low_strike := rig._strike.weight*rig._strike.knee
 	air = air.lerp(rig._strike.foot(s),low_strike)
 	if rig._strike.parry:
@@ -118,14 +121,15 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		angles.y = foot.yaw
 	else:
 		foot.reset()
-	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,rig._first or rig._impact_time<.002)
+	var supporting := leading and rig._run_jump.weight==1. and rig._impact_time<.075
+	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,supporting or rig._first or rig._impact_time<.002)
 	var offset := ankle-hip
 	var pole := (FORWARD+RIGHT*s*.24).rotated(UP,rig._pivot.foot[i]*.66)
 	pole = pole.lerp(RIGHT.cross(offset).normalized(),maxf(rig._gait.power,rig._run_jump.weight))
 	if rig._air.weight>.0:
 		pole = pole.rotated(RIGHT,-2.12*rig._air.pitch_weight*rig._air.weight)
 	pole = rig._wall.knee(s,pole)
-	if rig._climb.weight>0:
+	if rig._climb.weight>0 or rig._climb.dangle>.0:
 		offset = rig._climb.foot(i,ankle)-hip
 		angles = rig._climb.boot(i,angles)
 		pole = rig._climb.knee(i,s,pole)
@@ -136,6 +140,7 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 	var follow := rig._wall.weight<1. and rig._climb.weight==.0 and (rig._strike.weight==.0 or stepping) and rig._dive.weight==.0
 	if not rig.actor.grounded and rig._wall.weight<1. and rig._climb.weight<1.:
 		var shape := hip+offset
+		jump *= 1.-smoothstep(.0,.95,rig._climb.dangle)
 		var swing := follow and (hang>.0 or rig._release_time>.0 or rig._arc.brace>.0)
 		if swing:
 			var weight := maxf(1.-smoothstep(.73,1.,rig._burst),rig._arc.landing if stepping else .0)
@@ -155,7 +160,9 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		if jump>.0:
 			shape = shape.lerp(Vector3(bound.x,bound.y,bound.z),jump)
 			angles = angles.lerp(Vector3(bound.w,yaw,.0),jump)
-		if follow and not rig._first:
+		if rig._climb.weight>.0 and not rig._first:
+			shape = previous.move_toward(shape,13.*dt)
+		elif follow and not rig._first:
 			shape = previous.move_toward(shape,(14. if swing else 12.)*dt)
 		pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),(1.-pow(1.-rig._flight,5.))*free)
 		if jump>.0:

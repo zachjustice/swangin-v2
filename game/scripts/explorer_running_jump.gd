@@ -83,6 +83,7 @@ var _toe := Vector3.INF
 var _roll := .0
 var _side := 1.
 var _age := .0
+var _tempo := 1.
 var _frame := .0
 var _key := 0
 var _land := false
@@ -110,6 +111,7 @@ func launch(rig: Node3D, kind: int) -> bool:
 		return false
 	reset()
 	weight = 1.
+	_tempo = APEX/(FPS*actor.velocity.y/actor.jump_gravity-1.)
 	var left: Vector3 = rig._frames[rig._bones.BootL]*TOE
 	var right: Vector3 = rig._frames[rig._bones.BootR]*TOE
 	drive = int(left.y<right.y) if minf(left.y,right.y)<.18 else int(left.z>right.z)
@@ -151,7 +153,7 @@ func follow(actor: Climber, arrival: float, impact: float, busy: bool, dt: float
 	if actor.grounded:
 		_cut = _cut or _frame<EXTENSION
 		_land = true
-	elif _land or (_age>1.07 and arrival==INF):
+	elif _land or (_age>maxf(1.07,1.07/_tempo) and arrival==INF):
 		_cut = true
 	if _cut:
 		weight = move_toward(weight,.0,dt*11.)
@@ -162,13 +164,16 @@ func follow(actor: Climber, arrival: float, impact: float, busy: bool, dt: float
 		if actor.velocity.slide(Vector3.UP).length()<7.:
 			weight = move_toward(weight,.0,dt*9.)
 	else:
-		_advance(arrival,-actor.velocity.y,actor.air_braking,dt)
+		_advance(arrival,-actor.velocity.y,actor.air_braking,actor.jump_gravity,dt)
 	if weight==.0:
 		return
 	_key = clampi(FRAMES.bsearch(_frame,false)-1,0,FRAMES.size()-2)
 	takeoff = smoothstep(-.012,.093,_age)
 	shift = _sample(SHIFT)*.001
 	shift.x *= _side
+	if _land and impact<.15:
+		var downhill := actor.get_floor_normal().dot(actor.velocity.slide(Vector3.UP).normalized())
+		shift.y -= .42*clampf(downhill,.0,.32)*(1.-smoothstep(.05,.15,impact))
 	if _toe.is_finite():
 		shift.y -= .016*_roll*(1.-smoothstep(.0,3.,_frame))
 	else:
@@ -182,16 +187,16 @@ func follow(actor: Climber, arrival: float, impact: float, busy: bool, dt: float
 	effort = .88-.57*smoothstep(4.,20.,_frame)+.54*smoothstep(51.,61.,_frame)*(1.-smoothstep(62.,71.,_frame))
 
 
-func _advance(arrival: float, down: float, braking: bool, dt: float):
-	var beat := _age*FPS-1.
+func _advance(arrival: float, down: float, braking: bool, gravity: float, dt: float):
+	var beat := (_age*FPS-1.)*_tempo
 	if braking and beat>APEX:
 		beat = APEX+.68*(beat-APEX)
 	beat = minf(beat,EXTENSION)
 	var rate := 1.5
 	if arrival<.35 and down>.0:
 		if not braking:
-			arrival = 2.*arrival*down/(down+sqrt(down*down+2.*Climber.GRAVITY*arrival*down))
-		var remaining := 1.+arrival*FPS
+			arrival = 2.*arrival*down/(down+sqrt(down*down+2.*gravity*arrival*down))
+		var remaining := 1.+arrival*FPS*_tempo
 		beat = maxf(beat,CONTACT-remaining)
 		rate = clampf((CONTACT-1.-_frame)/remaining,rate,2.4)
 	var step := dt*FPS

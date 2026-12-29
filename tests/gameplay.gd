@@ -518,6 +518,8 @@ func preferences():
 	sample.matches = 4
 	sample.wins = 3
 	sample.tuning.adjust("air_speed",4)
+	sample.tuning.adjust("jump_height",1)
+	sample.tuning.adjust("jump_distance",-1)
 	sample.tuning.adjust("path_time",-1)
 	sample.tuning.adjust("current_path",-1)
 	var text := sample.snapshot().encode_to_text()
@@ -526,6 +528,7 @@ func preferences():
 	expect(not config.has_section_key("movement","grapple_path"),"the retired preview setting is no longer saved")
 	config.set_value("movement","grapple_path",true)
 	copy.restore(config)
+	expect(copy.tuning.jump_height==3.5 and copy.tuning.jump_distance==8.5,"persist running jump settings")
 	expect(copy.snapshot().encode_to_text()==text,"drop retired preview setting and retain flight options and records")
 	config.set_value("options","tracking","true")
 	config.set_value("options","music",1)
@@ -536,6 +539,8 @@ func preferences():
 	config.set_value("movement","brake_fall",NAN)
 	config.set_value("movement","brake_drag",INF)
 	config.set_value("movement","climb_speed",900)
+	config.set_value("movement","jump_height",-1.)
+	config.set_value("movement","jump_distance",900.)
 	config.set_value("movement","brake_recharge",-1)
 	config.set_value("options","quality",-10)
 	config.set_value("options","species","unknown")
@@ -548,6 +553,7 @@ func preferences():
 	expect(copy.goal==1 and copy.quality==0 and copy.challenge==2,"invalid choices are ignored and indices are clamped")
 	expect(not copy.tuning.current_path and copy.tuning.brake_fall==5. and copy.tuning.brake_drag==2.,
 			"ignore non-finite and incorrectly typed tuning values")
+	expect(copy.tuning.jump_height==2. and copy.tuning.jump_distance==14.,"bound running jump settings")
 	expect(copy.tuning.climb_speed==4. and copy.tuning.brake_recharge==.25,
 			"loaded settings stay within the slider ranges")
 	expect(copy.wins==4 and copy.knockouts==0 and copy.best==0,"local records cannot exceed totals")

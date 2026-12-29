@@ -33,7 +33,7 @@ func _planted():
 		point = _joint(&"BootL")*Vector3(0,-.106,.045)
 	elif drill in ["single","fall"] and _touch>=0 and tick>_touch and tick<=_touch+9:
 		point = _joint(&"BootL")*Vector3(0,-.102,-.148)
-	elif drill=="stride" and tick>=76 and tick<=78:
+	elif drill=="stride" and tick>=60 and tick<=62:
 		point = _joint(&"BootR")*Vector3(0,-.102,-.148)
 	else:
 		return
@@ -127,6 +127,9 @@ func _vertical():
 	if drill=="fall" and tick==9:
 		var split := _joint(&"BootL").origin.z-_joint(&"BootR").origin.z
 		_expect(absf(split)<.42,"avoid a running step at the start of a drop")
+	if drill=="fall" and tick in [23,50]:
+		var balance := _joint(&"HandL").origin.y-_joint(&"HandR").origin.y
+		_expect(balance>.33 if tick==23 else balance<-.33,"shift balance as the fall picks up speed")
 	if drill=="fall" and tick>=42 and tick<=54:
 		var boots := _joint(&"BootR").origin-_joint(&"BootL").origin
 		_expect(absf(boots.dot(Vector3(1,0,1).normalized()))>.23,"separate the boots from behind the left shoulder")
@@ -330,8 +333,162 @@ func _collision():
 	elif tick==_touch+4:
 		var recoil := rig.global_basis*(_joint(&"Hip").origin-_hip)
 		_expect(recoil.dot(_last[&"normal"])>.06,"no recoil away from bark")
+	if tick>=14 and tick<=19:
+		var nose := _joint(&"Head")*Vector3(0,.065,-.249)
+		var palm := _joint(&"HandR")*Vector3(-.024,-.08,.0)
+		_expect(nose.distance_to(palm)>.17,"keep the folding fist outside the muzzle")
+	if _touch>=0 and tick==_touch+3:
+		_low = _joint(&"Hip").origin.y
+		_expect(_low<_hip.y-.09,"compress into a fast impact")
+	if _touch>=0 and tick==_touch+9:
+		var hip := _joint(&"Hip").origin
+		_expect(hip.y>_low+.08 and _joint(&"Head").origin.z>hip.z+.085,"recover away from the trunk")
 	if tick==31:
 		_expect(_touch>=0,"missing dash collision")
+
+
+func _wall_launch():
+	var rig := world.rigs[0]
+	var left := _joint(&"KneeL").origin
+	var right := _joint(&"KneeR").origin
+	if tick>=18 and tick<=45:
+		_expect(right.x-left.x<.51,"knees spread across the trunk")
+		for knee in [left,right]:
+			var gap := _bark_gap(rig.to_global(knee))
+			_expect(gap>.055 and is_finite(gap),"knee enters bark")
+	if tick==25:
+		var reach := _joint(&"HandR").origin-_joint(&"HandL").origin
+		_expect(reach.y>.26 and left.y-right.y>.31,"show the high hand and opposite driving knee")
+	if tick==45:
+		_held = rig.to_global(_joint(&"BootL")*Vector3(0,-.079,-.212))
+	if tick==46:
+		var toe := rig.to_global(_joint(&"BootL")*Vector3(0,-.079,-.212))
+		_expect(_held.distance_to(toe)<.05,"pushing boot slipped on takeoff")
+	if tick==56:
+		var chest := _joint(&"Head").origin-_joint(&"Hip").origin
+		var leg := _joint(&"ThighL").origin.distance_to(_joint(&"BootL").origin)
+		_expect(chest.z>.085 and right.y-left.y>.27 and leg>.77,"drive away through one extended leg")
+		var hands := _joint(&"HandL").origin-_joint(&"HandR").origin
+		_expect(hands.y>.32 and hands.z>.6,"open one arm above and behind the shoulders")
+		_expect(_joint(&"BootL").origin.z>_joint(&"BootR").origin.z+.1,"show both boots in profile on the wall jump")
+	_follow([&"HandL",&"HandR",&"BootL",&"BootR"],tick>=43 and tick<=70,1.05,.30)
+
+
+func _clear_lip():
+	if hero.grip.mode==Mode.LEDGE:
+		_last.lip = hero.grip.lip
+		_last.normal = hero.grip.normal
+		_last.hold = tick
+	elif _last.has("hold") and tick-_last.hold<=14:
+		for side in ["L","R"]:
+			var tip := world.rigs[0].to_global(_joint("Fingers"+side)*Vector3(0,-.033,0))
+			_expect(tip.y>_last.lip.y or (tip-_last.lip).dot(_last.normal)>.02,"pull the fingers clear of the lip")
+
+
+func _hanging():
+	var rig := world.rigs[0]
+	var hip := _joint(&"Hip").origin
+	var left := _joint(&"BootL").origin
+	var right := _joint(&"BootR").origin
+	var boots := .5*(left+right)
+	if tick==14:
+		_hip = hip
+	if tick==32:
+		_expect(hip.y-_hip.y>.034 and hip.y<.79,"load the hands, then settle below them")
+		_expect(left.z-right.z>.28 and hip.y-maxf(left.y,right.y)>.7,"both boots dangle below the hips")
+		_expect(_joint(&"Tip").origin.y<hip.y-.29,"let the tail fall under its own weight")
+		for side in ["L","R"]:
+			var reach := _joint("Hand"+side).origin-_joint("Arm"+side).origin
+			_expect(reach.length()>.54 and reach.y>.46,"extend through the shoulders and elbows")
+		_last.boots = boots
+	if tick==51:
+		_expect(boots.z>_last.boots.z+.27,"swing back under the hands after catching the lip")
+	if tick>=134 and tick<=145:
+		var heights := Vector2(rig.to_global(left).y,rig.to_global(right).y)
+		if _last.has("heights"):
+			var rise: Vector2 = heights-_last.heights
+			_expect(maxf(rise.x,rise.y)<.013,"drop both boots with the body on release")
+		_last.heights = heights
+	if tick<18 or tick>=135:
+		return
+	var a := _joint(&"HandL")*Vector3(.024,-.08,0)
+	var b := _joint(&"HandR")*Vector3(-.024,-.08,0)
+	_expect(b.x-a.x>.205,"hands crossed during transfer")
+	var step := INF
+	var lip := rig.to_local(hero.grip.lip)
+	for i in 2:
+		var palm := a if i==0 else b
+		var point := rig.to_global(palm)
+		if _last.has(i) and absf(palm.y-lip.y)<.035 and absf(palm.z-lip.z)<.065:
+			step = minf(step,point.distance_to(_last[i]))
+		_last[i] = point
+		if palm.y>lip.y+.05:
+			_reach[i] = true
+	if tick>18:
+		_expect(step<.025,"both hands moved off their holds")
+	if tick==63:
+		_expect(boots.x<hip.x-.09,"boots should trail the rightward reach")
+	if tick==84:
+		_expect(boots.x>hip.x+.09 and _reach.size()==2,"reverse under alternating hands")
+	if tick==109:
+		_expect(boots.x>hip.x+.11 and absf(hip.x)<.05,"let the hips lead the boots back under the hands")
+	if tick==130:
+		_expect(absf(boots.x-hip.x)<.07,"sway did not damp after stopping")
+
+
+func _coast():
+	var elapsed: int = tick-RELEASES[drill]
+	if elapsed<0:
+		return
+	var hip := _joint(&"Hip").origin
+	var head := _joint(&"Head").origin
+	var pitch := atan2(hip.z-head.z,head.y-hip.y)
+	if drill=="flyout":
+		if elapsed>=6 and elapsed<=15:
+			_expect(_joint(&"HandL").origin.y>hip.y+.48,"keep the forward glove high as the line opens")
+		if elapsed>=23 and elapsed<=32:
+			var lead := _joint(&"HandL").origin
+			var trail := _joint(&"BootL").origin
+			_expect(pitch>.75 and lead.z<head.z-.28,"carry the reach through the fast exit")
+			_expect(trail.z>hip.z+.65 and trail.y>_joint(&"BootR").origin.y+.18,"extend one leg into the slipstream")
+		if tick>=210 and tick<=222:
+			var facing := world.rigs[0].global_basis.z
+			if _last.has("facing"):
+				_expect(facing.angle_to(_last.facing)<.14,"turn toward the trunk before the catch")
+			_last.facing = facing
+		if tick>=220 and tick<=225:
+			var rig := world.rigs[0]
+			var palm := _joint(&"HandL")*Vector3(.024,-.08,0)
+			var boot := _joint(&"BootR")*Vector3(0,-.079,-.212)
+			_expect(absf(_bark_gap(rig.to_global(palm)))<.09,"reach the sloping bark")
+			_expect(absf(_bark_gap(rig.to_global(boot)))<.08,"keep a supporting toe against the trunk")
+		if elapsed==54:
+			_expect(pitch>1.07 and _joint(&"HandL").origin.y<head.y,"open out of the reach as the path turns down")
+	else:
+		if elapsed==5:
+			_expect(pitch<-.44 and _joint(&"HandR").origin.y>head.y,"lost the last of the upward swing")
+		if elapsed>=30 and elapsed<88:
+			var span := _joint(&"HandL").origin.distance_to(_joint(&"HandR").origin)
+			_expect(pitch>.1 and pitch<.76 and span>1.,"balance under a quiet release")
+			_expect(maxf(_joint(&"BootL").origin.y,_joint(&"BootR").origin.y)<hip.y-.25,"boots trailed into a dive")
+	_follow([&"Head"],true,.64,.16)
+	_follow([&"HandL",&"HandR",&"BootL",&"BootR"],true,1.15,.30)
+
+
+func _walk_off():
+	var step := _joint(&"BootL").origin.z-_joint(&"BootR").origin.z
+	var span := _joint(&"HandL").origin.distance_to(_joint(&"HandR").origin)
+	if tick==47:
+		_lead = signf(step)
+		_fist = span
+	if tick>=48 and tick<=58:
+		_expect(_lead*step>.24,"last stride reversed in midair")
+	if tick==66:
+		var gaze := -_joint(&"Head").basis.z
+		_expect(span>_fist+.42 and gaze.y<-.22,"look down and spread the arms as support disappears")
+	if tick==86:
+		_expect(maxf(_joint(&"BootL").origin.y,_joint(&"BootR").origin.y)<.20,"bring the feet down before landing")
+	_follow([&"HandL",&"HandR",&"BootL",&"BootR"],tick>=48 and tick<=85,.86,.20)
 
 
 func _footwork():
@@ -354,39 +511,45 @@ func _footwork():
 
 
 func _stride():
+	match tick:
+		14: _expect(hero.velocity.y>16.,"spring up from the sprint")
+		36: _expect(absf(hero.velocity.y)<.4 and hero.position.y>7.6,"exchange legs at the peak above the fork")
+		58: _expect(not hero.grounded and hero.velocity.y< -16.,"return promptly to the fork")
+		59: _expect(hero.grounded,"touch down on the fork")
+		60: _expect(hero.grounded and hero.velocity.x>9.,"carry the stride through landing")
 	var hip := _joint(&"Hip").origin
 	var left := _joint(&"BootL").origin
 	var right := _joint(&"BootR").origin
 	var feet := right.z-left.z
 	if tick>=13 and tick<=84:
 		_follow([&"Head",&"HandL",&"HandR",&"BootL",&"BootR"],tick>13,.95)
-	if tick==24:
+	if tick==22:
 		_expect(_joint(&"KneeL").origin.y>hip.y+.05 and feet>.75,"drive the left knee above the belt on takeoff")
 		_expect(_joint(&"HandR").origin.y>_joint(&"ArmR").origin.y,"lift the opposite fist with the knee")
-	if tick>=24 and tick<=74:
+	if tick>=22 and tick<=58:
 		if _lead*feet<.0:
 			_steady += 1
-			_expect(abs(tick-43)<=3 and right.y-left.y>.39,"pass the bent leg above the long leg near the apex")
+			_expect(abs(tick-36)<=2 and right.y-left.y>.39,"pass the bent leg above the long leg near the apex")
 		if feet!=.0:
 			_lead = feet
-	if tick==52:
+	if tick==43:
 		_expect(_joint(&"KneeR").origin.y>hip.y+.03,"drive the other knee through after the exchange")
-	if tick==58:
+	if tick==47:
 		_expect(feet< -1.17,"open the stride on the way down")
-	if tick>=66 and tick<=75:
+	if tick>=50 and tick<=59:
 		var hands := _joint(&"HandR").origin.z-_joint(&"HandL").origin.z
 		_expect(hands*feet<-.14,"lost opposing arm drive before touchdown")
-	if tick==75:
+	if tick==59:
 		_expect(_steady==1 and feet<-.6,"land on the right after one airborne step")
 		_hip = hip
-	if tick==78:
+	if tick==62:
 		_expect(_hip.y-hip.y>.075,"absorb the landing over the planted boot")
-	if tick==84:
+	if tick==68:
 		_expect(hip.y>_hip.y+.035 and feet>.55,"push through into the next running step")
-	if tick>=86 and tick<=94:
+	if tick>=85 and tick<=90:
 		_low = minf(_low,_joint(&"Hip").origin.y)
-	if tick==106:
-		_expect(_joint(&"Hip").origin.y-_low>.055,"abrupt stop without weight transfer")
+	if tick==92:
+		_expect(_joint(&"Hip").origin.y-_low>.055,"push through the last braking step")
 
 
 func _follow(labels: Array, check: bool, turn_limit: float, step_limit := .32):
@@ -424,6 +587,16 @@ func _sample_pose(draw: bool):
 		_jump()
 	if drill=="crash" and tick<=31:
 		_collision()
+	if drill=="kickoff":
+		_wall_launch()
+	if drill in ["shimmy","drop","leap","mantle"]:
+		_clear_lip()
+	if drill=="shimmy":
+		_hanging()
+	if drill=="stepoff":
+		_walk_off()
+	if drill in ["flyout","apex"]:
+		_coast()
 	if drill=="footwork":
 		_footwork()
 	if drill=="stride":
