@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Kit := preload("res://scripts/field_kit.gd")
 const Canvas := preload("res://scripts/field_hints.gd")
 const Canyon := Canvas.Canyon
 const Chase := Canvas.Chase
@@ -8,6 +9,7 @@ const DISPLAY := Canvas.DISPLAY
 const Duel := Canvas.Duel
 const EMBER := Canvas.EMBER
 const Grip := Canvas.Grip
+const FEEDBACK := Rect2(-39,-19,78,25)
 const HEADLINE := Canvas.HEADLINE
 const INK := Canvas.INK
 const IVORY := Canvas.IVORY
@@ -43,36 +45,96 @@ static func score_clearance(ui: Canvas) -> float:
 	return visibility
 
 
+static func _sight(ui: Canvas, c: Vector2, camera: Camera3D, kit: Duel.Arsenal, clear: float):
+	var kick := maxf(.0,1.-kit.shot_age/.14)
+	var gap := maxf(clear,(4. if kit.aiming else 7.)+kick*4.)
+	if kit.weapon==Duel.Arsenal.Weapon.RIFLE:
+		for direction: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]:
+			var a := c+direction*gap
+			var b := a+direction*6.
+			ui.draw_line(a,b,INK,4.,true)
+			ui.draw_line(a,b,IVORY,2.,true)
+	elif kit.weapon==Duel.Arsenal.Weapon.SWORD:
+		if kit.guarding:
+			ui.draw_arc(c,17.,PI*7./6.,PI*11./6.,26,INK,5.,true)
+			ui.draw_arc(c,17.,PI*7./6.,PI*11./6.,26,MINT,2.5,true)
+		elif kit.sword_phase==Duel.Arsenal.Phase.READY:
+			ui.draw_arc(c,13.,-PI*.5,PI*1.5,36,INK,4.,true)
+			ui.draw_arc(c,13.,-PI*.5,-PI*.5+TAU*kit.phase_time/Duel.Arsenal.LIFT_TIME,36,EMBER,2.5,true)
+	ui.draw_circle(c,2.4 if clear>4. else 3.4,INK,true,-1.,true)
+	ui.draw_circle(c,1.3 if clear>4. else 2.,IVORY,true,-1.,true)
+	if kit.obstructed and kit.impact.is_finite() and camera.is_position_in_frustum(kit.impact):
+		var stop := camera.unproject_position(kit.impact)
+		if kit.barrel_blocked or kit.aiming or kit.wants_fire():
+			ui.draw_circle(stop,10.,INK,false,4.,true)
+			ui.draw_circle(stop,10.,RED,false,2.,true)
+			ui._collision_mark(stop)
+		else:
+			ui.draw_circle(stop,5.,INK,false,3.5,true)
+			ui.draw_circle(stop,5.,RED,false,1.8,true)
+	if kit.confirmed_left>.0 or ui._award>.0:
+		var opacity := smoothstep(.0,.1,maxf(kit.confirmed_left,ui._award))
+		var tint := EMBER if ui._award>.0 or kit.headshot else IVORY
+		var inner := maxf(clear,8.)
+		var radius := inner+7.+ui._award*21.+kit.confirmed_left*12.
+		for i in 4:
+			var d := Vector2.RIGHT.rotated(PI*.25+i*PI*.5)
+			ui.draw_line(c+d*inner,c+d*radius,Color(INK,opacity*.84),4.,true)
+			ui.draw_line(c+d*inner,c+d*radius,Color(tint,opacity),2.,true)
+	if kit.hit_left>.0:
+		var source := camera.global_basis.inverse()*-kit.hit_dir
+		var angle := Vector2(source.x,source.z-source.y*.3).angle()
+		var opacity := smoothstep(.0,.18,kit.hit_left)
+		var spread := .19+kit.hit_power*.26
+		var radius := 92.-kit.hit_power*9.
+		ui.draw_arc(c,radius,angle-spread,angle+spread,24,Color(INK,opacity*.65),8.,true)
+		ui.draw_arc(c,radius,angle-spread,angle+spread,24,Color(RED,opacity),5.,true)
+		var direction := Vector2.from_angle(angle)
+		var apex := c+direction*(radius+10.)
+		ui.draw_colored_polygon(PackedVector2Array([apex,c+direction.rotated(-.12)*radius,
+				c+direction.rotated(.12)*radius]),Color(RED,opacity))
+
+
+static func _headshot(c: Vector2, occupied: Array[Rect2], last: Vector2) -> Vector2:
+	for offset: Vector2 in [last,Vector2(94,-19),Vector2(-94,-19),Vector2(94,43),Vector2(-94,43)]:
+		if offset==Vector2.ZERO:
+			continue
+		var text := Rect2(c+offset+FEEDBACK.position,FEEDBACK.size)
+		if not occupied.any(text.intersects):
+			return offset
+	return Vector2(0,-94)
+
+
 static func reticle(ui: Canvas, c: Vector2):
-	var hero := ui.session.player
-	var able := ui.session.grip_available()
-	var marker := c
+	var hero := ui.session.player as Duel.Climber
 	var camera := ui.session.get_viewport().get_camera_3d()
 	var face := ui._hero.interpolated_face() if ui.session.state==Duel.ACTIVE else hero.chest()
 	var pixel := Vector2.INF
 	var margin := .0
+	var clear := .0
+	var feedback := hero.kit.headshot and hero.kit.confirmed_left>.0
+	var occupied: Array[Rect2] = []
 	if camera.is_position_in_frustum(face):
 		pixel = camera.unproject_position(face)
 		margin = pixel.distance_to(camera.unproject_position(face+camera.global_basis.x*.21))
-	_air_brake(ui,hero as Duel.Climber,pixel,margin)
-	var lock := able and (ui.session.aiming_grip>=0 or ui.session.grip_ready())
-	if lock and not camera.is_position_behind(ui.session.aim_point):
-		marker = camera.unproject_position(ui.session.aim_point)
-		if marker.distance_to(c)>24.:
-			ui.draw_circle(c,3.,Color(INK,.64),true,-1,true)
-			ui.draw_circle(c,1.8,IVORY,true,-1,true)
-		ui._grip_marker(marker,14.)
-	if (able and not hero.hooked and not ui._using_pad() and ui._recover_time>.0 and
-			ui._recover_time<3.8 and not ui.session.finding_grip() and ui.session.quick_miss<=.0):
-		ui._text("LMB",marker+Vector2(0,28),17,MINT,true,true)
-	ui.draw_circle(marker,3.93,Color(INK,.74),true,-1,true)
-	ui.draw_circle(marker,2.59,IVORY,true,-1,true)
-	if hero.hooked:
+	_air_brake(ui,hero,pixel,margin)
+	if ui.session.grip_available() and not camera.is_position_behind(ui.session.aim_point):
+		var marker := camera.unproject_position(ui.session.aim_point)
+		var close := marker.distance_to(c)<35.
+		if feedback:
+			occupied.append(Rect2(marker-Vector2(31,22),Vector2(62,44)))
+		ui._grip_marker(marker,32. if close else 14.)
+		if not close:
+			ui.draw_circle(marker,3.9,Color(INK,.74),true,-1.,true)
+			ui.draw_circle(marker,2.6,MINT,true,-1.,true)
+		if (not hero.hooked and ui._recover_time>.0 and ui._recover_time<3.8
+				and not ui.session.finding_grip() and ui.session.quick_miss<=.0):
+			ui._text(ui._grip_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
+	if hero.hooked and not hero.kit.aiming and not hero.kit.wants_fire():
 		var reel := maxi(0,roundi(hero.rope_length))
-		var lifting := (hero as Duel.Climber).in_window()
-		var line := EMBER if lifting else IVORY
+		var line := EMBER if hero.in_window() else IVORY
 		var ink := 1.-smoothstep(.0,.36,ui._award)
-		ink *= smoothstep(margin+11.,margin+41.,pixel.distance_to(c+Vector2(0,27)))
+		ink *= smoothstep(margin+11.,margin+41.,pixel.distance_to(c+Vector2(0,37)))
 		for i in range(1,ui.session.actors.size()):
 			var other := ui.session.actors[i]
 			var gap := hero.position.distance_to(other.position)
@@ -80,15 +142,7 @@ static func reticle(ui: Canvas, c: Vector2):
 				var across := absf(camera.unproject_position(other.chest()).x-c.x)
 				ink = minf(ink,maxf(smoothstep(2.57,5.41,gap),smoothstep(68.,151.,across)))
 		if ink>.01:
-			ui._text("ROPE  %d m"%reel,c+Vector2(0,34),18,Color(line,ink),true,true)
-		ui.draw_arc(c,10.,PI,TAU,20,Color(INK,.63),4.,true)
-		ui.draw_arc(c,10.,PI,TAU,20,line,2.,true)
-	if able and not lock:
-		ui._grip_marker(c,15. if hero.hooked else 10.)
-	if ui._award>0.:
-		for i in 4:
-			var d := Vector2.RIGHT.rotated(PI*.25+i*PI*.5)
-			ui.draw_line(c+d*8,c+d*(17+ui._award*10),Color(EMBER,ui._award/.41),2.6,true)
+			ui._text("ROPE  %d m"%reel,c+Vector2(0,41),18,Color(line,ink),true,true)
 	var hidden := -1
 	var urgency := .0
 	for i in range(1,ui.session.actors.size()):
@@ -100,10 +154,9 @@ static func reticle(ui: Canvas, c: Vector2):
 		if ui.session.clear_view[i] and not camera.is_position_behind(rival.position):
 			above = camera.unproject_position(rival.position+Vector3.UP*2.26)
 		var chest := Vector2.INF
-		var selected := i==ui.session.lock_index
-		if ui.session._grove.practice and not selected and hero.position.distance_to(rival.position)>13.:
+		if ui.session._grove.practice and hero.position.distance_to(rival.position)>13.:
 			continue
-		if above.is_finite() and (selected or danger>0.):
+		if above.is_finite() and danger>0.:
 			chest = camera.unproject_position(rival.chest())
 		var under_score := above.y<73. and absf(above.x-c.x)<PLATE_HALF+4. and ui._score_ink>.25
 		var usable := not under_score and Rect2(Vector2.ZERO,ui.size).has_point(above)
@@ -114,33 +167,42 @@ static func reticle(ui: Canvas, c: Vector2):
 			urgency = danger
 		if not usable and not charging:
 			continue
+		if usable and above.distance_to(c)<230. and i<ui.session.rigs.size():
+			var head: Vector3 = ui.session.rigs[i].interpolated_face()
+			var eye := camera.unproject_position(head)
+			var size := eye.distance_to(camera.unproject_position(head+camera.global_basis.x*.216))
+			clear = maxf(clear,minf(19.,size)*(1.-smoothstep(size,size+22.,eye.distance_to(c))))
+			above.y = minf(above.y,eye.y-size-9.)
+			if feedback:
+				occupied.append(Rect2(eye,Vector2.ZERO).grow(size+4.))
 		var behind := camera.global_basis.z.dot(face-rival.chest())>.0
-		if behind and not selected and not charging and above.distance_to(pixel)<margin+12.:
+		if behind and not charging and above.distance_to(pixel)<margin+12.:
 			continue
 		if charging:
 			_danger(ui,pin,danger)
-		if selected or charging or rival.position.distance_to(hero.position)<13.:
+		if charging or rival.position.distance_to(hero.position)<13.:
 			var nameplate: String = TEAM[i].to_upper()
 			if rival.protection>.0:
 				nameplate+="   •   SHIELDED"
 			var label := pin+Vector2.UP*29. if charging else above+Vector2.UP*12.
+			if feedback:
+				var width := DISPLAY.get_string_size(nameplate,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+				occupied.append(Rect2(label-Vector2(width*.5+4.,20.),Vector2(width+8.,28.)))
 			var tint := IVORY if charging else rival.tint
 			tint.a *= smoothstep(68.,81.,label.y)
 			ui._text(nameplate,label,18,tint,true,true)
-		if selected:
-			var extent := clampf((chest-above).length()*.73,14.,62.)
-			for sign_x: float in [-1.,1.]:
-				var a := chest+Vector2.RIGHT*extent*sign_x
-				var b := a-Vector2.RIGHT*sign_x*6.
-				var outline := PackedVector2Array([b+Vector2.UP*9.,a,b+Vector2.DOWN*9.])
-				var opacity := 1.
-				if behind:
-					var clearance := b.distance_to(pixel)-margin
-					opacity = smoothstep(1.,14.,clearance)
-				ui.draw_polyline(outline,Color(INK,INK.a*opacity),4.6,true)
-				ui.draw_polyline(outline,Color(RED if charging else EMBER,opacity),2.4,true)
-		elif not charging:
+		if not charging:
 			_chevron(ui,Vector2(above.x,maxf(above.y,10.)),rival.tint)
+	_sight(ui,c,camera,hero.kit,clear)
+	if feedback:
+		var opacity := smoothstep(.0,.1,hero.kit.confirmed_left)
+		ui._headshot_offset = _headshot(c,occupied,ui._headshot_offset)
+		var label := c+ui._headshot_offset
+		ui._text("HEADSHOT",label,17,Color(EMBER,opacity),true,true)
+		ui._trace.dim_under((label+FEEDBACK.get_center())/ui.size,FEEDBACK.size/ui.size)
+	elif ui._headshot_offset!=Vector2.ZERO:
+		ui._trace.dim_under()
+		ui._headshot_offset = Vector2.ZERO
 	if hidden>0:
 		var rush := urgency>.76
 		var foe := ui.session.actors[hidden] as Duel.Climber
@@ -214,7 +276,7 @@ static func _chevron(ui: Canvas, p: Vector2,col: Color):
 static func _feed(ui: Canvas, right: float):
 	for j in ui._ko_feed.size():
 		var row: Array = ui._ko_feed[j]
-		var y := 46.+j*25
+		var y := 46.+j*25+26.*(1.-ui._score_ink)
 		var opacity := smoothstep(0.,.5,row[2])
 		var primary: int = row[0] if row[0]>=0 else row[1]
 		var labels := ["FELL",TEAM[primary]] if row[0]<0 else [TEAM[row[1]],"KO",TEAM[primary]]
@@ -251,6 +313,11 @@ static func _view_hint(ui: Canvas, pad: bool):
 
 static func _scoreboard(ui: Canvas, c: Vector2):
 	var goal := "ENDLESS" if ui.session.target==0 else "FIRST TO %d KOs"%ui.session.target
+	if ui._score_ink<1.:
+		var compact := "%d KOs"%ui.session.scores[0]
+		if ui.session.target>0:
+			compact = "%d  /  %d KOs"%[ui.session.scores[0],ui.session.target]
+		ui._text(compact,Vector2(ui.size.x-86,42),21,Color(IVORY,1.-ui._score_ink),true,true)
 	var plate := Rect2(c.x-PLATE_HALF,12,PLATE_HALF*2.,56)
 	var ink := Color(DARK,ui._score_ink)
 	ui._pill(Rect2(plate.position+Vector2.DOWN*5,plate.size),Color(DARK,ui._score_ink*ui._score_ink))
@@ -271,69 +338,44 @@ static func draw(ui: Canvas):
 	var c := ui.size*.5
 	var bottom := ui.size.y-44.
 	var right := ui.size.x-46.
-	var velocity := p.velocity.length()
 	if ui._flash>0.:
 		ui.draw_rect(Rect2(Vector2.ZERO,ui.size),Color(.55,.08,.013,ui._flash*.72))
 	var pad := ui._using_pad()
-	if ui._show_scores or (ui.controller and ui.controller.scores):
+	if ui._show_scores or (ui.controller and ui.controller.scores and (ui.controller.score_age>=.15 or p.dead)):
 		ui._shade()
 		ui._text(ui.session._grove.title,c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
-		ui._ranking(c+Vector2(-174,-58))
+		ui._ranking(c+Vector2(-Canvas.BOARD_HALF,-58))
 		return
 	if ui.session._grove.practice:
 		ui._text("HIGH CANYON",Vector2(right-55,45),21,IVORY,true,true)
-		var reset := "HOLD Y   RESET" if pad else "R   RESET"
-		if not pad and ui.session._quick_held:
-			reset = "R   HIGH GRIP" if not ui.session.quick_cast_needs_release() else ""
-		ui._text(reset,Vector2(right-55,68),17,MINT,true,true)
+		var reset := "HOLD VIEW + Y   RESET" if pad else ui._key("recall")+"   RESET"
+		ui._text(reset,Vector2(right-68,68),17,MINT,true,true)
 	else:
 		_scoreboard(ui,c)
 		_feed(ui,right)
 	if p.dead:
 		var dark := 1.-smoothstep(.0,.48,p.death_left)
 		ui.draw_rect(Rect2(Vector2.ZERO,ui.size),Color(.01,.023,.023,.89*dark))
-		var opacity := smoothstep(.15,.32,p.DEATH_TIME-p.death_left)
+		var opacity := smoothstep(.15,.32,Duel.Arsenal.RESPAWN-p.death_left)
 		var spot := Vector2(c.x,bottom)
 		var shade := Color(INK,.58*opacity)
 		ui._gradient(Rect2(c.x-223,bottom-62,223,76),Color(shade,.0),shade)
 		ui._gradient(Rect2(c.x,bottom-62,223,76),shade,Color(shade,.0))
-		if ui.session.last_hit>=0:
-			var nameplate: String = TEAM[ui.session.last_hit].to_upper()
-			var speeds := ui.session.last_speeds
-			ui._text("HIT BY "+nameplate,spot-Vector2(0,30),26,Color(IVORY,opacity),true,true)
-			var recap := "%s   %.1f m/s      ·      YOU   %.1f m/s"%[nameplate,speeds.x,speeds.y]
-			ui._text(recap,spot,19,Color(IVORY,opacity),true,true)
-		else:
-			ui._text("RESPAWNING",spot-Vector2(0,12),26,Color(IVORY,opacity),true,true)
+		var result: String = "FELL" if ui.session.last_hit<0 else "KO BY "+TEAM[ui.session.last_hit].to_upper()
+		if ui.session.recalled and ui.session.last_hit<0:
+			result = "RECALLED"
+		ui._text(result,spot-Vector2(0,30),26,Color(IVORY,opacity),true,true)
+		ui._text("RESPAWN IN  %.1f s"%maxf(.0,p.death_left),spot,19,Color(PALE,opacity),true,true)
 		return
-	_air_jump(ui,Vector2(right-75,bottom-43))
-	var boost := clampf(1.-p.dash_cooldown/p.DASH_PERIOD,.0,1.)
-	var fast := velocity>=Duel.LETHAL_SPEED
-	var score_color := EMBER if fast else IVORY
-	var speed := str(roundi(velocity))
-	ui._text(speed,Vector2(45,bottom),48,score_color,false,true)
-	var w := DISPLAY.get_string_size(speed,HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
-	ui._text("M/S",Vector2(52+w,bottom-3),20,score_color,false,true)
-	var start := Vector2(46,bottom+9)
-	ui.draw_line(start,start+Vector2(87,0),INK,5.,true)
-	ui.draw_line(start,start+Vector2(87*minf(1.,velocity/10.),0),score_color,3.,true)
-	ui._text("DASH",Vector2(right-61,bottom),29,IVORY if boost==1. else PALE,false,true)
-	if ui._dash_hint==0. or (not pad and (ui._grapple_hint>0. or ui.session.quick_hook)):
-		ui._text("X" if pad else "SHIFT",Vector2(right-90,bottom-1),17,PALE,true,true)
-	ui.draw_line(Vector2(right-108,bottom+9),Vector2(right,bottom+9),INK,5.,true)
-	ui.draw_line(Vector2(right-108,bottom+9),Vector2(right-108+boost*108,bottom+9),MINT if boost==1. else IVORY,3.,true)
-	if ui._trace.returning:
-		var turn := "TURN IN  %d m"%ceili(ui._trace.turn_distance) if ui._trace.turn_distance>1. else "TURNING"
-		ui._text(turn,Vector2(46,bottom-49),19,MINT,false,true)
-	if p.protection>0.:
-		ui._text("SHIELDED",Vector2(46,bottom-(76 if ui._trace.returning else 53)),18,MINT,false,true)
+	Kit.draw(ui,p)
+	_air_jump(ui,Vector2(199,bottom-75))
 	if ui.session.state==Duel.ACTIVE:
 		_view_hint(ui,pad)
 		reticle(ui,c)
 		if ui.session.free_look:
 			ui._text("FREE LOOK",c+Vector2(0,57),17,MINT,true,true)
 	if ui.controller and ui.controller.reset_fraction>.0:
-		ui._text("HOLD Y TO "+ui._reset_action().to_upper(),c+Vector2(0,104),18,IVORY,true,true)
+		ui._text("HOLD VIEW + Y TO "+ui._reset_action().to_upper(),c+Vector2(0,104),18,IVORY,true,true)
 		ui.draw_line(c+Vector2(-66,115),c+Vector2(66,115),INK,5.,true)
 		ui.draw_line(c+Vector2(-66,115),c+Vector2(-66+132*ui.controller.reset_fraction,115),EMBER,3.,true)
 	elif p.grip.mode!=Grip.FREE:

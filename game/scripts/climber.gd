@@ -1,5 +1,8 @@
 extends "res://scripts/climber_contact.gd"
 
+const Arsenal := preload("res://scripts/arsenal.gd")
+var kit := Arsenal.new()
+
 const LANDING_SPEED := 4.
 const CAST_TAP := .20
 const TRANSFER_PULL := 72.
@@ -25,6 +28,12 @@ func spawn(at: Vector3) -> void:
 	if player_controlled:
 		basis = Basis.IDENTITY
 	super(at)
+	var armed := kit.enabled
+	kit = Arsenal.new()
+	kit.enabled = armed
+	if armed:
+		protection = Arsenal.SHIELD
+	_sweep_velocity = Vector3.ZERO
 	grip.reset()
 	warn = 0.
 	_steer = Vector3.ZERO
@@ -106,6 +115,7 @@ func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Laun
 func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	if dead:
 		return
+	kit.cancel_reload()
 	var switching := pull!=Pull.NORMAL and hooked
 	var cast := plan_launch(point,release_velocity() if switching else velocity,pull)
 	if switching:
@@ -141,6 +151,7 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 		if dash!=Vector3.ZERO and not (jump and grip.jumps_away(climb)):
 			grip.release()
 		elif grip.traverse(self,climb,jump,dt,tuning.climb_speed):
+			_sweep_velocity = Vector3.ZERO
 			_steer = wish
 			_pull_cooldown = maxf(.0,_pull_cooldown-dt)
 			dash_cooldown = maxf(.0,dash_cooldown-dt)

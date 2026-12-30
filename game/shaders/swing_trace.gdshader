@@ -8,6 +8,7 @@ uniform float fade_steps = 1.;
 uniform bool contact;
 uniform bool blocked;
 uniform bool returning;
+uniform vec4 label;
 
 varying flat float marker;
 varying vec2 offset;
@@ -106,14 +107,21 @@ void fragment() {
 	} else {
 		float d = abs(offset.y);
 		float aa = fwidth(offset.y)*.35;
-		ALBEDO = mix(tint,ink,smoothstep(.35-aa,.35+aa,d));
+		float aim = length((SCREEN_UV-.5)*VIEWPORT_SIZE)/VIEWPORT_SIZE.y;
+		float focus = 1.-smoothstep(.054,.218,aim);
+		float width = .35-.11*focus;
+		ALBEDO = mix(tint,ink,smoothstep(width-aa,width+aa,d));
 		float fade = (blocked ? .12 : .21)*smoothstep(.36,1.,progress);
-		float opacity = smoothstep(.0,.34,clearance);
+		float opacity = smoothstep(.0,.34,clearance)*(1.-(blocked ? .24 : .65)*focus);
 		if (returning) {
 			opacity *= smoothstep(.037,.050,tip_gap);
 		} else if (!blocked) {
 			opacity *= smoothstep(.014,.024,tip_gap);
 		}
 		ALPHA = (1.-smoothstep(.92-aa,.92+aa,d))*opacity*(1.-fade);
+	}
+	if (label.z>.0 && (marker!=1. || !blocked)) {
+		vec2 outside = abs(SCREEN_UV-label.xy)-label.zw;
+		ALPHA *= mix(.06,1.,smoothstep(.0,.012,max(outside.x,outside.y)));
 	}
 }

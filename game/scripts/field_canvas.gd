@@ -28,6 +28,7 @@ const DIFFICULTY := ["Novice","Regular","Veteran"]
 const TEAM := ["You","Bram","Ash","Iris"]
 const PICKER_HALF := Vector2(136,27)
 const PLATE_HALF := 230.
+const BOARD_HALF := 292.
 const SLIDER_START := -57.
 const SLIDER_END := 129.
 const STEP_GAP := 27.
@@ -56,6 +57,7 @@ var _notice_time := 0.
 var _show_scores := false
 var _flash := .0
 var _award := .0
+var _headshot_offset := Vector2.ZERO
 var _jump_flash := .0
 var _jump_visible := .0
 var _jump_ready := true
@@ -64,7 +66,7 @@ var _grapple_hint := 1.
 var _dash_hint := 1.
 var _quick_casts := 0
 var _learned_switch := false
-var _tracking_hint := 0.
+var _aim_hint := 0.
 var _recover_time := .0
 var _return_pad := -1
 var _ko_feed := []
@@ -112,19 +114,24 @@ func _reset_action() -> String:
 func _ranking(origin: Vector2):
 	var order := [0,1,2,3]
 	order.sort_custom(func(a,b): return session.scores[a]>session.scores[b] or (session.scores[a]==session.scores[b] and session.falls[a]<session.falls[b]))
-	_text("FIGHTER",origin+Vector2(14,-15),18,PALE)
-	_text("KOs",origin+Vector2(213,-15),18,PALE,true)
-	_text("FALLS",origin+Vector2(314,-15),18,PALE,true)
-	draw_line(origin,origin+Vector2(349,0),Color(PALE,.37),1.,true)
+	var fields := ["KOs","DEATHS","ASSISTS","DAMAGE","STREAK","BEST"]
+	var columns := [146,218,295,392,486,554]
+	_text("RANGER",origin+Vector2(11,-15),18,PALE)
+	for i in fields.size():
+		_text(fields[i],origin+Vector2(columns[i],-15),17,PALE,true)
+	draw_line(origin,origin+Vector2(BOARD_HALF*2.,0),Color(PALE,.37),1.,true)
 	for j in order.size():
 		var i: int = order[j]
-		var row := origin+Vector2(0,34+j*45)
-		_diamond(row+Vector2(5,-9),8,session.actors[i].tint)
+		var row := origin+Vector2(0,32+j*47)
+		if i==0:
+			draw_rect(Rect2(row-Vector2(4,31),Vector2(BOARD_HALF*2.+8.,45.)),Color(EMBER,.09))
+		_diamond(row+Vector2(13,-8),8,session.actors[i].tint)
 		var col := EMBER if i==0 else IVORY
-		_text(TEAM[i].to_upper(),row+Vector2(25,0),25,col)
-		_text(str(session.scores[i]),row+Vector2(213,0),25,col,true)
-		_text(str(session.falls[i]),row+Vector2(314,0),25,col,true)
-	draw_line(origin+Vector2(0,190),origin+Vector2(349,190),Color(PALE,.37),1.,true)
+		_text(TEAM[i].to_upper(),row+Vector2(31,0),24,col)
+		var values := [session.scores[i],session.falls[i],session.assists[i],"%.1f"%session.damage[i],session.chains[i],session.best[i]]
+		for k in columns.size():
+			_text(str(values[k]),row+Vector2(columns[k],0),24 if k==0 else 22,col,true)
+	draw_line(origin+Vector2(0,188),origin+Vector2(BOARD_HALF*2.,188),Color(PALE,.37),1.,true)
 
 
 func _collision_mark(center: Vector2):

@@ -55,6 +55,8 @@ func approach(at: Vector3):
 	var start := hero.position
 	await ticks(24)
 	expect(hero.grip.mode==mode and hero.position.distance_to(start)<.12,"stay put with no input")
+	var path := run._paths[0]
+	expect(path.velocity_at(.5).length()<.5 and path.at(.5).distance_to(hero.chest())<.01,"a stationary hold cannot repeat the original impact")
 
 
 func takeoff_and_contact():
@@ -494,7 +496,7 @@ func swing_contact():
 		hero.launch_hook(branch.position)
 		hero.reel(5.)
 		hero.velocity = Vector3(-9,-3,0)
-		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		for frame in 20:
 			await physics_frame
 			if hero.get_slide_collision_count():
@@ -502,7 +504,7 @@ func swing_contact():
 		expect(hero.get_slide_collision_count()>0,"swing makes contact with the rounded bough")
 		await ticks(delay)
 		expect(hero.hooked and hero.grip.mode==Mode.FREE,"contact leaves a held rope attached")
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 		await ticks(16)
 		if delay==12:
 			expect(hero.grip.mode==Mode.FREE,"no snap back after falling past the bough")
@@ -517,11 +519,11 @@ func swing_contact():
 		hero.launch_hook(branch.position)
 		hero.reel(5.)
 		hero.velocity = Vector3(-1.1,1.5,-3.2)
-		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		await impact()
 		await ticks(delay)
 		expect(hero.hooked and hero.grip.mode==Mode.FREE,"a slow brush leaves the held rope attached")
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 		await ticks(1)
 		var expected := Mode.FREE if delay==7 else Mode.WALL
 		expect(not hero.hooked and hero.grip.mode==expected,"release %d ticks after brushing the oak"%delay)
@@ -549,7 +551,7 @@ func impact():
 
 func jump_to_bough(aim_for_lip: bool):
 	setup_spring(BOUGH,Vector3(-9,-3,0))
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await impact()
 	await ticks(6)
 	pad.key(KEY_SPACE,true)
@@ -580,13 +582,13 @@ func jump_to_bough(aim_for_lip: bool):
 	pad.key(KEY_SPACE,false)
 	expect(not hero.hooked,"the old mouse hold cannot pull the player back into the branch")
 	expect(hero.grounded and hero.position.y> -4.6,"steer back to the top of the bough")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func spring_with_forward():
 	for rising in [false,true]:
 		setup_spring(BOUGH-Vector3.UP*(2.25 if rising else 1.5),Vector3(-10,8 if rising else -3,0))
-		pad.mouse(MOUSE_BUTTON_LEFT,true)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		pad.key(KEY_W,true)
 		await impact()
 		expect((hero.velocity.y>.0)==rising,"swing into the side of a low bough")
@@ -602,7 +604,7 @@ func spring_with_forward():
 		expect(hits==0 and hero.velocity.x<.0,"turn back above the lip without repeated collisions")
 		pad.key(KEY_W,false)
 		pad.key(KEY_SPACE,false)
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func branch_seam():
@@ -677,10 +679,10 @@ func exits():
 		expect(hero.grip.mode==Mode.FREE and hero.hooked,"swing away from "+str(start))
 		pad.key(KEY_ALT,false)
 	await approach(OAK)
-	pad.press(KEY_R)
+	pad.press(KEY_BACKSPACE)
 	await ticks(2)
 	expect(hero.dead and hero.grip.mode==Mode.FREE,"release on a knockout")
-	await ticks(115)
+	await ticks(200)
 	expect(not hero.dead and hero.grip.mode==Mode.FREE and hero.grounded,"respawn detached")
 
 

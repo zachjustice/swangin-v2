@@ -6,6 +6,7 @@ const Garden := preload("res://scripts/violet_garden.gd")
 const Dawn := preload("res://scripts/violet_dawn.gd")
 const Limb := preload("res://scripts/violet_limb.gd")
 const Giant := preload("res://scripts/violet_giant.gd")
+const Oak := preload("res://scripts/forest_tree.gd")
 const GRIP_INSET := .014
 
 var stem: Sweep
@@ -291,6 +292,16 @@ func finish(parent: Node3D, material: ShaderMaterial):
 	sprays.visibility_range_end_margin = 3.
 	sprays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(sprays)
+	var branches := StaticBody3D.new()
+	branches.name = "BranchTips"
+	branches.collision_layer = Oak.TWIG_LAYER
+	branches.collision_mask = 0
+	var twigs_shape := CollisionShape3D.new()
+	var triangle_mesh := sprays.mesh.create_trimesh_shape()
+	triangle_mesh.backface_collision = true
+	twigs_shape.shape = triangle_mesh
+	branches.add_child(twigs_shape)
+	sprays.add_child(branches)
 	limbs.finish(body,garden.leaflets)
 
 

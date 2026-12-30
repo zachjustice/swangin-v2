@@ -18,6 +18,8 @@ var _back := Spring.new()
 var _drift := Spring.new()
 var _momentum := .0
 var _sway := .0
+var _course := Vector3.FORWARD
+var across := .0
 var _follow_course := false
 var yaw := .0
 var weight := .0
@@ -49,6 +51,8 @@ func _reset_flight():
 	_back.angle = REST
 	_momentum = .0
 	_sway = .0
+	_course = Vector3.FORWARD
+	across = .0
 	_follow_course = false
 	yaw = .0
 	weight = .0
@@ -134,6 +138,10 @@ func _swing(actor: Actor, frame: Basis, span: Vector3, taut: float, lead: float,
 	var travel := frame.inverse()*drift
 	_sway = clampf(travel.x,-1.,1.)
 	var forward := clampf(travel.z,-1.,1.)
+	if actor is Climber and actor.kit.enabled:
+		_course = -travel.normalized()
+		var turning := (1.-smoothstep(-.39,.82,forward))*smoothstep(7.,18.,speed)
+		across = move_toward(across,turning,dt*7.)
 	var descent := smoothstep(.0,.83,-phase)*intensity*smoothstep(.0,2.5,speed)
 	load = move_toward(load,descent,dt*9./weight)
 	rise = lerpf(rise,smoothstep(.03,.73,phase)*intensity,1.-exp(-16.*dt*catch))
@@ -194,6 +202,7 @@ func _suspension(forward: float, lead: float, frequency: float, dt: float):
 	hip = Vector3(belt.x-.07*forward+.21*rise,.17*belt.y-.11*lead*(rise+load),
 			.45*belt.z+.068*lead*(rise-load))
 	shift = Vector3(.14*bank,-.036-.09*force+.129*rise+.14*(1.-cos(hip.x)),-.255*sin(hip.x))
+	shift -= .105*across*_course*force
 	shoulders = Vector3(ribs.x-hip.x+.23*load+.054*rise,ribs.y-hip.y,ribs.z+.052)
 
 
@@ -254,6 +263,23 @@ func ankle(at: Vector3, side: float, leading: bool, origin: Vector3) -> Vector3:
 	var boot := at.lerp(target,smoothstep(.0,1.,weight))
 	boot = boot.lerp(Vector3(side*.315,.425,-.33 if leading else -.102),brace)
 	return boot.lerp(landing_step(side,leading),landing)
+
+
+func trailing(side: float, leading: bool) -> Vector3:
+	var outside := side*_course.x
+	var front := lerpf(float(leading),float(outside>.0),smoothstep(.18,.76,absf(outside)))
+	var trail := -.55-.49*load
+	var angle := lerpf(trail+.61*front,.66+.29*front,rise)
+	var bend := lerpf(.78+.93*front,2.21+.15*front,rise)
+	return (Vector3.DOWN*cos(angle)+_course*sin(angle))*(.843*cos(.5*bend))
+
+
+func knee_turn() -> float:
+	return -1.04*_course.x
+
+
+func harness() -> float:
+	return weight*(1.-brace)*(1.-landing)*minf(1.,.95*force+.54*take_up+.25*load)
 
 
 func pitch(original: float, leading: bool) -> float:

@@ -168,7 +168,7 @@ func manual_orbit():
 	pad.mouse(MOUSE_BUTTON_RIGHT,true)
 	for tick in 12:
 		await process_frame
-	expect(run.lock_index>0 and lens._tracking>.9,"track across the porch")
+	expect(run._kit(0).aiming and lens._shoulder>.9 and lens.fov<56.,"aim over the shoulder")
 	pad.key(KEY_CTRL,true)
 	var facing := p.rotation.y
 	heading = lens.yaw
@@ -181,7 +181,7 @@ func manual_orbit():
 			worst = maxf(worst,absf(angle_difference(heading,lens.rotation.y)))
 			expect(absf(angle_difference(facing,p.rotation.y))<.001,"glancing preserves facing")
 	print(lens.VIEW_NAMES[lens.swing_view]," 150° reversal error %.3f°"%rad_to_deg(worst))
-	expect(worst<.001 and run.free_look and lens._tracking==.0,"manual glance overrides tracking")
+	expect(worst<.001 and run.free_look and run._kit(0).aiming,"manual glance while aiming")
 	pad.key(KEY_CTRL,false)
 	pad.mouse(MOUSE_BUTTON_RIGHT,false)
 
@@ -427,7 +427,7 @@ func glide(delay: int, span: int, degrees: float, frames: int, live := false, sp
 	p._air_jump = false
 	if live:
 		p.protection = .0
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	for t in 20:
 		await process_frame
 		if p.get_slide_collision_count():
@@ -449,7 +449,7 @@ func bough_drop(delay: int, span: int, degrees := .0, speed := 10.):
 	var sweep := await glide(delay,span,degrees,120,false,speed)
 	var p := run.player
 	pad.key(KEY_SPACE,false)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	expect(not p.hooked and not p.dead and p.position.y< -6.,"glide below the low branch")
 	check_pass("Bough drop %.0f° +%d for %d"%[degrees,delay,span],sweep,2.4,1.,6.)
 	for turn: float in [.075,-.075]:
@@ -470,7 +470,7 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 	if key==KEY_NONE or turning:
 		pad.move(Vector2.RIGHT)
 	if key!=KEY_NONE:
-		pad.mouse(MOUSE_BUTTON_LEFT,false)
+		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 		pad.key(KEY_ALT,true)
 		pad.press(key)
 	var size := root.get_visible_rect().size
@@ -486,7 +486,7 @@ func take_over(delay: int, span: int, tick: int, key := KEY_NONE, turning := fal
 		expect(at.distance_to(before)<.18,"no jump across the screen")
 		before = at
 	pad.key(KEY_ALT,false)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.key(KEY_SPACE,false)
 	var action := "mouse" if key==KEY_NONE else OS.get_keycode_string(key)
 	check_pass("Takeover %dx%d +%d %s"%[delay,span,tick,action],sweep,2.4,1.1,6.)
@@ -501,14 +501,14 @@ func drifting_turn(delay: int, span: int, tick: int, speed := 10.):
 		sweep.sample(lens)
 		if f==0:
 			expect(absf(angle_difference(yaw,lens.rotation.y))<.0001,"one pixel of immediate yaw")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.key(KEY_SPACE,false)
 	check_pass("Gliding nudge +%d"%tick,sweep,1.4,1.1,6.)
 
 
 func turning_catch(tick: int, direction := 1., let_go := false):
 	var sweep := await glide(2,23,.0,tick-2,true)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	var rig := world.rigs[0]
 	var hand := rig.skeleton.find_bone(&"HandR")
 	var clipped := 0

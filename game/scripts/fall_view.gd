@@ -41,12 +41,15 @@ func follow(space: PhysicsDirectSpaceState3D,eye: Vector3,goal: Vector3,body: Ve
 	var arm := goal+UP*_height-body
 	var drop := maxf(.0,arm.y-6.7)
 	arm.y -= drop*drop/(drop+3.7)
+	var excess := maxf(.0,arm.length()-6.5)
+	arm = arm.limit_length(6.5+2.4*excess/(excess+2.4))
 	var offset := _angle(space,eye,body,future,arm,drift.slide(UP),face)
 	var turn := clampf(angle_difference(_orbit,offset)*13.,-3.53,3.53)
 	_speed = move_toward(_speed,turn,dt*55.)
 	_orbit = wrapf(_orbit+_speed*dt,-PI,PI)
 	var path := body+arm.rotated(UP,_orbit)-eye
-	return _slide(space,eye,path.limit_length(28.*dt))
+	var rate := clampf(velocity.length()+2.,28.,43.)
+	return _slide(space,eye,path.limit_length(rate*dt))
 
 
 func _angle(space: PhysicsDirectSpaceState3D,eye: Vector3,body: Vector3,future: Vector3,
@@ -90,6 +93,11 @@ func _obstruction(space: PhysicsDirectSpaceState3D,eye: Vector3,body: Vector3,
 		cost += 1.3+(1.-step)*10.
 	if sight<1.:
 		cost += 4.+(1.-sight)*8.
+	for i in range(1,6):
+		var near := body.lerp(future,i/6.)
+		var soon := minf(_room(space,near,arm),_room(space,near+arm,-arm))
+		if soon<1.:
+			cost += 3.5+(1.-soon)*6.
 	if path<1.:
 		cost += 2.+(1.-path)*4.
 	if ahead<1.:

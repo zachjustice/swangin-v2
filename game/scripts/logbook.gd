@@ -63,8 +63,8 @@ func restore(config: ConfigFile):
 			goal = Duel.ROUND_TARGETS.find(target)
 	else:
 		var old: Variant = config.get_value("options","goal",-1)
-		if old is int and old in [1,2]:
-			goal = old
+		if old is int and old in [0,1,2]:
+			goal = Duel.ROUND_TARGETS.find([100,10,0][old])
 	tuning.restore(config)
 	bindings.restore(config)
 	for key in TOTALS:
@@ -80,8 +80,11 @@ func snapshot() -> ConfigFile:
 	for key in SWITCHES+CHOICES+["sensitivity","species"]:
 		config.set_value("options",key,get(key))
 	config.set_value("options","round_target",Duel.ROUND_TARGETS[goal])
-	for action in Duel.ArenaKeys.ACTIONS:
-		config.set_value("bindings",action,bindings.get(action))
+	config.set_value("bindings","version",2)
+	for action in bindings.keys:
+		config.set_value("bindings",action,bindings.keys[action])
+	for action in bindings.pad:
+		config.set_value("gamepad",action,bindings.pad[action])
 	for key in FlightSettings.KNOBS:
 		config.set_value("movement",key,tuning.get(key))
 	for key in TOTALS:

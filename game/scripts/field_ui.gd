@@ -14,8 +14,9 @@ var _view_chord := false
 var _sound := 0.
 var _has_grappled := false
 var _has_dashed := false
-var _has_tracked := false
-var _tracking_age := 0.
+var _assists := 0
+var _has_aimed := false
+var _aim_age := 0.
 var _fall_time := .0
 var _learned_recovery := false
 var _warm := true
@@ -70,9 +71,10 @@ func change(to: Page):
 				_score_ink = 1.
 				_has_grappled = false
 				_has_dashed = false
-				_has_tracked = false
-				_tracking_age = .0
-				_tracking_hint = .0
+				_assists = 0
+				_has_aimed = false
+				_aim_age = .0
+				_aim_hint = .0
 				_fall_time = .0
 				_recover_time = .0
 				_learned_recovery = false
@@ -96,7 +98,7 @@ func change(to: Page):
 		Page.MOVEMENT:
 			_items.assign(Tuning.KNOBS.keys()+["back","reset"])
 		Page.BINDINGS:
-			_items.assign(ArenaKeys.ACTIONS+["back","reset"])
+			_items.assign(Menu.ARSENAL.keys()+Menu.MOVEMENT.keys()+["back","reset"])
 		Page.FINISH: _items.assign(["retry","home"])
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	queue_redraw()
@@ -110,12 +112,17 @@ func _score(w: int, v: int, _at: Vector3):
 	if _ko_feed.size()>3:
 		_ko_feed.pop_back()
 	if w==0:
-		_notice = "KNOCKOUT    +1"
+		_notice = "KNOCKOUT    +1" if session.chains[0]<2 else "%d KO STREAK"%session.chains[0]
 		_notice_time = 1.28
 		_color = EMBER
 		_award = .41
 	elif v==0:
 		_flash = .24
+	elif session.assists[0]>_assists:
+		_notice = "ASSIST    +1"
+		_notice_time = 1.28
+		_color = MINT
+	_assists = session.assists[0]
 
 
 func _restore(index: int):
@@ -186,13 +193,13 @@ func _process(dt: float):
 			_grapple_hint = maxf(.0,_grapple_hint-dt*3.2)
 		if _has_dashed or session.elapsed>5. or _learned_switch:
 			_dash_hint = maxf(.0,_dash_hint-dt*3.2)
-		if session.lock_index>0:
-			_has_tracked = true
+		if hero.kit.aiming:
+			_has_aimed = true
 		if _has_grappled and not session.player.hooked and _notice_time<=0. and not session.player.dead:
-			_tracking_age += dt
-		var teach := (not _learned_switch and not _has_tracked and not session.player.hooked and
-				_tracking_age>.0 and _tracking_age<2.4)
-		_tracking_hint = move_toward(_tracking_hint,1. if teach else .0,dt*5.)
+			_aim_age += dt
+		var teach := (not _learned_switch and not _has_aimed and not session.player.hooked and
+				_aim_age>.0 and _aim_age<2.4)
+		_aim_hint = move_toward(_aim_hint,1. if teach else .0,dt*5.)
 		for row in _ko_feed:
 			row[2] -= dt
 		while not _ko_feed.is_empty() and _ko_feed[-1][2]<0:
@@ -216,20 +223,29 @@ func _view_key(event: InputEventKey) -> bool:
 	return false
 
 
+func bind_button(button: int):
+	if button in [JOY_BUTTON_START,JOY_BUTTON_BACK]:
+		_binding = ""
+	elif book.bindings.assign_pad(_binding,button):
+		_binding = ""
+		action.emit("bindings")
+	else:
+		_key_error = true
+	queue_redraw()
+
+
 func _input(event: InputEvent):
 	if not session:
 		return
 	if _binding!="":
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.keycode==KEY_ESCAPE:
+		if (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed() and not event.is_echo():
+			if event is InputEventKey and event.keycode==KEY_ESCAPE:
 				_binding = ""
 			elif book.bindings.assign(_binding,ArenaKeys.physical(event)):
 				_binding = ""
 				action.emit("bindings")
 			else:
 				_key_error = true
-		elif event is InputEventMouseButton and event.pressed:
-			_binding = ""
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
@@ -250,6 +266,15 @@ func _input(event: InputEvent):
 			get_viewport().set_input_as_handled()
 			return
 		if event.echo:
+			return
+		if page==Page.BINDINGS and event.pressed and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_A,KEY_D]:
+			var left: bool = event.keycode in [KEY_LEFT,KEY_A]
+			var row := _selected if _selected<Menu.ARSENAL.size() else _selected-Menu.ARSENAL.size()
+			if _items[_selected] in ["back","reset"]:
+				_point(_items.find("back" if left else "reset"))
+			else:
+				_point(mini(row,Menu.ARSENAL.size()-1) if left else Menu.ARSENAL.size()+row)
+			get_viewport().set_input_as_handled()
 			return
 		if page==Page.PLAY and session.state==Duel.ACTIVE and not session.player.dead and _view_key(event):
 			get_viewport().set_input_as_handled()

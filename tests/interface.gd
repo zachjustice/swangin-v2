@@ -151,6 +151,68 @@ func violet():
 	check(ssr==game.display.environment.ssr_enabled and quality==game.book.quality,"restore the graphics profile")
 
 
+func combat():
+	game.start(false)
+	for pilot in game.session._brains:
+		pilot.wait = 90.
+	for i in 25:
+		await process_frame
+	var kit := game.session._kit(0)
+	kit.loaded = 7
+	kit.reserve = 10
+	pad.mouse(MOUSE_BUTTON_RIGHT,true)
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	await shot("rifle-low",Page.PLAY,4)
+	check(kit.loaded==6 and kit.aiming,"aimed tap consumes one round")
+	pad.mouse(MOUSE_BUTTON_RIGHT,false)
+	pad.press(KEY_R)
+	await shot("rifle-reload",Page.PLAY,54)
+	check(kit.reload_left>.0 and kit.loaded==6,"reload stays provisional")
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	await shot("rifle-interrupted",Page.PLAY,2)
+	check(kit.reload_left==.0 and kit.loaded==5,"firing clears progress")
+	kit.loaded = 0
+	await shot("rifle-empty",Page.PLAY)
+	kit.reserve = 0
+	await shot("out-of-ammo",Page.PLAY)
+	pad.press(KEY_2)
+	await shot("draw",Page.PLAY,12)
+	await shot("laser",Page.PLAY,14)
+	check(kit.weapon==1 and kit.charge==1.,"laser available with the rifle exhausted")
+	kit.charge = .11
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await shot("laser-low",Page.PLAY)
+	await shot("laser-locked",Page.PLAY,31)
+	check(kit.locked and kit.charge==.0,"empty cell locks")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.press(KEY_3)
+	pad.mouse(MOUSE_BUTTON_RIGHT,true)
+	await shot("guard",Page.PLAY,34)
+	check(kit.guarding,"sword guard")
+	pad.mouse(MOUSE_BUTTON_RIGHT,false)
+	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	await shot("heavy-ready",Page.PLAY,16)
+	await shot("heavy-strike",Page.PLAY,10)
+	check(kit.heavy,"holding commits to heavy strike")
+	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	await shot("heavy-recover",Page.PLAY,18)
+	pad.press(KEY_1)
+	kit.hp = 22.
+	kit.loaded = 17
+	await shot("last-magazine",Page.PLAY,28)
+	kit.hit_dir = -game.camera.basis.x
+	kit.hit_left = .28
+	kit.hit_power = .78
+	kit.headshot = true
+	kit.confirmed_left = .18
+	await shot("incoming-and-headshot",Page.PLAY,2)
+	game.start(false)
+	for i in 25:
+		await process_frame
+
+
 func tour(capture_profiles: bool):
 	click(game.hud._items.find("guide"))
 	await shot("guide",Page.GUIDE)
@@ -215,6 +277,7 @@ func tour(capture_profiles: bool):
 	await shot("start",Page.PLAY,60)
 	check(game.session.can_grapple,"opening bark catch")
 	check(not game.trace.visible,"aiming from the porch leaves the path hidden")
+	await combat()
 	pad.key(KEY_ALT,true)
 	pad.key(KEY_W,true)
 	for tick in 7:
@@ -280,7 +343,7 @@ func tour(capture_profiles: bool):
 	game.start(false)
 	for tick in 32:
 		await process_frame
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await shot("swing",Page.PLAY,62)
 	pad.key(KEY_C,true)
 	pad.press(KEY_2)
@@ -302,7 +365,7 @@ func tour(capture_profiles: bool):
 	await shot("scores",Page.PLAY)
 	pad.key(KEY_TAB,false)
 	pad.press(KEY_ESCAPE)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await shot("pause",Page.PAUSE)
 	click(3)
 	await shot("edit",Page.OPTIONS)
@@ -321,7 +384,8 @@ func tour(capture_profiles: bool):
 	await process_frame
 	click(1)
 	await shot("restart",Page.PLAY,30)
-	check(game.session.target==100,"long round target")
+	check(game.session.target==20,"default round target")
+	game.session.target = 100
 	game.session.scores.assign([98,99,91,93])
 	game.session.falls.assign([100,106,98,105])
 	game.session.scores[1] = game.session.target-1
@@ -381,6 +445,7 @@ func inspect():
 		quit(1)
 		return
 	game = load("res://scenes/main.tscn").instantiate()
+	game.controller.playback = true
 	root.add_child(game)
 	current_scene = game
 	root.add_child(CaptureInput.new())

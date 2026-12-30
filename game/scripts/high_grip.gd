@@ -8,7 +8,7 @@ const FAN := [0.,18.,-18.,38.,-38.]
 const AROUND := [0.,30.,-30.,60.,-60.,90.,-90.,120.,-120.,150.,-150.,180.]
 const DIRECTIONS := {
 	KEY_W: Vector3.FORWARD, KEY_A: Vector3.LEFT, KEY_S: Vector3.BACK, KEY_D: Vector3.RIGHT,
-	KEY_Q: Vector3(-1,0,-1), KEY_E: Vector3(1,0,-1)
+	KEY_Z: Vector3(-1,0,-1), KEY_E: Vector3(1,0,-1)
 }
 
 var _standing := .0
@@ -43,7 +43,7 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 		return recover(duel)
 	var p: Climber = duel.player
 	var origin := p.chest()
-	var high := key==KEY_R
+	var high := key==KEY_T
 	var nearby := pull==Climber.Pull.WINCH
 	var local: Vector3 = DIRECTIONS.get(key,Vector3.FORWARD)
 	var bearing := view*local.normalized()

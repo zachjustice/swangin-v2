@@ -7,6 +7,7 @@ const Sweep = preload("res://scripts/forest_sweep.gd")
 const Landing = preload("res://scripts/forest_landing.gd")
 const Garden = preload("res://scripts/forest_garden.gd")
 const LENS_LAYER := 4
+const TWIG_LAYER := 8
 
 var slot: int
 var rng := RandomNumberGenerator.new()

@@ -24,6 +24,8 @@ var controller := Controller.new()
 var display := Display.new()
 var _main_book := Logbook.new()
 var book := _main_book
+const CombatEffects := preload("res://scripts/combat_effects.gd")
+var combat_effects: CombatEffects
 var impacts := Impacts.new()
 var rigs: Array[Explorer] = []
 var lines: Array[Tether] = []
@@ -38,7 +40,6 @@ var interactive := (not headless and not profiling and not OS.get_cmdline_args()
 	and Engine.get_write_movie_path().is_empty())
 var _fade := [0.,0.,0.,0.]
 var _aura := [0.,0.,0.,0.]
-var _tracked := [0.,0.,0.,0.]
 
 
 func _initial_arena() -> Grove:
@@ -69,6 +70,7 @@ func _ready():
 		var rig := Explorer.new()
 		actor.add_child(rig)
 		rig.setup(actor)
+		rig.process_physics_priority = 14
 		rig.nearby = session.actors
 		for part: MeshInstance3D in rig.skeleton.get_children():
 			part.layers = 2
@@ -77,6 +79,7 @@ func _ready():
 		lines.append(fx)
 		add_child(fx)
 		fx.setup(actor,rig)
+	session.rigs = rigs
 	_dress_cast()
 	trace.rope = lines[0].rope
 	add_child(trace)
@@ -92,6 +95,8 @@ func _ready():
 	layer.add_child(hud)
 	hud.setup(session,book,rigs[0],trace)
 	add_child(controller)
+	if profiling or not Engine.get_write_movie_path().is_empty():
+		controller.playback = true
 	controller.setup(session,camera,hud)
 	hud.action.connect(_action)
 	hud.recenter.connect(camera.recenter)
@@ -106,6 +111,9 @@ func _ready():
 		sounds = Audio.new()
 		add_child(sounds)
 		sounds.setup(session,camera)
+		combat_effects = CombatEffects.new()
+		add_child(combat_effects)
+		combat_effects.setup(session)
 	_capture(false)
 	_apply_settings()
 	if arena.practice or arena is Violet:
@@ -249,6 +257,8 @@ func start(animate := true):
 	display.camera_cut()
 	get_tree().paused = false
 	impacts.reset()
+	if combat_effects:
+		combat_effects.reset()
 	arena.reset_sky()
 	session.begin(0 if arena.practice else Duel.ROUND_TARGETS[book.goal],book.challenge,book.assist,animate)
 	camera.start(animate)
@@ -297,6 +307,8 @@ func pause(value: bool):
 func _finish():
 	display.camera_cut()
 	impacts.reset()
+	if combat_effects:
+		combat_effects.reset()
 	book.finish(session.winner==0)
 	hud.change(Interface.Page.FINISH)
 	hud.fade = .93
@@ -324,6 +336,9 @@ func _clear_foreground():
 
 func _physics_process(dt: float):
 	var hero := session.player
+	if hero.dead:
+		camera._fall(hero,dt)
+	session.resolve_combat()
 	if _launched and (hero.dead or not _launched.dead):
 		_launched = null
 	var flight := _launched.chest() if _launched else Vector3.INF
@@ -347,25 +362,19 @@ func _physics_process(dt: float):
 		rig.visible = actor.visible and (i!=0 or camera.hero_visible)
 		rig.set_physics_process(actor.visible or actor.ragdoll_active)
 		var aura := smoothstep(.0,.32,actor.protection) if not actor.dead else .0
-		var marked := i>0 and session.lock_index==i and not actor.dead and not portrait
-		var track := move_toward(_tracked[i],1. if marked else .0,dt*7.1)
-		if track!=_tracked[i]:
-			_tracked[i] = track
-			for surface: MeshInstance3D in rig.skeleton.get_children():
-				surface.set_instance_shader_parameter("marked",track)
 		if _aura[i]!=aura:
 			_aura[i] = aura
 			for surface: MeshInstance3D in rig.skeleton.get_children():
 				surface.set_instance_shader_parameter("protection",aura)
-		rig.tracking = i==0 and session.lock_index>0 and not session.free_look
+		rig.tracking = session._kit(i).aiming and not session.free_look
 		if portrait:
 			rig.focus = camera.position+Vector3(-.06,.05,0.)
 		elif i==0 and session.free_look:
 			rig.focus = actor.chest()-actor.basis.z*8.
 		elif i==0 and not actor.dead:
-			rig.focus = session.actors[session.lock_index].chest() if session.lock_index>0 else session.aim_point
+			rig.focus = actor.chest()+session._kit(i).aim_dir*16. if session._kit(i).enabled else session.aim_point
 		else:
-			rig.focus = session.dive_focus(i)
+			rig.focus = actor.chest()+session._kit(i).aim_dir*16. if session._kit(i).enabled else session.dive_focus(i)
 		if i>0 and actor.visible:
 			var center := actor.chest()
 			var line := Geometry3D.get_closest_point_to_segment(center,camera.position,hero.chest())
@@ -397,6 +406,7 @@ func shutdown(code := 0):
 	if sounds:
 		get_tree().paused = true
 		sounds.stop_all()
+		combat_effects.stop_all()
 		await get_tree().create_timer(.12,true,false,true).timeout
 		if OS.has_feature("macos") and OS.has_feature("release"):
 			var pending := WorkerThreadPool.add_task(Time.get_ticks_msec)

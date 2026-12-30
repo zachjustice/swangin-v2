@@ -40,6 +40,11 @@ func audit():
 	if bout:
 		run.bot_random.seed = ArenaInput.SHOWCASE_SEED
 		var heard: Array[AudioStream] = []
+		var finish := 0
+		var attacks: Array[String] = []
+		run.cue.connect(func(i, kind, _at, _dir):
+			if i==0 and kind in ["rifle","laser_start","laser_stop"]:
+				attacks.append(kind))
 		run.scored.connect(func(w, _v, _where):
 			if w == 0:
 				heard.append(mix._last_hit)
@@ -48,9 +53,15 @@ func audit():
 		for f in ArenaInput.SHOWCASE_FRAMES:
 			await physics_frame
 			input.demo(f)
+			if run.state==Duel.WON:
+				finish += 1
+				if finish>=240:
+					break
 		expect(run.winner == 0 and run.scores[0] == 5 and run.state == Duel.WON, "Bout diverged")
-		expect(heard.size()==5 and heard.back()==mix.BLOW and mix.PLANTED in heard and
-				mix.SWEEP in heard, "Missing deck, swing or finishing contact")
+		expect(heard.size()==5 and heard.back()==mix.BLOW and mix.COUNTER in heard and
+				mix.SWEEP in heard, "Missing swing, counter or finishing contact")
+		expect(attacks.count("rifle")>=5 and attacks.count("laser_start")>0 and
+				attacks.count("laser_stop")==attacks.count("laser_start"), "Missing rifle or paired beam cues")
 		expect(mix._coda.stream == mix.VICTORY, "Bout missed the winning cue")
 	else:
 		await exercise(world, run, mix, input)
@@ -114,7 +125,7 @@ func exercise(world, run: Duel, mix: Soundscape, input: ArenaInput):
 	var wind := false
 	var contact := false
 	var paused_mix := false
-	for f in 1290:
+	for f in ArenaInput.RECOVERY_FRAMES:
 		await process_frame
 		input.run(f)
 		match f:
@@ -132,7 +143,7 @@ func exercise(world, run: Duel, mix: Soundscape, input: ArenaInput):
 				expect(mix._phase == 0, "Grappling alone changed daylight")
 			305:
 				expect(mix._phase == 1 and mix._phase == world.arena.phase, "Daylight change not tracked")
-			1220:
+			ArenaInput.PAUSE_FRAME+35:
 				paused_mix = paused and mix._hunt.volume_db < -20.
 				mix.rollover()
 		spool = spool or mix._spool.playing
@@ -157,6 +168,7 @@ func exercise(world, run: Duel, mix: Soundscape, input: ArenaInput):
 		var rival := run.actors[1]
 		rival.spawn(run.player.position + Vector3.RIGHT * (3. if winner == 0 else 1.34))
 		rival.protection = 0.
+		run._kit(1-winner).hp = 20.
 		for f in 26:
 			await physics_frame
 		expect(mix._phase == 0, "Rematch did not reset ambience")

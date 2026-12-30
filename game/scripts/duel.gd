@@ -1,5 +1,7 @@
-extends "res://scripts/duel_aim.gd"
+extends "res://scripts/duel_combat.gd"
 
+const BotWeapons := preload("res://scripts/bot_weapons.gd")
+var _shooters: Array[BotWeapons] = [null,null,null,null]
 const Bots := preload("res://scripts/duel_bots.gd")
 
 signal scored(winner: int, victim: int, at: Vector3)
@@ -12,10 +14,11 @@ const SETTLE := 2
 const VICTORY_HOLD := 1.18
 const WON := 3
 const DASH_BUFFER := 4./60.
+const CAST_KEYS := {"grapple":KEY_F, "reel_in":KEY_Z, "reel_out":KEY_E, "high_cast":KEY_T}
 const PORTRAIT := PI-.704
 const TINTS := [Color("ace1bc"), Color("7ec3f0"), Color("f0bd79"), Color("ef8391")]
-const ROUND_TARGETS := [5,10,0,100]
-const DEFAULT_TARGET := 100
+const ROUND_TARGETS := [5,10,20,100,0]
+const DEFAULT_TARGET := 20
 var target := DEFAULT_TARGET
 var controller
 var bindings := ArenaKeys.new()
@@ -25,7 +28,6 @@ var _free_turn := .0
 var _quick_held := false
 var _quick_armed := false
 var _chase
-var falls: Array[int] = [0,0,0,0]
 var chains: Array[int] = [0,0,0,0]
 var record := 0
 var winner := -1
@@ -33,13 +35,10 @@ var last_hit := -1
 var last_speeds := Vector2.ZERO
 var recalled := false
 var started := false
-var lock_key := false
-var _blind := 0.
-var _break_lock := 0.
 var peak_speed := .0
 var _grapple_keys := 0
 var _released_hook := false
-var keyboard_hook := false
+var keyboard_hook := true
 var reel_input := .0
 var dash_direction := Vector3.ZERO
 var _brake_held := false
@@ -48,7 +47,11 @@ var _drop_requested := false
 var _jump_side := .0
 var _dash_move := Vector3.ZERO
 var _queued_dash := Vector3.ZERO
-var _dash_neutral := false
+var _fire_sources := 0
+var _aim_sources := 0
+var _look_sources := 0
+var _quick_sources := 0
+var _aim_on_rope := false
 var _round_end := .0
 var _bank := 0.
 var _next_shift := 0.
@@ -92,6 +95,9 @@ func begin(goal: int, mode: int, assist: bool, animate: bool):
 	_clear_round()
 	intro = .71 if animate else .0
 	state = ACTIVE
+	for i in actors.size():
+		_kit(i).enabled = true
+		_kit(i).aim_dir = -actors[i].basis.z
 	if animate:
 		if walk_on:
 			player.position = start_position
@@ -102,6 +108,7 @@ func begin(goal: int, mode: int, assist: bool, animate: bool):
 
 func _clear_round():
 	release_inputs()
+	_clear_combat()
 	scores.fill(0)
 	falls.fill(0)
 	chains.fill(0)
@@ -135,11 +142,13 @@ func _clear_round():
 	cancel_grip()
 	for i in actors.size():
 		_brains[i] = Brain.new()
+		_shooters[i] = BotWeapons.new()
 		var bot := _brains[i]
 		bot.wait = [.0,.94,.18,.55][i]
 		var runner := actors[i]
 		runner.spawn(_grove.spawn_points[i]+Vector3.UP*.07)
 		runner.protection = 0.
+		_kit(i).enabled = false
 		runner.show()
 		runner.run_speed = 12. if i==0 else [7.35,8.65,10.0][difficulty]
 
@@ -149,31 +158,26 @@ func _jump_held() -> bool:
 
 
 func resume_inputs() -> void:
-	super()
+	for key in KEYS:
+		if not Input.is_physical_key_pressed(key):
+			_pressed.erase(key)
+	for action in bindings.keys:
+		if not ArenaKeys.held(bindings.keys[action]):
+			release_binding(bindings.keys[action])
 	_released_hook = false
 	_clear_taps()
-	if not Input.is_physical_key_pressed(bindings.brake.x):
-		_brake_held = false
-	if not Input.is_physical_key_pressed(bindings.dive.x):
-		_dive_held = false
 	_quick_pending = KEY_NONE
-	if not Input.is_physical_key_pressed(bindings.free_look.x):
-		free_look = false
-	if not Input.is_physical_key_pressed(bindings.quick_cast.x):
-		_release_quick()
-	_grapple_keys = (int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) |
-			int(Input.is_physical_key_pressed(KEY_F))*2) & _grapple_keys
-	_hook_held = _grapple_keys != 0
-	lock_key = lock_key and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	if not lock_key:
-		lock_index = -1
+	_jump = false
+	_dash_requested = false
+	_reset = false
+	_wheel = .0
+	_fire_sources = 0
+	_aim_sources = 0
+	(player as Climber).kit.release_inputs()
 
 
 func release_inputs() -> void:
 	super()
-	if controller:
-		controller.brake_held = false
-		controller.dive_held = false
 	_local_move = Vector3.ZERO
 	_clear_taps()
 	if player:
@@ -181,12 +185,7 @@ func release_inputs() -> void:
 		(player as Climber).grip.reset()
 	release_bindings()
 	quick_miss = .0
-	_grapple_keys = 0
 	_released_hook = false
-	lock_key = false
-	lock_index = -1
-	_blind = 0.
-	_break_lock = .0
 
 
 func _clear_taps():
@@ -197,10 +196,23 @@ func _clear_taps():
 
 
 func release_bindings() -> void:
+	for code in [KEY_SPACE,KEY_SHIFT,KEY_Z,KEY_E,KEY_T]:
+		_pressed.erase(code)
 	_brake_held = false
 	_dive_held = false
+	_grapple_keys = 0
+	_hook_held = false
 	free_look = false
+	_aim_on_rope = false
 	_free_turn = .0
+	_fire_sources = 0
+	_aim_sources = 0
+	_look_sources = 0
+	_quick_sources = 0
+	if controller:
+		controller.clear_actions()
+	if player:
+		(player as Climber).kit.release_inputs()
 	_release_quick()
 
 
@@ -236,87 +248,140 @@ func note_dash():
 	_dash_move = _movement()
 
 
-func release_binding(key: Vector2i):
-	if key==bindings.free_look and free_look:
-		_free_turn = _chase.look_turn() if _chase else .0
-		free_look = false
-	elif key==bindings.brake:
-		_brake_held = false
-	elif key==bindings.dive:
-		_dive_held = false
-	elif key==bindings.quick_cast:
-		_release_quick()
-		note_hook_release()
+func _begin_quick():
+	_quick_held = true
+	_quick_armed = true
+	for held_key in _pressed:
+		if held_key==KEY_S and player.hooked:
+			continue
+		if KEYS.has(held_key) or (held_key in [KEY_Z,KEY_E,KEY_T] and _quick_pending==KEY_NONE):
+			_quick_pending = held_key
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if state!=ACTIVE or player.dead:
+func pad_cast(direction: Vector3):
+	if not _quick_armed:
 		return
-	var held := _grapple_keys!=0 or quick_hook
-	if event is InputEventMouseButton:
-		if event.button_index==MOUSE_BUTTON_RIGHT:
-			lock_key = event.pressed
-			lock_index = -1
-			return
-		if event.button_index==MOUSE_BUTTON_LEFT:
-			_grapple_keys = _grapple_keys|1 if event.pressed else _grapple_keys&~1
-	elif event is InputEventKey and not event.echo:
-		var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		var key := ArenaKeys.physical(event)
-		if key==bindings.brake:
-			_brake_held = event.pressed
-			return
-		if key==bindings.dive:
-			_dive_held = event.pressed
-			return
-		if key==bindings.free_look or key==bindings.quick_cast:
-			if not event.pressed:
-				release_binding(key)
-			elif key==bindings.free_look:
-				if not free_look:
-					_held_yaw = player.rotation.y
-					free_look = true
-					(player as Climber).swing_turn = .0
-			elif not _quick_held:
-				_quick_held = true
-				_quick_armed = true
-				if _reset and _pressed.has(KEY_R):
-					_reset = false
-					_quick_pending = KEY_R
-				else:
-					for held_key in _pressed:
-						if held_key==KEY_S and player.hooked:
-							continue
-						if KEYS.has(held_key) or (held_key in [KEY_Q,KEY_E] and _quick_pending==KEY_NONE):
-							_quick_pending = held_key
-			return
-		if event.pressed and not _pressed.has(code):
-			match code:
-				KEY_S: _drop_requested = true
-				KEY_SHIFT: note_dash()
-				KEY_SPACE:
-					if controller and controller.jump_held:
-						_pressed[code] = true
-						return
-					note_jump()
-		if not event.pressed and code==_tap_direction:
-			_tap_direction = KEY_NONE
-		if event.pressed and _quick_held:
-			if code in [KEY_Q,KEY_E,KEY_R,KEY_F]:
-				if _quick_armed:
-					_quick_pending = code
+	if absf(direction.x)>.45 and direction.z<-.45:
+		_quick_pending = KEY_Z if direction.x<.0 else KEY_E
+	elif absf(direction.x)>absf(direction.z):
+		_quick_pending = KEY_A if direction.x<.0 else KEY_D
+	elif direction.z>.45:
+		_quick_pending = KEY_S
+	else:
+		_quick_pending = KEY_W
+
+
+func command(action: String, down: bool, pad := false):
+	var kit := (player as Climber).kit
+	var bit := 2 if pad else 1
+	match action:
+		"fire":
+			_fire_sources = _fire_sources|bit if down else _fire_sources&~bit
+			kit.trigger(_fire_sources!=0)
+		"aim":
+			_aim_sources = _aim_sources|bit if down else _aim_sources&~bit
+			kit.aim(_aim_sources!=0)
+		"free_look":
+			_look_sources = _look_sources|bit if down else _look_sources&~bit
+			if not free_look and _look_sources!=0:
+				_held_yaw = player.rotation.y
+				(player as Climber).swing_turn = .0
+			if free_look and _look_sources==0:
+				_free_turn = _chase.look_turn() if _chase else .0
+			free_look = _look_sources!=0
+		"quick_cast":
+			_quick_sources = _quick_sources|bit if down else _quick_sources&~bit
+			if not _quick_held and _quick_sources!=0:
+				_begin_quick()
+			elif _quick_held and _quick_sources==0:
+				_release_quick()
+				note_hook_release()
+		_:
+			if not down:
 				return
-			if _quick_armed and KEYS.has(code) and not (code==KEY_S and player.hooked):
-				_quick_pending = code
-				_tap_direction = code
-		if code==KEY_F:
-			_grapple_keys = _grapple_keys|2 if event.pressed else _grapple_keys&~2
-	super(event)
+			match action:
+				"reload": kit.reload()
+				"rifle": kit.select(0)
+				"laser": kit.select(1)
+				"sword": kit.select(2)
+				"previous": kit.select(kit.previous)
+				"next": kit.cycle(1)
+				"reverse": kit.cycle(-1)
+				"recall": _reset = true
+
+
+func _grapple(action: String, down: bool):
+	var bit := 2 if action=="grapple" else 1
+	var held := _grapple_keys!=0
+	_grapple_keys = _grapple_keys|bit if down else _grapple_keys&~bit
 	_hook_held = _grapple_keys!=0
-	if held and not _hook_held and not quick_hook:
+	if held and not _hook_held:
 		note_hook_release()
 	if _hook_held:
 		keyboard_hook = _grapple_keys==2
+
+
+func release_binding(key: Vector2i):
+	var action := bindings.action_for(key)
+	match action:
+		"grapple","grapple_alt": _grapple(action,false)
+		"brake": _brake_held = false
+		"dive": _dive_held = false
+		"jump": _pressed.erase(KEY_SPACE)
+		"sprint": _pressed.erase(KEY_SHIFT)
+		"reel_in": _pressed.erase(KEY_Z)
+		"reel_out": _pressed.erase(KEY_E)
+		"high_cast": _pressed.erase(KEY_T)
+		_: command(action,false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if state!=ACTIVE or player.dead or event.is_echo():
+		return
+	if not (event is InputEventKey or event is InputEventMouseButton):
+		return
+	var key := ArenaKeys.physical(event)
+	var code: Key = key.x
+	if KEYS.has(code):
+		if not event.is_pressed():
+			_pressed.erase(code)
+			if code==_tap_direction:
+				_tap_direction = KEY_NONE
+		elif not _pressed.has(code):
+			_pressed[code] = true
+			if code==KEY_S:
+				_drop_requested = true
+			if _quick_armed and not (code==KEY_S and player.hooked):
+				_quick_pending = code
+				_tap_direction = code
+		return
+	if not event.is_pressed():
+		release_binding(key)
+		return
+	if _quick_held and quick_hook and -key.x in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		_wheel += -2. if -key.x==MOUSE_BUTTON_WHEEL_UP else 2.
+		return
+	var action := bindings.action_for(key)
+	if _quick_held and action in CAST_KEYS:
+		if _quick_armed:
+			_quick_pending = CAST_KEYS[action]
+		return
+	match action:
+		"brake": _brake_held = true
+		"dive": _dive_held = true
+		"grapple","grapple_alt": _grapple(action,true)
+		"jump":
+			if not _jump_held():
+				note_jump()
+				_jump = true
+			_pressed[KEY_SPACE] = true
+		"sprint":
+			if not _pressed.has(KEY_SHIFT):
+				note_dash()
+				_dash_requested = true
+			_pressed[KEY_SHIFT] = true
+		"reel_in","reel_out","high_cast": _pressed[CAST_KEYS[action]] = true
+		_: command(action,true)
 
 
 func _out_of_bounds(point: Vector3) -> bool:
@@ -362,19 +427,6 @@ func _physics_process(dt: float) -> void:
 		if started and state==ACTIVE and not _grove.practice and _grove.changes_sky:
 			_cross_grove()
 	_climb(dt)
-	if _break_lock>.0:
-		_break_lock = maxf(.0,_break_lock-dt)
-		if not lock_key and not (controller and controller.track):
-			_break_lock = .0
-	elif lock_key or (controller and controller.track):
-		if lock_index>0:
-			_blind = .0 if clear_view[lock_index] else _blind+dt
-		if lock_index < 1 or actors[lock_index].dead or _blind>.44:
-			lock_index = best_opponent()
-			_blind = .0
-	else:
-		lock_index = -1
-		_blind = .0
 
 
 func finish_blend(duration: float) -> float:
@@ -388,7 +440,7 @@ func doorway() -> float:
 
 
 func _heading() -> float:
-	if free_look:
+	if free_look or _aim_on_rope:
 		return _held_yaw
 	return _chase.control_heading() if _chase else _camera.global_rotation.y
 
@@ -426,6 +478,12 @@ func _control(delta: float) -> void:
 		recalled = true
 		_eliminate(player,null)
 		return
+	var firing := hero.kit.wants_fire()
+	var detached := hero.hooked and (hero.kit.aiming or firing)
+	if detached and not _aim_on_rope and not free_look:
+		_held_yaw = hero.rotation.y
+	_aim_on_rope = detached
+	var sprinting: bool = _pressed.has(KEY_SHIFT) or (controller and controller.sprint_held)
 	var heading := _heading()
 	var view := Basis(Vector3.UP,heading)
 	_local_move = _movement()
@@ -433,16 +491,14 @@ func _control(delta: float) -> void:
 	var dash := Vector3.ZERO
 	if _dash_requested and hero.dash_cooldown<=delta+DASH_BUFFER:
 		var wish := view*_dash_move if _dash_move!=Vector3.ZERO else movement
-		_dash_neutral = wish==Vector3.ZERO
-		_queued_dash = view*Vector3.FORWARD if _dash_neutral else wish.normalized()
+		_queued_dash = view*Vector3.FORWARD if wish==Vector3.ZERO else wish.normalized()
 	_dash_move = Vector3.ZERO
 	if _queued_dash!=Vector3.ZERO and hero.dash_cooldown<=delta:
 		dash = _queued_dash
 		_queued_dash = Vector3.ZERO
-		if aim_help:
-			dash = _dash_towards(dash,_dash_neutral)
 		dash_direction = dash
 		dashed.emit(0)
+	hero.run_speed = 14.4 if sprinting and hero.grounded and not hero.hooked and dash==Vector3.ZERO else 12.
 	quick_miss = maxf(.0,quick_miss-delta)
 	var jumping_off := _jump and hero.hooked
 	if jumping_off:
@@ -450,7 +506,7 @@ func _control(delta: float) -> void:
 	elif _quick_pending!=KEY_NONE:
 		_quick_cast(Basis.IDENTITY if intro>.0 else view,movement)
 	var holding: bool = quick_hook or _hook_held or (controller and controller.swing)
-	_active = _active or movement!=Vector3.ZERO or _jump or holding or _dash_requested
+	_active = _active or movement!=Vector3.ZERO or _jump or holding or _dash_requested or firing
 	if _released_hook and holding and not quick_hook and can_grapple:
 		hero.let_go(true)
 	_released_hook = false
@@ -467,7 +523,7 @@ func _control(delta: float) -> void:
 	if _wheel!=.0:
 		hero.cast_axis = Vector3.ZERO
 		hero.reel(_wheel)
-	var wind := float(_pressed.has(KEY_E)) - float(_pressed.has(KEY_Q))
+	var wind := float(_pressed.has(KEY_E)) - float(_pressed.has(KEY_Z))
 	if controller and wind==0.:
 		wind = controller.wind
 	reel_input = wind
@@ -485,7 +541,7 @@ func _control(delta: float) -> void:
 		hero.grip.request_drop()
 		_drop_requested = false
 	var jump := hero.jump_input(delta,_jump and not jumping_off,_jump_held(),_braking())
-	if hero.hooked and hero.hang_time>.0 and not free_look and _chase and dash==Vector3.ZERO:
+	if hero.hooked and hero.hang_time>.0 and not free_look and not detached and _chase and dash==Vector3.ZERO:
 		hero.swing_turn = clampf(hero.swing_turn+_chase.look_turn()-_free_turn,-PI,PI)
 	else:
 		hero.swing_turn = .0
@@ -520,31 +576,32 @@ func _respawn(i: int) -> void:
 	if i==0:
 		recalled = false
 		_bank = 0.
+	_shooters[i] = BotWeapons.new()
+	_reset_life(i)
 	var safe := i
-	var best := -INF
-	for j in _grove.start_count():
-		var p := _grove.spawn_points[j]
-		var near := 11.
+	var best_score := -INF
+	for j in _grove.spawn_points.size():
+		var p := _grove.spawn_points[j]+Actor.CHEST_OFFSET
+		var near := 45.
+		var sheltered := .0
 		for other in actors:
 			if not other.dead:
-				near = minf(near,p.distance_to(other.position))
-		var weight := near+(1.25 if j==i else 0.)
-		if weight>best:
-			best = weight
+				near = minf(near,p.distance_to(other.chest()))
+				if cover(p,other.chest()):
+					sheltered += 4.
+		var weight := near+sheltered+(1.25 if j==i else .0)
+		if near<3.:
+			weight -= 100.
+		if weight>best_score:
+			best_score = weight
 			safe = j
 	actors[i].spawn(_grove.spawn_points[safe]+Vector3.UP*.15)
+	if _moving:
+		actors[i].protection += _step
+		_shield[i] = actors[i].protection
 	_brains[i] = Brain.new()
 	_brains[i].wait = .43
 	restored.emit(i)
-
-
-static func deflect(impulse: Vector3, separation: Vector3) -> Vector3:
-	var flat := Vector3(impulse.x,.0,impulse.z)
-	var normal := Vector3(separation.x,.0,separation.z)
-	if normal.length_squared()<.04 or normal.dot(flat)<=.0:
-		return impulse
-	var angle := clampf(flat.signed_angle_to(normal,Vector3.UP),-.62,.62)
-	return impulse.rotated(Vector3.UP,angle*.79)
 
 
 func _eliminate(victim: Actor, scorer: Actor) -> void:
@@ -552,33 +609,53 @@ func _eliminate(victim: Actor, scorer: Actor) -> void:
 		return
 	var v := actors.find(victim)
 	var w := actors.find(scorer) if scorer else -1
-	if v==0 and scorer:
-		last_speeds = Vector2(scorer.velocity.length(),victim.velocity.length())
-	super(victim,scorer)
+	if _moving and not scorer:
+		var fraction := 1.
+		var current := victim.position
+		var prior := current-victim.velocity*_step
+		if current.y<Grove.FALL_LIMIT and prior.y>current.y:
+			fraction = clampf(inverse_lerp(prior.y,current.y,Grove.FALL_LIMIT),.0,1.)
+		_events.append(Contact.new(actors.size(),v,fraction,.0,Vector3.ZERO,current,"","fall"))
+		return
+	var ranger := victim as Climber
+	var kit := ranger.kit
+	var carry := ranger.release_velocity() if ranger.hooked else ranger.velocity
 	if scorer:
-		victim.velocity *= Vector3(1.25,1.,1.25)
-		if not victim.grounded:
-			victim.velocity = deflect(victim.velocity,victim.position-scorer.position)
-		scorer.velocity *= Vector3(.79,1.,.79)
-		(scorer as Climber).confirm_hit()
+		if v==0:
+			last_speeds = _ram_speeds
+		var direction := kit.hit_dir if kit.hit_left>.0 else scorer.chest().direction_to(victim.chest())
+		carry += direction*(2.1+4.8*kit.hit_power)+Vector3.UP*1.7
+		if w==0:
+			kills += 1
+	kit.hp = .0
+	kit.stop()
+	_emit_cues(v)
+	ranger.grip.reset()
+	ranger.clear_jump()
+	ranger.tumble(carry)
+	ranger.death_left = Arsenal.RESPAWN
+	if v==0:
+		release_inputs()
+	_award_assists(v,w)
 	falls[v] += 1
 	chains[v] = 0
 	if w!=-1:
 		scores[w] += 1
-		chains[w] += 1
-		record = maxi(record,chains[0])
+		if _current_life(v,w):
+			chains[w] += 1
+			best[w] = maxi(best[w],chains[w])
+			record = best[0]
 	if victim==player:
 		last_hit = w
-	elif v==lock_index:
-		lock_index = -1
-		_break_lock = .54
 	scored.emit(w,v,victim.chest())
 	if w!=-1 and target>0 and scores[w]>=target:
 		winner = w
 		state = SETTLE
 		release_inputs()
-		for a in actors:
-			a.hooked = false
+		for i in actors.size():
+			actors[i].hooked = false
+			_kit(i).stop()
+			_emit_cues(i)
 
 
 func _bump(a: Actor,b: Actor):
@@ -597,6 +674,7 @@ func _podium():
 		actors[i].spawn(_grove.spawn_points[i if i!=winner else 0]+Vector3.UP*.075)
 		actors[i].visible = i==winner
 		actors[i].protection = .0
+		_kit(i).enabled = false
 	var champ := actors[winner]
 	champ.rotation.y = PORTRAIT
 	champ.reset_physics_interpolation()
@@ -604,4 +682,9 @@ func _podium():
 
 
 func _pilot(i: int, dt: float) -> void:
+	var shooter := _shooters[i]
+	shooter.update(self,i,dt)
+	_kit(i).aim_dir = shooter.sight
+	if shooter.hold(self,i,dt):
+		return
 	Bots.pilot(self,i,dt)

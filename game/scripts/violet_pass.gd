@@ -1,6 +1,11 @@
 extends "res://scripts/playback.gd"
 
-const FRAMES := 660
+const FRAMES := 690
+
+
+func overlook():
+	for i in 58:
+		await root.get_tree().physics_frame
 
 
 func crossing(f: int) -> String:
@@ -11,9 +16,16 @@ func crossing(f: int) -> String:
 		98,478: press(KEY_W)
 		211,596: key(KEY_ALT,false,KEY_LOCATION_LEFT)
 		216,599: key(KEY_V,true)
-		255,627: key(KEY_V,false)
-	if f>=263 and f<334:
+		255,643: key(KEY_V,false)
+		270: press(KEY_2)
+	line_burst(2,f,7,76,96,.0,.0)
+	line_burst(1,f,101,191,209,.0,-.07)
+	if f>=263 and f<277:
 		aim(PI,.2)
+	line_burst(3,f,277,329,355,PI,.2)
+	line_burst(3,f,362,401,402,PI,.2)
+	line_burst(2,f,403,462,475,PI,.2)
+	line_burst(2,f,482,567,593,PI,.0)
 	if f<98:
 		return "launch"
 	if f<205:

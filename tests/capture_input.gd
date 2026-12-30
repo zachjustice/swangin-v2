@@ -1,5 +1,7 @@
 extends Node
 
+var pad_device := -7
+
 func _init():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -14,5 +16,5 @@ func _process(_dt: float):
 
 
 func _input(event: InputEvent):
-	if event.device!=-7:
+	if event.device!=-7 and event.device!=pad_device:
 		get_viewport().set_input_as_handled()

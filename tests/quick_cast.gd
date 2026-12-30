@@ -128,10 +128,10 @@ func _manual(site: int):
 	hero.velocity = (Vector3.BACK if site==1 else Vector3.FORWARD)*25.
 	var point := run.aim_point
 	_expect(run.grip_available(),"manual target visible from station %d"%site)
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await _ticks(1)
 	_expect(hero.hooked and hero.anchor.distance_to(point)<.01,"respect the reticle at speed")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
 func _interrupt(site: int, turn: int, recast: int, delay: int, key: Key):
@@ -167,7 +167,7 @@ func _sweep():
 		for angle in ANGLES:
 			for speed in [12.,18.,25.]:
 				await _cast(site,angle,KEY_W,7,speed)
-			for key in [KEY_W,KEY_Q,KEY_E,KEY_A,KEY_D,KEY_S]:
+			for key in [KEY_W,KEY_Z,KEY_E,KEY_A,KEY_D,KEY_S]:
 				await _cast(site,angle,key)
 			for switch in [24,38,52,65,81,96]:
 				await _cast(site,angle,KEY_W,7,.0,switch)
@@ -182,7 +182,7 @@ func _sides():
 			var times := [18,21,24,25,28] if dash else [38,24,52,65,81]
 			for switch in times:
 				for angle in ANGLES:
-					for key in [KEY_A,KEY_D,KEY_Q,KEY_E]:
+					for key in [KEY_A,KEY_D,KEY_Z,KEY_E]:
 						await _cast(site,angle,key,7,.0,switch,dash)
 
 
@@ -197,7 +197,7 @@ func _cost():
 		for tick in 24:
 			var previous := hero.anchor
 			var clock := Time.get_ticks_usec()
-			pad.press(KEY_E if tick%2==0 else KEY_Q)
+			pad.press(KEY_E if tick%2==0 else KEY_Z)
 			await physics_frame
 			times.append(Time.get_ticks_usec()-clock)
 			casts += int(hero.anchor!=previous)
@@ -254,6 +254,6 @@ func _play():
 			await _interrupt(2,-90,38,delay,KEY_E)
 		for delay in [2,4]:
 			await _interrupt(0,90,45,delay,KEY_W)
-		await _interrupt(0,90,45,8,KEY_Q)
+		await _interrupt(0,90,45,8,KEY_Z)
 	print("Quick Cast  ",failures," failures")
 	world.shutdown(int(failures>0))

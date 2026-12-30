@@ -29,7 +29,7 @@ func ticks(count: int):
 
 
 func reset():
-	pad.press(KEY_R)
+	pad.press(KEY_BACKSPACE)
 	await ticks(28)
 	expect(hero.grounded and hero.position.distance_to(Canyon.LAUNCH)<.04,"reset to the launch pad")
 	expect(not hero.hooked and not hero.diving and hero.grip.mode==Mode.FREE,"reset clears all moves")
@@ -61,19 +61,19 @@ func crossing():
 			catches.append(hero.anchor)
 		if f>=370 and f<=394:
 			var rig := world.rigs[0]
-			var palm := Canopy.Explorer.PALM
-			var high := rig._frames[rig._bones.HandR]*palm
-			var lower := rig._frames[rig._bones.HandL]*(palm*Vector3(-1,1,1))
-			var line := high.direction_to(rig.to_local(hero.anchor))
+			var gear := rig.armed.gear
+			var right := rig._frames[rig._bones.HandR]*Vector3(-.037,-.078,.004)
+			var left := rig._frames[rig._bones.HandL]*Vector3(.037,-.078,.004)
 			var spine := joint(&"Head")-joint(&"Hip")
 			var pitch := atan2(spine.z,spine.y)
-			expect((high-lower).dot(line)>.065 and (high-lower).slide(line).length()<.025,
-					"stack both gloves on the loaded line during the rise")
-			expect((high-joint(&"ArmR")).dot(line)>.4 and (lower-joint(&"ArmL")).dot(line)>.35,
-					"keep both arms reaching up the rope")
+			expect(right.distance_to(gear._tool*gear.TRIGGER)<.002 and left.distance_to(gear._tool*gear.FOREGRIP)<.002,
+					"both gloves stay on the rifle through the rise")
+			expect(hero.hooked and world.lines[0].rope.visible and gear.outlet().distance_to(hero.chest())<1.,
+					"the loaded rope stays on the harness")
 			if f==370:
 				exit_pitch = pitch
 			if f==394:
+				print("Armed rise ",rad_to_deg(exit_pitch)," -> ",rad_to_deg(pitch))
 				expect(pitch>exit_pitch+deg_to_rad(16.),"hips pass the grip on the rising arc")
 				boot = joint(&"BootR")
 		if f==398:
@@ -98,7 +98,8 @@ func crossing():
 	await ticks(17)
 	pad.key(KEY_D,false)
 	await ticks(2)
-	expect(world.session.scores[0]==1 and world.hud._notice_time>.0,"score on the far pad")
+	expect(world.session.scores[0]==0 and world.session.damage[0]>=15. and world.session.damage[0]<=90.,
+			"damage a full-health training partner on the far pad")
 
 
 func reversal():
@@ -133,10 +134,10 @@ func reversal():
 
 
 func coast():
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(100)
 	expect(world.trace.returning,"the first swing shows a turn before release")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	var air := world.rigs[0]._air
 	await ticks(2)
 	expect(not world.trace.returning and world.trace.rope.get_instance_shader_parameter("turn_tip")==Vector4.ZERO,
@@ -146,6 +147,7 @@ func coast():
 			"carry the launch through the apex before losing balance")
 	await ticks(10)
 	var spine := joint(&"Head")-joint(&"Hip")
+	print("Armed descent ",rad_to_deg(atan2(-spine.z,spine.y)))
 	expect(atan2(-spine.z,spine.y)>deg_to_rad(43.),"tip into the descent soon after the apex")
 	await ticks(29)
 	expect(air.weight>.9 and air.flail>.6 and air.dive==.0,"stir the limbs during a long fall")
@@ -157,10 +159,10 @@ func coast():
 
 
 func descent():
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(100)
 	expect(hero.hooked and hero.velocity.y>3.,"the opening mouse cast swings into a rise")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
+	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.key(KEY_X,true)
 	await ticks(3)
 	expect(not hero.hooked and not hero.diving and hero.velocity.y>.0,"finish rising first")
@@ -271,6 +273,14 @@ func oak_pull_up(yaw: float, tilt := -.24):
 	expect(turn<deg_to_rad(6.),"ease back to follow after aiming through the catch")
 
 
+func pad_button(button: JoyButton, down: bool):
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = down
+	event.device = 0
+	root.push_input(event)
+
+
 func axis(which: JoyAxis, value: float):
 	var event := InputEventJoypadMotion.new()
 	event.axis = which
@@ -282,27 +292,29 @@ func held_reset():
 	for id in Input.get_connected_joypads():
 		Input.joy_connection_changed.emit(id,false)
 	Input.joy_connection_changed.emit(0,true)
-	axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+	pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(30)
-	expect(hero.hooked,"grab with the trigger")
+	expect(hero.hooked,"grab with LB")
 	axis(JOY_AXIS_LEFT_Y,-1.)
+	pad_button(JOY_BUTTON_BACK,true)
 	var button := InputEventJoypadButton.new()
 	button.button_index = JOY_BUTTON_Y
 	button.pressed = true
 	root.push_input(button)
 	await ticks(60)
-	expect(world.controller.reset_fraction==.0 and not world.session.started,"complete the reset with Y held")
-	axis(JOY_AXIS_TRIGGER_RIGHT,.9)
+	expect(world.controller.reset_fraction==.0 and not world.session.started,"complete the reset with View and Y held")
+	pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
 	axis(JOY_AXIS_LEFT_Y,-.9)
 	await ticks(30)
 	expect(not hero.hooked and not world.session.started and hero.position.distance_to(Canyon.LAUNCH)<.04,
-			"stay put with the trigger and stick held through reset")
+			"stay put with LB and stick held through reset")
 	button.pressed = false
 	root.push_input(button)
-	axis(JOY_AXIS_TRIGGER_RIGHT,.0)
+	pad_button(JOY_BUTTON_BACK,false)
+	pad_button(JOY_BUTTON_LEFT_SHOULDER,false)
 	axis(JOY_AXIS_LEFT_Y,.0)
 	axis(JOY_AXIS_LEFT_Y,-1.)
-	axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+	pad_button(JOY_BUTTON_LEFT_SHOULDER,true)
 	await ticks(6)
 	expect(hero.hooked and world.controller.move.z<-.9,"accept fresh input after neutral")
 

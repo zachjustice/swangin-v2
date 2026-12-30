@@ -15,6 +15,7 @@ var sensitivity := 1.
 var swing_view := SwingView.STEADY
 var _focus := Vector3.ZERO
 var _look := Vector2.ZERO
+var _shoulder := .0
 var _clock := 0.
 var _look_time := 0.
 var _speed := 0.
@@ -35,7 +36,6 @@ var _lens := CameraAttributesPractical.new()
 var _impact := 0.
 var _pulse_rate := .0
 var _dolly := 1.
-var _follow := -1
 var _blend := .0
 var _script := false
 var _priming := false
@@ -86,10 +86,9 @@ func _prime():
 		reset_physics_interpolation()
 
 
-func _knock(who: int, victim: int, _at: Vector3):
-	if who==0 or victim==0:
-		_impact = 1.
+func _knock(_who: int, victim: int, _at: Vector3):
 	if victim==0:
+		_impact = 1.
 		yaw = rotation.y
 		pitch = rotation.x
 		_offset = Vector2.ZERO
@@ -156,6 +155,7 @@ func _portrait():
 
 
 func start(animate := true):
+	_shoulder = .0
 	_look = Vector2.ZERO
 	_manual = false
 	_overhead = .0
@@ -178,9 +178,7 @@ func start(animate := true):
 	_fall_room = .0
 	_strike = .0
 	_axial = .0
-	_tracking = .0
 	_dolly = 1.
-	_follow = -1
 	_on_line = false
 	_door = .0
 	_air_turn = .0
@@ -251,7 +249,7 @@ func look_turn(look := _look) -> float:
 
 
 func held_look(dt: float) -> Vector2:
-	if session.free_look or not session.controller:
+	if session.free_look or session._aim_on_rope or not session.controller:
 		return Vector2.ZERO
 	return session.controller.look_delta(dt)
 
@@ -268,7 +266,7 @@ func _swing_framing(p: Duel.Climber, turn: float, dt: float):
 	_swing_zoom = lerpf(_swing_zoom,zoom,1.-exp(-dt*(8. if swinging else 4.6)))
 	var lead := .0
 	var returning := .0
-	if swinging and not session.free_look and session.lock_index<0:
+	if swinging and not session.free_look and not weapon_aim():
 		var toward := p.velocity.dot(Vector3.BACK.rotated(Vector3.UP,yaw))
 		returning = smoothstep(.5,9.,toward)*smoothstep(4.,10.,p.rope_length)
 		var yaw_rate := -(p.swing_turn if p.swing_turn!=.0 else turn)/dt
@@ -304,8 +302,11 @@ func _physics_process(dt: float):
 		if attributes==null:
 			attributes = _lens
 	if runner.dead:
-		_fall(runner,dt)
 		return
+	var kit := (runner as Duel.Climber).kit
+	var aim := kit.enabled and kit.aiming and kit.weapon!=Duel.Arsenal.Weapon.SWORD
+	_shoulder = move_toward(_shoulder,float(aim),dt*5.8)
+	var zoom := smoothstep(.0,1.,_shoulder)
 	var feet := runner.position
 	var speed := runner.velocity.length()
 	_speed = lerpf(_speed,speed,1.-exp(-6.4*dt))
@@ -373,7 +374,7 @@ func _physics_process(dt: float):
 		shoulder = lerpf(shoulder,.97,close)
 	var falling := .0
 	if (auto_pan and not runner.hooked and not runner.grounded
-			and not session.finding_grip() and session.lock_index<0
+			and not session.finding_grip() and not weapon_aim()
 			and (runner as Duel.Climber).grip.mode==Duel.Climber.SurfaceGrip.Mode.FREE):
 		var down := -runner.velocity.y
 		falling = smoothstep(1.,4.,down)*smoothstep(.2,.9,down/maxf(speed,.01))
@@ -387,12 +388,18 @@ func _physics_process(dt: float):
 	shoulder = lerpf(shoulder,DOOR_SHOULDER,_door)
 	height = lerpf(height,1.49,_door)
 	camera_arm = lerpf(camera_arm,3.21,_door)
-	var pivot := _focus+Vector3.UP*height+pose.x*shoulder
+	camera_arm = lerpf(camera_arm,2.24+.55*smoothstep(.28,1.32,pitch),zoom)
+	shoulder = lerpf(shoulder,.69,zoom)
+	height = lerpf(height,1.69,zoom)
+	var pivot := _focus.lerp(feet,zoom*.86)+Vector3.UP*height+pose.x*shoulder
 	var dest := pivot+pose.z*camera_arm
 	var origin := runner.chest()
 	var dropping := not runner.hooked and runner.velocity.y< -3. and not _framing_ledge()
 	var returning := _offset!=Vector2.ZERO
 	var destination := Arm.resolve(self,origin,dest,runner.velocity,turn_input,dt)
+	if zoom>.0:
+		hero_occlusion = 1.-smoothstep(1.14,lerpf(2.36,1.8,zoom),distance)
+		hero_visible = hero_occlusion<.999
 	if _offset!=Vector2.ZERO:
 		pose = Basis.from_euler(Vector3(pitch+_offset.y,yaw+_offset.x,_bank))
 	if session.finding_grip():
@@ -408,7 +415,7 @@ func _physics_process(dt: float):
 	var automatic := not _manual and not _reset and _intro<=.0
 	if automatic and (returning or _offset!=Vector2.ZERO or _arc!=Vector3.ZERO):
 		var change := quaternion.angle_to(pose.get_rotation_quaternion())
-		var following := _offset==Vector2.ZERO and tracking_rival()
+		var following := _offset==Vector2.ZERO and weapon_aim()
 		var turn := (3.4 if dropping and not following else 5.2)*dt
 		if change>turn:
 			pose = basis.slerp(pose,turn/change)
@@ -426,7 +433,7 @@ func _physics_process(dt: float):
 				var lip := _framing_ledge() and _look_time>0. and _frame_limit(local,true)==local
 				if not hero_visible or lip or (absf(local.x)<.48*local.z and absf(local.y)<.52*local.z):
 					pose = eased
-	var sight := smoothstep(.30,1.19,pitch) if _manual and (session.free_look or session.lock_index<0) else .0
+	var sight := smoothstep(.30,1.19,pitch)*(1.-zoom) if _manual else .0
 	_overhead = move_toward(_overhead,sight,dt*4.8)
 	if _overhead>0.:
 		destination = destination.lerp(origin,_overhead)
@@ -445,6 +452,8 @@ func _physics_process(dt: float):
 		target_fov = maxf(target_fov,minf(84.,2.*rad_to_deg(atan2(up.y,margin))))
 		if _reset and runner.grounded:
 			fov = target_fov
+	target_fov = lerpf(target_fov,46.,zoom)
+	pose *= Basis.from_euler(Vector3(kit.recoil.y,kit.recoil.x,.0))
 	var previous := position
 	if _intro > 0.:
 		var mix_in := 1.-smoothstep(.0,.76,_intro)
@@ -460,6 +469,11 @@ func _physics_process(dt: float):
 		basis = pose
 		var base := lerpf(fov-_pulse,target_fov,1.-exp(-7.7*dt))
 		fov = base+_zoom(dt)
+	kit.aim_dir = -basis.z
+	if kit.weapon==Duel.Arsenal.Weapon.SWORD:
+		var reach := Duel.Arsenal.REACH*.73
+		var across := (position-runner.chest()).slide(kit.aim_dir).limit_length(reach*.75)
+		kit.aim_dir = (across+kit.aim_dir*sqrt(reach*reach-across.length_squared())).normalized()
 	if _reset or (_manual and previous.distance_squared_to(position)>.25
 			and _crosses_timber(previous,position-previous)):
 		reset_physics_interpolation()
@@ -467,7 +481,7 @@ func _physics_process(dt: float):
 
 
 func _fall(runner: Duel.Actor,dt: float):
-	var t := runner.DEATH_TIME-runner.death_left
+	var t := Duel.Arsenal.RESPAWN-runner.death_left
 	var drift := (1.-exp(-4.8*t))*.194
 	var dest := _fall_start+_fall_axis*drift+Vector3.UP*smoothstep(.1,1.11,t)*1.88
 	var gap := (dest-runner.chest()).slide(Vector3.UP)
@@ -497,7 +511,7 @@ func _fall(runner: Duel.Actor,dt: float):
 
 
 func follows_swing(look := Vector2.ZERO) -> bool:
-	return auto_pan and session.started and not session.free_look and not tracking_rival() and look.length_squared()<=.01
+	return auto_pan and session.started and not session.free_look and not weapon_aim() and look.length_squared()<=.01
 
 
 func follow_turn(heading: float, v: Vector3, dt: float) -> float:
@@ -510,29 +524,10 @@ func follow_turn(heading: float, v: Vector3, dt: float) -> float:
 
 
 func _track(dt: float):
-	if session.free_look:
-		_tracking = .0
+	var kit := session._kit(0)
+	if session.free_look or kit.aiming or kit.wants_fire():
 		return
-	var forced := session.lock_index>0 and not session.player.dead
-	if forced:
-		_follow = session.lock_index
-		_tracking = move_toward(_tracking,1.,dt*6.)
-	else:
-		_tracking = move_toward(_tracking,.0,dt*8.)
-	if _tracking>0. and _follow>0:
-		var target := session.actors[_follow]
-		var p := target.chest()+target.velocity*.048
-		var line := p-_focus-Vector3.UP*1.84
-		var flat := Vector2(line.x,line.z).length()
-		var kick := clampf(.9/maxf(flat,3.),.0,.23)
-		var to := atan2(-line.x,-line.z)+kick
-		var rate := _tracking*(1.-exp(-7.68*dt))
-		yaw += clampf(wrapf(to-yaw,-PI,PI)*rate,-4.38*dt,4.38*dt)
-		var slope := atan2(line.y,flat+4.6)
-		if session.player.grounded:
-			slope = minf(slope,.294)
-		pitch = lerpf(pitch,slope,rate)
-	elif auto_pan and _look_time==0. and session.started and not session.player.dead:
+	if auto_pan and _look_time==0. and session.started and not session.player.dead:
 		var grip := (session.player as Duel.Climber).grip
 		if grip.mode!=Duel.Climber.SurfaceGrip.Mode.FREE:
 			var face := atan2(grip.normal.x,grip.normal.z)

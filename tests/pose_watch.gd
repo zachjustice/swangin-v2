@@ -4,6 +4,7 @@ var sample: Callable
 
 
 func _init(observer: Callable):
+	process_physics_priority = 15
 	sample = observer
 
 

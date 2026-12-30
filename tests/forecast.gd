@@ -76,15 +76,12 @@ func _jump_tracking():
 	hero.tuning.jump_height = 4.
 	hero.tuning.jump_distance = 8.
 	hero.player_step(Path.DT,Vector3.RIGHT,Vector2.ZERO,true,Vector3.ZERO,.0)
-	var rival := Duel.Climber.new()
-	rival.grounded = true
-	var line := Vector3(7.,4.8,0)
 	var before := _state()
-	var aim := run._intercept(line,rival)
-	_expect(before==_state(),"aiming a dash preserves the running jump")
+	hero.kit.aim(true)
+	hero.kit.trigger(true)
+	hero.kit.advance(Path.DT,false)
+	_expect(before==_state() and hero.kit.fired,"a shot preserves the running jump")
 	hero.interrupt_stride()
-	_expect(aim.is_equal_approx(run._intercept(line,rival)),"lock-on uses the vertical speed carried into a dash")
-	rival.free()
 	hero.tuning.reset()
 	for charge in [30.,.09]:
 		hero.spawn(Vector3(96,26,22))
@@ -148,7 +145,10 @@ func _fall():
 	hero.velocity = Vector3(24,7,0)
 	hero._steer = Vector3.LEFT
 	run._eliminate(run.actors[1],hero)
-	var hut := _compare("reversing after a knockout")
+	_expect(hero.velocity==Vector3(24,7,0),"weapon knockouts preserve speed")
+	hero.velocity = Vector3(15.9264,5.88,0)
+	hero.confirm_hit()
+	var hut := _compare("reversing after a ram")
 	_expect(hut.normal.y<.0,"post-hit braking reveals the roof before the deck")
 	for start: Vector3 in [Vector3(0,-138,-88),Vector3(-116,20,0)]:
 		hero.spawn(start)

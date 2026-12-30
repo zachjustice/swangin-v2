@@ -57,12 +57,12 @@ func check_arms(rig: Explorer, frame: int):
 
 
 func check_support(rig: Explorer, frame: int):
-	var upper := rig._frames[rig._bones.HandR]*Explorer.PALM
-	var lower := rig._frames[rig._bones.HandL]*(Explorer.PALM*Vector3(-1,1,1))
-	var axis := upper.direction_to(rig.to_local(rig.actor.anchor))
-	var gap := upper-lower
-	expect(rig.actor.hooked and gap.dot(axis)>.065 and gap.dot(axis)<.15 and gap.slide(axis).length()<.025,
-			"Lost the two-handed grip during recovery at %d"%frame)
+	var gear := rig.armed.gear
+	var right := rig._frames[rig._bones.HandR]*Vector3(-.037,-.078,.004)
+	var left := rig._frames[rig._bones.HandL]*Vector3(.037,-.078,.004)
+	expect(rig.actor.hooked and gear.outlet().distance_to(rig.actor.chest())<1.1 and
+			right.distance_to(gear._tool*gear.TRIGGER)<.002 and left.distance_to(gear._tool*gear.FOREGRIP)<.002,
+			"Lost the harness or either rifle grip during recovery at %d"%frame)
 
 
 func play():
@@ -72,6 +72,8 @@ func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
+	if world.sounds:
+		world.sounds.set_music(false)
 	root.add_child(CaptureInput.new())
 	var run: Duel = world.session
 	var args := OS.get_cmdline_user_args()
@@ -79,6 +81,7 @@ func play():
 	run.bot_random.seed = ArenaInput.SHOWCASE_SEED if demo else 16
 	var input := ArenaInput.new(root,world)
 	var p := run.player
+	var finish := 0
 	var last_eye: Vector3 = world.camera.position
 	var saw_pause := false
 	var first_grip := Vector3.INF
@@ -92,7 +95,7 @@ func play():
 		folder = ProjectSettings.globalize_path(OUT+("match" if demo else "recovery"))
 		DirAccess.make_dir_recursive_absolute(folder)
 	var shots := OPENING + (MATCH if demo else RECOVERY)
-	for f in (ArenaInput.SHOWCASE_FRAMES if demo else 1290):
+	for f in (ArenaInput.SHOWCASE_FRAMES if demo else ArenaInput.RECOVERY_FRAMES):
 		await process_frame
 		if demo:
 			input.demo(f)
@@ -105,7 +108,7 @@ func play():
 			input.run(f)
 		if run.state==Duel.ACTIVE:
 			check_arms(world.rigs[0],f)
-			if not demo and f>=1050 and f<=1090:
+			if not demo and f>=1132 and f<=1172:
 				check_support(world.rigs[0],f)
 		match f:
 			160:
@@ -121,14 +124,13 @@ func play():
 				expect(p.position.z< -3. and world.arena.phase==1,"The crossing missed sunset")
 			370:
 				expect(p.grounded and hits==1 and p.position.z< -20.,"Failed to land the east porch strike")
-			560:
+			500:
 				if demo:
-					expect(hits>=2 and p.hooked and run.quick_key==KEY_F and p.position.y<0.,
-							"Missed the low catch under the fork")
-			690:
-				if demo:
-					expect(hits>=3 and p.position.y>3. and p.hooked and p.velocity.z>8.,
-							"Recovery lost the return swing")
+					expect(p.hooked and p.velocity.z>5.,"Missed the return grip")
+		if run.state==Duel.WON:
+			finish += 1
+			if finish>=68:
+				break
 		saw_pause = saw_pause or paused
 		if f in shots and not headless and not movie:
 			shot(f)

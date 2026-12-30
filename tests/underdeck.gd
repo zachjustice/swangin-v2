@@ -186,7 +186,7 @@ func _dash_reel(yellow := false):
 				hud._recovery_hint(.0,.0,false)
 		returned = returned or hero.position.y< -Landing.RIM_DEPTH
 		if yellow and returned and hero.position.y>.0:
-			pad.press(KEY_R)
+			pad.press(KEY_T)
 			run._control(DT)
 			escaped = hero.hooked and hero.anchor!=anchor and not hero.recovering
 			break

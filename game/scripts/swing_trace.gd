@@ -54,6 +54,10 @@ func _ready():
 	visibility_changed.connect(_clear_hidden_turn)
 
 
+func dim_under(center := Vector2.ZERO, size := Vector2.ZERO):
+	_ink.set_shader_parameter("label",Vector4(center.x,center.y,size.x*.5,size.y*.5))
+
+
 func _clear_hidden_turn():
 	if not is_visible_in_tree():
 		_rope_turn()
@@ -157,8 +161,6 @@ func update_path(run: Duel):
 func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	var hero := run.player as Duel.Climber
 	var steer := run.held_movement()
-	if steer!=Vector3.ZERO and run._chase and run._chase.tracking_rival():
-		return false
 	var path := SwingPath.release(hero,steer,run._chase)
 	if not path.contact_tick:
 		return false

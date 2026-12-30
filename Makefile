@@ -9,7 +9,7 @@ GENERATE = HOME="$(TOOL_HOME)" BLENDER_USER_RESOURCES="$(TOOL_HOME)/blender" "$(
 CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
 REVIEW = $(CAPTURE) --disable-render-loop
 
-.PHONY: run animations canyon violet violet-assets violet-replay editor import check bundle benchmark profile record stills playtest motion-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack
+.PHONY: run animations canyon violet violet-assets violet-replay editor import check bundle benchmark profile record stills playtest motion-record combat-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack armory combat-sounds
 
 run: import
 	"$(GODOT)" --path game
@@ -104,6 +104,24 @@ rally: import
 		--script ../tests/rally.gd -- --no-save; \
 	publish "$$stage/run.log" '^Rally  0 differences' "$$stage/rally.avi"
 
+combat-record: import
+	@$(STAGE_MOTION); \
+	record_combat() { \
+		take=$$1; script=$$2; shift 2; \
+		$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/$$take.log" --write-movie "$$stage/$$take.avi" \
+			--script "../tests/combat_$$script.gd" -- --no-save "$$@"; \
+		publish "$$stage/$$take.log" '^Armed (crossings|transfer|encounters)  0 failures' "$$stage/$$take.log" "$$stage/$$take.avi"; \
+	}; \
+	record_combat crossing crossing; \
+	record_combat side crossing --side; \
+	record_combat turn crossing --violet --reversal; \
+	record_combat return crossing --violet --reversal --side; \
+	record_combat transfer crossing --transfer; \
+	record_combat regrip crossing --transfer --side; \
+	record_combat encounters encounters; \
+	record_combat clean encounters --clean; \
+	record_combat close encounters --close
+
 violet-replay: import
 	@$(STAGE_MOTION); \
 	$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/run.log" --write-movie "$$stage/violet.avi" \
@@ -137,7 +155,13 @@ sheets: | build/home
 	$(HEADLESS) --script ../tests/forest_sheets.gd
 	$(HEADLESS) --script ../tests/album.gd
 
-assets: sky violet-assets | build/home
+armory: | build/home
+	$(GENERATE) blender/armory.py
+
+combat-sounds:
+	"$(PYTHON)" tools/combat_sounds.py
+
+assets: sky violet-assets armory | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py

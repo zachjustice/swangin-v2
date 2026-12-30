@@ -26,7 +26,7 @@ static func _unopposed_on_perch(game: Arena, i: int) -> bool:
 
 
 static func _quarry(game: Arena, i: int) -> int:
-	if _unopposed_on_perch(game,i):
+	if _unopposed_on_perch(game,i) or (i==1 and not game.player.dead and game.nearest_pad>=game._grove.start_count()):
 		return 0
 	var seeker := game.actors[i]
 	var best := INF

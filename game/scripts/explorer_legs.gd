@@ -133,26 +133,46 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		offset = rig._climb.foot(i,ankle)-hip
 		angles = rig._climb.boot(i,angles)
 		pole = rig._climb.knee(i,s,pole)
+	var reaction := maxf(.0,rig._leg_hit*s)
+	if reaction>.0:
+		pole += Vector3(.49*s,.0,-.27)*reaction
+		if not rig.actor.grounded:
+			angles.x -= .27*reaction
 	var last_boot := rig._frames[rig._bones["Boot"+label]]
 	var previous := last_boot.origin
-	var boot := _solve_leg(rig,label,pelvis,offset,pole,rig._ground.orient(i,angles),false)
+	var sole := rig._ground.orient(i,angles)
+	var pivot := maxf(.0,s*rig._heel)
+	if pivot>.0:
+		var toe := Vector3(0,-.102,-.148)
+		var turned := sole*Basis.from_euler(Vector3(-.245,-.19*s,.0)*pivot)
+		offset += sole*toe-turned*toe
+		sole = turned
+	var boot := _solve_leg(rig,label,pelvis,offset,pole,sole,false)
 	var stepping := rig._primary and rig.actor.hooked and (rig.actor.grounded or rig._arc.landing>.0)
 	var follow := rig._wall.weight<1. and rig._climb.weight==.0 and (rig._strike.weight==.0 or stepping) and rig._dive.weight==.0
 	if not rig.actor.grounded and rig._wall.weight<1. and rig._climb.weight<1.:
 		var shape := hip+offset
 		jump *= 1.-smoothstep(.0,.95,rig._climb.dangle)
 		var swing := follow and (hang>.0 or rig._release_time>.0 or rig._arc.brace>.0)
+		var stagger := .0
 		if swing:
 			var weight := maxf(1.-smoothstep(.73,1.,rig._burst),rig._arc.landing if stepping else .0)
 			weight *= (1.-rig._air.weight*rig._air.pitch_weight)*(1.-rig._wall.weight)*(1.-rig._leap.weight)
 			shape = ankle.lerp(rig._arc.ankle(ankle,s,leading,hip),weight)
 			angles.x = lerpf(angles.x,rig._arc.pitch(angles.x,leading),weight)
+			stagger = weight*rig._arc.weight*rig._arc.across*(1.-rig._arc.brace)
 		if rig._gait.power>.0:
 			shape = shape.lerp(Vector3(.128*s,stride.y,-stride.x),rig._gait.power)
 			angles.x = lerpf(angles.x,stride.z,rig._gait.power)
 		var contact := maxf(maxf(rig._wall.weight,rig._climb.weight),maxf(rig._preplant,rig._arc.landing))
 		var free := (1.-contact)*(1.-low_strike)
 		shape.x = lerpf(shape.x,hip.x,.82*lifted*(2.-lifted)*free)
+		stagger *= free
+		var turn := rig._arc.knee_turn()*stagger
+		if stagger>.0:
+			shape = shape.lerp(hip+rig._arc.trailing(s,leading)+RIGHT*(s*.042),stagger)
+			angles.y += turn
+			angles.x = lerpf(angles.x,-.54-.46*rig._arc.load-.24*rig._arc.rise,stagger)
 		if s==rig._leap.side:
 			var swap := rig._leap.second*rig._leap.tuck*(1.-rig._leap.drive)
 			shape.y -= .27*swap*(1.-rig._air.weight)*free
@@ -160,11 +180,13 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		if jump>.0:
 			shape = shape.lerp(Vector3(bound.x,bound.y,bound.z),jump)
 			angles = angles.lerp(Vector3(bound.w,yaw,.0),jump)
+		shape += Vector3(.146*s,.139,.199)*reaction*free
 		if rig._climb.weight>.0 and not rig._first:
 			shape = previous.move_toward(shape,13.*dt)
 		elif follow and not rig._first:
 			shape = previous.move_toward(shape,(14. if swing else 12.)*dt)
-		pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),(1.-pow(1.-rig._flight,5.))*free)
+		var across := RIGHT.rotated(UP,turn) if turn!=.0 else RIGHT
+		pole = pole.lerp(across.cross(shape-hip).normalized(),(1.-pow(1.-rig._flight,5.))*free)
 		if jump>.0:
 			pole = pole.lerp(RIGHT.cross(shape-hip).normalized(),jump)
 		boot = _solve_leg(rig,label,pelvis,shape-hip,pole,rig._ground.orient(i,angles),true)

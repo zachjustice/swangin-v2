@@ -294,6 +294,7 @@ func _supplies(at: Vector3,yaw: float):
 	add_child(body)
 	body.position = at
 	body.rotation.y = yaw
+	body.add_to_group("metal")
 	var loadout := _piece(CHEST,body)
 	loadout.set_instance_shader_parameter("bounce",1.)
 	_box(body,Vector3(.0,.393,.0),Vector3(1.061,.838,.898))

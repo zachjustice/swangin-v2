@@ -17,7 +17,6 @@ var scores: Array[int] = [0,0,0,0]
 var difficulty := 1
 var aim_help := true
 var elapsed := 0.
-var lock_index := -1
 var intro := 0.
 var nearest_pad := 0
 var aiming_grip := -1
@@ -190,26 +189,6 @@ func _anticipate():
 				incoming = i
 
 
-func best_opponent() -> int:
-	var best := INF
-	var selected := -1
-	var front := -_camera.basis.z
-	for i in range(1,actors.size()):
-		var other := actors[i]
-		if other.dead:
-			continue
-		var towards := other.chest()-player.chest()
-		if not clear_view[i]:
-			continue
-		var score := towards.length()-10.*front.dot(towards.normalized())
-		if other.protection>.26:
-			score += 8.
-		if score<best:
-			selected = i
-			best = score
-	return selected
-
-
 func _climb(dt: float):
 	var p := player as Climber
 	var floor_y := .0 if _grove.practice else maxf(.0,_grove.spawn_points[nearest_pad].y)
@@ -229,7 +208,7 @@ func _climb(dt: float):
 		elif p.rope_length<4.2 and p.position.y<floor_y-.96:
 			if p.anchor.y<floor_y-.34 or (p.hang_time>.21 and p.velocity.y<3.):
 				low_grip = 1.15
-	if low_grip==.0 or lock_index>0 or not aim_help:
+	if low_grip==.0 or not aim_help:
 		cancel_grip()
 
 
@@ -365,7 +344,7 @@ func _low_handoff(hero: Climber, key: Key, view: Basis) -> bool:
 
 
 func _quick_cast(view: Basis, movement: Vector3) -> void:
-	_pressed.erase(KEY_Q)
+	_pressed.erase(KEY_Z)
 	_pressed.erase(KEY_E)
 	var key := _quick_pending
 	_quick_pending = KEY_NONE
@@ -399,48 +378,6 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 	hero.recovering = key==KEY_F and hero.position.y<=.5
 	hero.cast_axis = axis
 	grappled.emit(point)
-
-
-func _dash_towards(direction: Vector3, free := false) -> Vector3:
-	var best := (.29 if free else .78) if lock_index>0 else .93
-	var aim := direction
-	for i in range(1,actors.size()):
-		if lock_index>0 and i!=lock_index:
-			continue
-		var other := actors[i]
-		var line := other.chest()-player.chest()
-		if (other.dead or other.protection>.33 or not clear_view[i] or
-				line.length()>15. or absf(line.y)>5. or _ray(player.chest(),other.chest())):
-			continue
-		var match_dir := direction.dot(line.normalized())
-		if match_dir>best:
-			best = match_dir
-			if lock_index>0:
-				aim = direction.slerp(_intercept(line,other),.96 if free else .84)
-			else:
-				var lead := line + other.velocity.limit_length(15.)*minf(.28,line.length()*.031)
-				lead.y = clampf(lead.y,.0,lead.length()*.31)
-				aim = direction.slerp(lead.normalized(),.65)
-	return aim
-
-
-func _intercept(line: Vector3, other: Actor) -> Vector3:
-	var forward := line.normalized()
-	var speed := 2.*player.run_speed-other.velocity.dot(forward)
-	var eta := clampf(line.length()/maxf(15.,speed),.04,.55)
-	var lead := line+other.velocity.limit_length(19.)*eta
-	if other.grounded:
-		lead.y += .5*Actor.GRAVITY*eta*eta
-	var carry := (player as Climber).stride_exit_velocity(player.velocity)
-	lead -= (carry*eta).limit_length(line.length()*.72)
-	var span := maxf(.1,Vector2(lead.x,lead.z).length())
-	var dive := not player.grounded and line.y<-.9
-	lead.y = clampf(lead.y,-.52*span if dive else .0,.51*span)
-	if dive and player.velocity.y<.0:
-		lead.y = minf(lead.y,-.05*span)
-	if lead.dot(line)<=.0:
-		return forward
-	return forward.slerp(lead.normalized(),minf(1.,.58/maxf(.001,forward.angle_to(lead))))
 
 
 func _nearest(at: Vector3) -> int:
