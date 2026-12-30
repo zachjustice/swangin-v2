@@ -15,6 +15,7 @@ var sensitivity := 1.
 var swing_view := SwingView.STEADY
 var _focus := Vector3.ZERO
 var _look := Vector2.ZERO
+var _lift := .0
 var _shoulder := .0
 var _clock := 0.
 var _look_time := 0.
@@ -164,6 +165,7 @@ func start(animate := true):
 	_look = Vector2.ZERO
 	_manual = false
 	_overhead = .0
+	_lift = .0
 	yaw = .0 if session._grove.practice else YAW
 	pitch = .02 if session._grove.practice else PITCH
 	_focus = session.player.position
@@ -214,6 +216,7 @@ func recenter():
 	_pulse_rate = .0
 	_manual = false
 	_overhead = .0
+	_lift = .0
 	_fall_room = .0
 	var p := session.player
 	var dir := p.position-session.recenter_goal()
@@ -416,6 +419,10 @@ func _physics_process(dt: float):
 	var pivot := _focus.lerp(feet,zoom*.86)+Vector3.UP*height+pose.x*shoulder
 	var dest := pivot+pose.z*camera_arm
 	var origin := runner.chest()
+	_lift = move_toward(_lift,float(_aiming_up()),dt*5.2)
+	if _lift>.0 and dest.y<origin.y:
+		var low := origin.y-.3*tanh((origin.y-dest.y)/.3)
+		dest.y = lerpf(dest.y,low,smoothstep(.0,1.,_lift))
 	var dropping := not runner.hooked and runner.velocity.y< -3. and not _framing_ledge()
 	var returning := _offset!=Vector2.ZERO
 	var destination := Arm.resolve(self,origin,dest,runner.velocity,turn_input,dt)
@@ -444,7 +451,7 @@ func _physics_process(dt: float):
 			if returning and _offset==Vector2.ZERO:
 				var angles := pose.get_euler()
 				_offset = Vector2(angle_difference(yaw,angles.y),angles.x-pitch)
-	if not _manual and _perch_arm==Vector3.ZERO:
+	if not _manual and _lift==.0 and _perch_arm==Vector3.ZERO:
 		pose = _compose(pose,destination-origin)
 		if automatic and _arc!=Vector3.ZERO:
 			var limit := 5.8*dt
@@ -456,6 +463,8 @@ func _physics_process(dt: float):
 				if not hero_visible or lip or (absf(local.x)<.48*local.z and absf(local.y)<.52*local.z):
 					pose = eased
 	var high := .85 if session._grove.solo else .30
+	if _aiming_up():
+		high = .12
 	var sight := smoothstep(high,1.19,pitch)*(1.-zoom) if _manual else .0
 	_overhead = move_toward(_overhead,sight,dt*4.8)
 	if _overhead>0.:

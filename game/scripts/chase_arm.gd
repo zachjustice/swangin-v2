@@ -252,7 +252,9 @@ static func resolve(lens: CameraRig, origin: Vector3, dest: Vector3, velocity: V
 				remaining = arm.length()
 				break
 	var edge := lens._framing_ledge()
-	if lens._manual and lens.session._grove.solo and not lens.session.free_look and lens._overhead<.01:
+	if lens._aiming_up():
+		turn.y = .0
+	elif lens._manual and lens.session._grove.solo and not lens.session.free_look and lens._overhead<.01:
 		var room := minf(remaining,forecast)
 		if turn!=Vector2.ZERO and lens._arc!=Vector3.ZERO:
 			room = minf(forecast,lens.distance+.22)

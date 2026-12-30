@@ -325,6 +325,71 @@ func manual_turn(under: bool):
 	expect(absf(angle_difference(eye.rotation.y,target))<(.88 if under else .04),"lost the turn beside the upper fork")
 
 
+func overhead(perch: int, pixels: int, pan: bool):
+	world.start(false)
+	hero.spawn(arena.spawn_points[perch]+Vector3.UP*.07)
+	var eye := world.camera
+	eye.start(false)
+	eye.auto_pan = pan
+	for i in 60:
+		await physics_frame
+	var steps := 640/pixels
+	var pause := 256/pixels
+	var error := .0
+	var shift := .0
+	var drift := .0
+	var blocked := false
+	for i in steps+18:
+		var moving := i<pause or i>=pause+18
+		var old := eye.position
+		var tilt := eye.rotation.x
+		if moving:
+			pad.move(Vector2(0,-pixels))
+		await physics_frame
+		var expected := minf(eye.MAX_PITCH,tilt+pixels*.00244) if moving else tilt
+		error = maxf(error,absf(eye.rotation.x-expected))
+		shift = maxf(shift,old.distance_to(eye.position))
+		if not moving:
+			drift = maxf(drift,old.distance_to(eye.position))
+		blocked = blocked or not world.session._view_ray(eye.position,hero.chest()).is_empty()
+	var label := "overhead %d %d pan %s" % [perch,pixels,pan]
+	expect(error<.001 and eye.rotation.x>1.56,label+" pitch "+str(error))
+	expect(shift<pixels*.025 and drift<.01,label+" step %.3f drift %.3f" % [shift,drift])
+	expect(not blocked,label+" behind wood")
+	for i in 40:
+		pad.move(Vector2(0,18))
+		await physics_frame
+	expect(eye.rotation.x<-.17 and eye.hero_visible,label+" downward return")
+	eye.auto_pan = true
+
+
+func overhead_cast(pan: bool):
+	world.start(false)
+	var eye := world.camera
+	eye.auto_pan = pan
+	for i in 60:
+		await physics_frame
+	for i in 88:
+		if i<64:
+			pad.move(Vector2(0,-4))
+		if i==72 or i==74:
+			pad.move(Vector2(0,1 if i==72 else -1))
+		await physics_frame
+	var target := world.session.aim_point
+	expect(world.session.can_grapple and target.distance_to(arena.anchors[0])<1.,"south bough")
+	pad.key(KEY_F,true)
+	var turn := .0
+	for i in 95:
+		var before := eye.quaternion
+		await physics_frame
+		turn = maxf(turn,before.angle_to(eye.quaternion))
+		expect(hero.hooked and hero.anchor.distance_to(target)<.1,"manual cast")
+		expect(world.session._view_ray(eye.position,hero.chest()).is_empty(),"blocked after cast")
+	pad.key(KEY_F,false)
+	expect(turn<.1 and hero.position.z<target.z and eye.hero_visible,"swing past bough")
+	eye.auto_pan = true
+
+
 func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -339,6 +404,11 @@ func play():
 	for runner in world.session.actors:
 		expect(runner.visible==(runner==hero),"only the ranger is visible")
 	layout()
+	for pan in [true,false]:
+		for perch in [0,11]:
+			await overhead(perch,4,pan)
+			await overhead(perch,16,pan)
+		await overhead_cast(pan)
 	await crossing(false)
 	await crossing(true)
 	await swing_around_limb()
