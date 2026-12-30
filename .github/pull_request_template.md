@@ -1,0 +1,1 @@
+- [ ] Integrate assets: ensure all required assets, source files, generators, and import metadata are in their permanent project locations and tracked by Git. No additional polish or unrelated cleanup.
