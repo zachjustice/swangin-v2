@@ -12,6 +12,7 @@ var pad: Controls
 var close: Camera3D
 var sounds: Array[String] = []
 var failures := 0
+var spark := Vector3.INF
 
 
 func _initialize():
@@ -56,6 +57,11 @@ func _rifles():
 	_stage(3.6)
 	print("Rifles frame ",Engine.get_process_frames())
 	var flinch := .0
+	var rig := world.rigs[2]
+	var shoulder := .0
+	var pulses := 0
+	var brace_low := INF
+	var brace_high := -INF
 	for tick in 385:
 		match tick:
 			12,235: pad.mouse(MOUSE_BUTTON_RIGHT,true)
@@ -77,18 +83,48 @@ func _rifles():
 			close.look_at(hero.chest()+Vector3.FORWARD*1.96)
 			close.reset_physics_interpolation()
 		await physics_frame
-		flinch = maxf(flinch,world.rigs[2]._pain)
+		flinch = maxf(flinch,rig._pain)
+		var arm := rig._frames[rig._bones.ArmL].origin.y
+		var tilt := rig._frames[rig._bones.Chest].basis.x.y
+		if tick>=38 and tick<=67 and shoulder-arm>.02:
+			pulses += 1
+		if tick>=266 and tick<286:
+			brace_low = minf(brace_low,arm)
+			brace_high = maxf(brace_high,arm)
+		shoulder = arm
 		match tick:
+			39:
+				expect(pulses==1 and absf(tilt)<.01,"struck arm leads the torso")
+			42:
+				expect(tilt>.02,"chest follows the struck arm")
 			68:
-				print("Rifle hits ",session.damage[0]," HP, ",hero.kit.rounds," shots, pain ",flinch)
-				expect(hero.kit.loaded==25 and rival.kit.hp<80. and flinch>.12,"five shots produce a visible reaction")
+				print("Rifle hits ",session.damage[0]," HP, ",hero.kit.rounds," shots, ",pulses," pulses")
+				expect(hero.kit.loaded==25 and is_equal_approx(rival.kit.hp,76.) and flinch>.12 and pulses==5,"five arm hits for 24 HP")
 			187:
 				expect(hero.kit.loaded==30 and hero.kit.reserve==85,"standing magazine change")
 				expect(sounds.count("magazine_out")==1 and sounds.count("seat")==1,"one removal and one seat")
+			285:
+				print("Laser shoulder travel while braced ",brace_high-brace_low," m")
+				expect(tilt>.035 and brace_high-brace_low<.015,"settle into one brace under continuous fire")
 			348:
 				expect(rival.dead and rival.ragdoll_active and session.scores[0]==1,"tracking beam into a ragdoll")
 				expect(hero.kit.recoil==Vector2.ZERO and hero.kit.charge>.5,"no laser kick")
 	print("Rifle and beam cues ",sounds," HP ",rival.kit.hp)
+
+
+func _check_block():
+	for id in [0,2]:
+		var gear := world.rigs[id].armed.gear
+		var sword := gear._tools[Kit.Weapon.SWORD]
+		var point := sword.to_local(spark)
+		var gap := INF
+		for k in range(1,Kit.EDGE.size()):
+			var near := Geometry3D.get_closest_point_to_segment(point,Kit.EDGE[k-1],Kit.EDGE[k])
+			gap = minf(gap,near.distance_to(point))
+		print("Guard edge ",id," to spark ",gap," m")
+		expect(gap<.025,"sparks on both cutting edges")
+	expect(spark.distance_to(hero.chest())>.48,"guard clear of the tunic")
+	spark = Vector3.INF
 
 
 func _swords():
@@ -99,6 +135,14 @@ func _swords():
 	session._active = true
 	session._brains[2].wait = 8.
 	var start := hero.position
+	var rig := world.rigs[0]
+	var target := world.rigs[2]
+	var rest := Vector3.ZERO
+	var yield_distance := .0
+	var peak := -INF
+	var low := INF
+	var toes: Array[Vector3] = []
+	var slip := .0
 	for tick in 255:
 		if tick==88:
 			pad.mouse(MOUSE_BUTTON_RIGHT,false)
@@ -108,6 +152,27 @@ func _swords():
 		if tick<170:
 			_aim()
 		await physics_frame
+		if spark.is_finite():
+			_check_block()
+		if tick>=108 and tick<=128:
+			var chest := target.to_global(target._frames[target._bones.Chest].origin)-rival.position
+			if tick==108:
+				rest = chest
+			yield_distance = maxf(yield_distance,(chest-rest).dot(rival.kit.hit_dir))
+			if tick==128:
+				print("Light cut chest travel ",yield_distance," m, recovery error ",chest.distance_to(rest)," m")
+				expect(yield_distance>.08 and chest.distance_to(rest)<.04,"defender absorbs the cut and regains balance")
+		if tick>=144 and tick<=185:
+			for i in 2:
+				var boot := rig._frames[rig._bones[&"BootL" if i==0 else &"BootR"]]
+				var toe := rig.to_global(boot*Vector3(0,-.102,-.148))
+				if tick==144:
+					toes.append(toe)
+				slip = maxf(slip,toe.distance_to(toes[i]))
+			if hero.kit.sword_phase==Kit.Phase.ACTIVE:
+				var height := rig._frames[rig._bones.Hip].origin.y
+				peak = maxf(peak,height)
+				low = minf(low,height)
 		match tick:
 			20: start = hero.position
 			87:
@@ -119,7 +184,65 @@ func _swords():
 			185:
 				expect(rival.dead and session.scores[0]==1 and session.damage[0]==100.,"heavy finisher and actual damage")
 				expect(hero.position.distance_to(start)<.015,"no lunge during either attack")
+				print("Heavy downswing hip travel ",peak-low," m, toe slip ",slip," m")
+				expect(peak-low>.045 and slip<.035,"heavy cut settles on planted feet")
 	print("Sword exchange ",sounds," HP ",rival.kit.hp)
+
+
+func _miss():
+	_stage(3.25)
+	pad.press(KEY_3)
+	print("Miss frame ",Engine.get_process_frames())
+	for tick in 68:
+		_aim()
+		if tick in [30,31]:
+			pad.mouse(MOUSE_BUTTON_LEFT,tick==30)
+		await physics_frame
+	expect(sounds.count("light")==1 and rival.kit.hp==100. and hero.kit.struck.is_empty(),"follow through outside reach")
+
+
+func _reactions():
+	_stage(4.)
+	var rig := world.rigs[2]
+	if close:
+		close.position = rival.chest()+Vector3(-.33,.34,2.68)
+		close.look_at(rival.chest()+Vector3.UP*.06)
+		close.reset_physics_interpolation()
+	print("Reactions frame ",Engine.get_process_frames())
+	var boxes := Duel.Hurtboxes.new()
+	for tick in 24:
+		await physics_frame
+	for joint: int in [0,1,9]:
+		for side: float in [-1.,1.]:
+			if joint==9 and side>0:
+				continue
+			boxes.sample(rig,rival.chest())
+			var center := boxes.starts[joint].lerp(boxes.ends[joint],.5)
+			var right := rig.global_basis.x
+			var ray := -rig.global_basis.z if joint==1 else rig.global_basis.z
+			var from := center+right*side*(.08 if joint<2 else .0)-ray*.66
+			var distance := boxes.trace(from,ray,1.)
+			var zone: String = Duel.Hurtboxes.NAMES[joint]
+			expect(distance<INF and boxes.zone==zone,"exposed "+zone)
+			if not is_finite(distance) or boxes.zone!=zone:
+				continue
+			var bone: int = rig._bones.Head if joint==0 else rig._bones.Chest
+			var start := rig._frames[bone].basis.x.y
+			var knee := rig._frames[rig._bones.KneeL].origin
+			var hit := {"victim":2,"position":from+ray*distance,"zone":boxes.zone,"side":boxes.side}
+			session._gun_contact(0,hit,ray,6.,"rifle",.5)
+			await physics_frame
+			expect(rival.kit.hit_zone==zone and rival.kit.hit_side==side,"react on the struck side of "+zone)
+			print("Reaction ",zone," side ",side," result ",rival.kit.hit_side," HP ",rival.kit.hp)
+			for tick in 34:
+				await physics_frame
+				if tick==0 and joint==9:
+					var step := knee.distance_to(rig._frames[rig._bones.KneeL].origin)
+					expect(step>.02 and absf(rig._frames[bone].basis.x.y-start)<.01,"struck knee leads the torso")
+				if tick==3:
+					var tilt := rig._frames[bone].basis.x.y-start
+					print("Tilt ",zone," ",tilt)
+					expect(tilt*side<-.025,"opposing tilt on "+zone)
 
 
 func _fall(swing: bool):
@@ -177,6 +300,7 @@ func _fall(swing: bool):
 func _play():
 	seed(47)
 	world = load("res://scenes/main.tscn").instantiate()
+	world.controller.playback = true
 	root.add_child(world)
 	current_scene = world
 	root.add_child(preload("./capture_input.gd").new())
@@ -185,17 +309,23 @@ func _play():
 	session = world.session
 	hero = session.player
 	rival = session.actors[2]
-	session.cue.connect(func(_id,kind,_at,_dir): sounds.append(kind))
+	session.cue.connect(func(_id,kind,at,_dir):
+		sounds.append(kind)
+		if kind=="guard":
+			spark = at)
 	pad = Controls.new(root,world)
 	if "--close" in OS.get_cmdline_user_args():
 		close = Camera3D.new()
 		root.add_child(close)
 		close.current = true
+	if close or "--clean" in OS.get_cmdline_user_args():
 		world.hud.hide()
 		world.trace.hide()
 	await _rifles()
 	await _swords()
 	await _fall(false)
 	await _fall(true)
+	await _miss()
+	await _reactions()
 	print("Armed encounters  ",failures," failures")
 	world.shutdown(int(failures!=0))

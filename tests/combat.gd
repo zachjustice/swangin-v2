@@ -438,6 +438,37 @@ func crossing_beam():
 
 
 func blades():
+	_place()
+	duel.actors[1].position = START+Vector3.FORWARD*1.7
+	duel.actors[2].position = START+Vector3(1.28,0,-1.53)
+	duel._kit(2).aim_dir = Vector3.BACK
+	duel._kit(2).guarding = true
+	var attack := duel._kit(0)
+	attack.select(2)
+	attack.advance(.4,false)
+	attack.trigger(true)
+	attack.trigger(false)
+	attack.advance(Kit.WINDUP_TIME,false)
+	duel._contacts(_positions())
+	expect(duel._guard_ahead(0)==-1,"nearby guard does not redirect an attack on another ranger")
+	duel._kit(1).aim_dir = Vector3.BACK
+	duel._kit(1).guarding = true
+	expect(duel._guard_ahead(0)==1,"prepare for guard on the line of attack")
+	for gap: float in [.16,.26]:
+		_place()
+		duel.actors[1].position = START+Vector3.FORWARD*1.5
+		var edge := duel._kit(0)
+		edge.select(2)
+		edge.advance(.4,false)
+		edge.trigger(true)
+		edge.trigger(false)
+		edge.advance(Kit.WINDUP_TIME,false)
+		var hilt := duel.player.chest()+Vector3(0,.62+gap+.06,-.42)
+		edge.blade = Transform3D(Basis.IDENTITY,hilt)*PackedVector3Array(Kit.EDGE)
+		for tick in 2:
+			edge.advance(DT,false)
+			duel._contacts(_positions())
+		expect(duel._kit(1).hp==(60. if gap<.2 else 100.),"glance along the curved edge at %.2f m"%gap)
 	for guarded in [false,true]:
 		_place()
 		duel.player.position.x -= .34
@@ -723,7 +754,12 @@ func barriers():
 				kit.trigger(true)
 				if weapon==2:
 					kit.trigger(false)
-					kit.advance(.12,false)
+					kit.advance(Kit.WINDUP_TIME,false)
+					duel._kit(1).guarding = true
+					duel._kit(1).aim_dir = Vector3.BACK
+					duel._contacts(_positions())
+					expect((duel._guard_ahead(0)==1)==(layer==0),"no visible guard through solid cover")
+					duel._kit(1).guarding = false
 				_move_shot(kit,DT)
 				expect((duel._kit(1).hp<100.)==(layer==0),"cover %d weapon %d depth %.1f"%[layer,weapon,depth])
 				if weapon!=2 and layer!=0:

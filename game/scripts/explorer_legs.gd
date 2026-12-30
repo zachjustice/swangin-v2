@@ -140,7 +140,14 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 			angles.x -= .27*reaction
 	var last_boot := rig._frames[rig._bones["Boot"+label]]
 	var previous := last_boot.origin
-	var boot := _solve_leg(rig,label,pelvis,offset,pole,rig._ground.orient(i,angles),false)
+	var sole := rig._ground.orient(i,angles)
+	var pivot := maxf(.0,s*rig._heel)
+	if pivot>.0:
+		var toe := Vector3(0,-.102,-.148)
+		var turned := sole*Basis.from_euler(Vector3(-.245,-.19*s,.0)*pivot)
+		offset += sole*toe-turned*toe
+		sole = turned
+	var boot := _solve_leg(rig,label,pelvis,offset,pole,sole,false)
 	var stepping := rig._primary and rig.actor.hooked and (rig.actor.grounded or rig._arc.landing>.0)
 	var follow := rig._wall.weight<1. and rig._climb.weight==.0 and (rig._strike.weight==.0 or stepping) and rig._dive.weight==.0
 	if not rig.actor.grounded and rig._wall.weight<1. and rig._climb.weight<1.:

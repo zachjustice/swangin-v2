@@ -161,9 +161,17 @@ def paw(parts,s,lab,fur,arm):
     for i in range(4):
         d = 4*i
         rim = knuckles[d+2:d+5]+[web[i+1]]+knuckles[30-d:35-d]+[web[i]]+knuckles[d:d+2]
+        first = len(hand.vertices)
         finger(hand,rim,fur,lab,i)
     hand.vertices = [(s*(SHOULDER+.001*x*(.61*arm+.39)),.001*y*(.65*arm+.35),.001*z)
                      for x,y,z in hand.vertices]
     if s<0:
         hand.faces = [face[::-1] for face in hand.faces]
+    else:
+        index = hand.vertices[:first]
+        for x,y,z in hand.vertices[first:]:
+            tip = ease(.795,.738,z)
+            spread = .023*ease(.81,.784,z)-.008*tip
+            index.append((x+.011*tip*tip-.005*sin(pi*tip),y+spread,z+.032*tip))
+        hand.morphs = {'Trigger':index}
     hand.texcoord = [(y+.37*x,z-.24*x) for x,y,z in hand.vertices]

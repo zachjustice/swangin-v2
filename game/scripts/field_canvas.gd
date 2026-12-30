@@ -57,6 +57,7 @@ var _notice_time := 0.
 var _show_scores := false
 var _flash := .0
 var _award := .0
+var _headshot_offset := Vector2.ZERO
 var _jump_flash := .0
 var _jump_visible := .0
 var _jump_ready := true

@@ -17,7 +17,9 @@ func _frame():
 	rig._physics_process(DT)
 	for joint in rig._frames:
 		_expect(joint.is_finite() and absf(joint.basis.determinant()-1.)<.004,"Invalid armature")
-	_expect(runner.kit.muzzle.is_finite() and runner.kit.blade_tip.is_finite(),"Invalid weapon sockets")
+	_expect(runner.kit.muzzle.is_finite(),"Invalid muzzle")
+	if rig.armed.weapon==Kit.Weapon.SWORD:
+		_expect(runner.kit.blade[-1].is_finite(),"Invalid blade tip")
 	_harness()
 	checks += 1
 
@@ -154,6 +156,14 @@ func _swap(index: int, capture: bool):
 
 func _sword(heavy: bool, capture: bool):
 	var rigging := rig.armed.gear
+	if not heavy and rig.species=="raccoon":
+		var sword := rigging._tools[Kit.Weapon.SWORD]
+		var vertices: PackedVector3Array = sword.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for point in Kit.EDGE:
+			var gap := INF
+			for vertex in vertices:
+				gap = minf(gap,vertex.distance_to(point))
+			_expect(gap<.003,"Sword sweep misses the exported cutting edge")
 	runner.kit.trigger(true)
 	for f in (64 if heavy else 33):
 		if f==(23 if heavy else 1):
@@ -204,6 +214,7 @@ func _review():
 		if not headless:
 			await _view(37,skin+"-front",1.18,1.43,.19)
 			await _view(176,skin+"-rack",2.,1.04,.27)
+			await _view(90,"hand-"+skin,.32,1.38,.06)
 		_aim()
 		for f in 25:
 			_frame()

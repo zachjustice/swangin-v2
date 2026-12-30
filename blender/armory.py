@@ -8,7 +8,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from canopy_mesh import begin, save, MODELS, V, X, Y, Z, paint
 
-POLY, STEEL, PAINT, COPPER, TAPE, EDGE, LIGHT, CELL, BEVEL, BORE = range(10)
+POLY, STEEL, PAINT, COPPER, TAPE, EDGE, LIGHT, CELL, BEVEL, BORE, SLIDE = range(11)
 BLACK = ('131e26', POLY)
 RUBBER = ('232e35', POLY)
 IRON = ('45555f', STEEL)
@@ -25,6 +25,9 @@ INK = ('090f15', BORE)
 PLASMA = ('59f2fb', LIGHT)
 LAMP = ('ffac43', LIGHT)
 SILVER = ('d4e2dc', EDGE)
+HIDE = ('834528', TAPE)
+WELT = ('44251d', TAPE)
+THREAD = ('ddaa73', TAPE)
 SIDES = (-1, 1)
 
 
@@ -159,6 +162,13 @@ def rifle():
     m.plate(0, 53, [(16,29),(57,29),(49,-61),(27,-113),(13,-105)], IRON, 6)
     for j in range(7):
         m.block(0, 5+j*.55, -90+16*j, 48, 8, 6, BLACK, 1.7)
+    m.plate(0, 63, [(-3,24),(7,34),(44,34),(58,18),(43,-8),(1,-12),(-3,1)], LACQUER, 4)
+    m.block(0, -4, 15, 56, 6, 24, DARK, 2)
+    m.block(0, -7, 15, 45, 4, 16, GILT, 1)
+    m.block(0, -9, 15, 33, 4, 11, LAMP, 1)
+    for side in SIDES:
+        m.block(side*29, 12, 16, 8, 22, 17, BRASS, 2)
+        m.block(side*21, -1, -3, 9, 9, 11, BLACK, 1)
     m.rod((0,31,4), (0,216,4), 16, DARK)
     m.rod((0,117,4), (0,194,4), 19, CHROME)
     m.rod((0,183,4), (0,194,4), 20, BRASS)
@@ -175,7 +185,9 @@ def rifle():
                     (264,-42),(233,-27)], LACQUER, 4)
     m.plate(0, 62, [(222,20),(260,31),(443,31),(463,23),(463,12),
                     (292,12),(258,-12),(222,-12)], GREEN, 3)
-    m.plate(0, 65, [(372,-53),(463,-46),(464,-57),(378,-70)], IRON, 2.4)
+    m.plate(0, 65, [(372,-53),(463,-46),(464,-57),(378,-70)], ('56666a',SLIDE), 2.4)
+    m.block(30, 349, 2, 4, 103, 25, INK, 1.5)
+    m.block(32, 349, -9, 4, 95, 3, ('788383',SLIDE), 1.)
     m.scatter(31, [(234,7),(280,-23),(365,-28),(437,-36),(445,20)], 4)
     m.scatter(32, [(251,13),(300,20)], 3, BRASS)
     for side in SIDES:
@@ -204,7 +216,7 @@ def rifle():
     m.scatter(34, [(473,-26),(658,-12)], 5)
     m.rod((0,637,0), (0,783,0), 14, IRON)
     for start, end, r, dye in [(682,707,25,DARK),(704,711,25,BRASS),(713,734,19,DARK),
-                                (755,770,18,CHROME),(770,792,23,DARK)]:
+                                (755,770,18,CHROME),(770,792,23,DARK),(769,778,25,BRASS)]:
         m.rod((0,start,0), (0,end,0), r, dye, 14)
     m.turn((0,775,0), Y, [(0,21),(7,26),(56,26),(60,21),(60,14,CHROME),
                             (58,12,INK),(34,12,INK)], DARK, 18)
@@ -217,7 +229,10 @@ def rifle():
     m.block(0, 284, 50, 52, 73, 18, DARK, 4)
     for s in SIDES:
         m.plate(s*21, 9, [(259,51),(286,51),(301,93),(288,99),(276,97)], IRON, 2)
+        m.block(s*21, 259, 69, 12, 10, 19, BRASS, 1.5)
+        m.block(s*21, 254, 70, 9, 5, 15, LAMP, 1)
     m.block(0, 289, 95, 47, 18, 9, DARK, 2)
+    m.block(0, 278, 95, 47, 6, 9, GILT, 1)
     m.block(0, 275, 61, 25, 18, 5, LAMP)
     m.scatter(27, [(270,51),(300,51)], 4, BRASS)
     pistol(m)
@@ -226,6 +241,7 @@ def rifle():
     mag = Part('Magazine')
     mag.plate(0, 44, [(378,-39),(448,-39),(455,-103),(485,-197),
                       (418,-219),(388,-133)], RUBBER, 5)
+    mag.plate(0, 46, [(381,-48),(446,-47),(450,-76),(386,-88)], ('4b5350',SLIDE), 1.5)
     mag.plate(0, 47, [(386,-78),(452,-66),(460,-118),(484,-193),
                       (419,-211),(395,-144)], LACQUER, 3)
     for j in range(3):
@@ -237,7 +253,7 @@ def rifle():
     mag.export()
 
     bolt = Part('Bolt')
-    bolt.block(30, 353, 1, 7, 84, 19, CHROME, 2)
+    bolt.block(30, 353, 1, 7, 84, 19, ('a9bac0',SLIDE), 2)
     bolt.block(33, 325, 1, 5, 14, 17, BRASS, 1.3)
     bolt.block(37, 297, 3, 15, 20, 10, DARK, 2)
     bolt.export()
@@ -389,9 +405,42 @@ def sword():
     m.export()
 
 
+def keepers():
+    pocket = Part('Keeper')
+    pocket.plate(44, 36, [(376,-68),(457,-68),(465,-147),(415,-164),(387,-135)], WELT, 4)
+    pocket.block(59, 421, -112, 47, 67, 56, HIDE, 4)
+    for y in (384,465):
+        pocket.block(0, y, -119, 61, 12, 40, WELT, 3)
+        pocket.block(0, y, -119, 65, 13, 28, HIDE, 2)
+    pocket.plate(-28, 9, [(379,-99),(470,-91),(474,-128),(383,-145)], WELT, 3)
+    pocket.plate(-33, 7, [(379,-103),(470,-94),(472,-125),(383,-141)], HIDE, 2)
+    for j in range(7):
+        y = 388+j*11
+        for z in (-108+j*1.05,-134+j*1.85):
+            pocket.rod((-37,y,z),(-37,y+6,z+1),1.1,THREAD,5)
+    pocket.turn((-36,426,-114),-X,[(0,9),(2,9),(4,7,BRASS),(5,4,GILT)], BRASS, 10)
+    pocket.export()
+    catch = Part('Scabbard')
+    catch.block(27, 360, -12, 29, 72, 115, RUBBER, 4)
+    for h in (-63,38):
+        catch.block(0, 360, h, 46, 64, 17, WELT, 4)
+        catch.block(0, 360, h, 53, 48, 10, BRASS, 2)
+    catch.block(-18, 360, -12, 11, 68, 122, WELT, 4)
+    catch.block(-24, 360, -12, 9, 55, 119, HIDE, 3)
+    for y in (339,381):
+        for j in range(7):
+            z = j*13-58
+            catch.rod((-29,y,z),(-29,y,z+7),1.6,THREAD,5)
+    catch.block(-30, 360, -12, 9, 28, 61, BRASS, 3)
+    catch.block(-35, 360, -12, 6, 17, 48, DARK, 2)
+    catch.block(-38, 360, -12, 5, 11, 18, ORANGE, 1)
+    catch.export()
+
+
 def harness():
     rack = Part('Rack')
     for s in SIDES:
+        rack.block(0, 75, 75*s, 380, 10, 45, WELT, 3)
         rack.block(0, 59, 75*s, 376, 30, 34, DARK, 4)
         rack.block(0, 43, 75*s, 168, 11, 24, LACQUER, 3)
         rack.block(0, 38, 75*s, 39, 6, 26, BRASS, 2)
@@ -406,12 +455,17 @@ def harness():
             rack.block(s*185, 14, 57*h, 49, 43, 17, DARK, 4)
             rack.block(s*209, 6, 57*h, 10, 42, 18, BRASS, 2)
             rack.block(s*204, -11, 57*h, 18, 12, 18, RUBBER, 2)
+    rack.block(-138, -56, -62, 57, 23, 53, DARK, 5)
+    rack.block(-138, -81, -57, 49, 38, 42, RUBBER, 5)
     rack.rod((0,58,0), (0,-28,0), 63, DARK, 12)
     rack.rod((0,-18,0), (0,-47,0), 48, BRASS, 12)
     rack.rod((0,-41,0), (0,-103,0), 30, IRON, 12)
     rack.rod((0,-90,0), (0,-106,0), 44, RUBBER, 12)
     rack.export()
     saddle = Part('Saddle')
+    saddle.plate(0, 77, [(-96,-33),(-73,32),(-30,61),(12,67),(59,73),
+                         (91,64),(122,33),(114,8),(74,45),(23,48),
+                         (-22,42),(-48,17),(-65,-41)], WELT, 5)
     saddle.plate(0, 66, [(-93,-30),(-73,37),(-30,69),(10,76),(56,81),
                           (87,72),(119,37),(112,14),(76,50),(25,54),
                           (-21,49),(-52,22),(-69,-36)], ('5e372a',TAPE), 4)
@@ -449,6 +503,7 @@ begin()
 rifle()
 laser()
 sword()
+keepers()
 harness()
 result = bpy.ops.export_scene.gltf(
     filepath=str(MODELS / 'armory.glb'), export_format='GLB', export_yup=True,
@@ -456,6 +511,6 @@ result = bpy.ops.export_scene.gltf(
 if 'FINISHED' not in result:
     raise RuntimeError('Armory export failed')
 for name, x in [('Rifle',-1),('Magazine',-1),('Bolt',-1),('Laser',0),('Vents',0),
-                ('Sword',1),('Rack',2),('Reel',2.4),('Saddle',2.6),('Strut',2.8)]:
+                ('Sword',1),('Scabbard',1),('Keeper',1.5),('Rack',2),('Reel',2.4),('Saddle',2.6),('Strut',2.8)]:
     bpy.data.objects[name].location.x = x
 save('armory')

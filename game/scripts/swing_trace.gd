@@ -54,6 +54,10 @@ func _ready():
 	visibility_changed.connect(_clear_hidden_turn)
 
 
+func dim_under(center := Vector2.ZERO, size := Vector2.ZERO):
+	_ink.set_shader_parameter("label",Vector4(center.x,center.y,size.x*.5,size.y*.5))
+
+
 func _clear_hidden_turn():
 	if not is_visible_in_tree():
 		_rope_turn()

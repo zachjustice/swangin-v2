@@ -140,8 +140,7 @@ func fire(label: String, attacker: int, weapon: int, start: Vector3, end: Vector
 	kit.advance(.4,false)
 	kit.aim_dir = (start+Vector3.UP*.32).direction_to(end) if attacker>0 and weapon!=2 else ray
 	kit.muzzle = start+ray*.67
-	kit.blade_base = start+ray*.37
-	kit.blade_tip = start+ray*2.47
+	kit.blade = PackedVector3Array([start+ray*.37,start+ray*2.47])
 	kit.trigger(true)
 	if weapon==2:
 		kit.trigger(false)

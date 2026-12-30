@@ -6,18 +6,22 @@ const Brass := preload("res://scripts/combat_brass.gd")
 const Marks := preload("res://scripts/combat_marks.gd")
 const BURST := preload("res://shaders/combat_burst.gdshader")
 const BEAM := preload("res://shaders/combat_beam.gdshader")
+const TRACER := preload("res://shaders/combat_tracer.gdshader")
+const FLASH_TIME := .049
 const COUNT := 44
 const LIFETIME := .42
-enum Burst { FLASH, WOOD, METAL, BLOOD, SCORCH }
+enum Burst { FLASH, WOOD, METAL, BLOOD, SCORCH, CLASH, CUT }
 var _round: Duel
 var _audio := Audio.new()
 var _shells := Brass.new()
 var _marks := Marks.new()
 var _beams: Array[MeshInstance3D] = []
+var _tracers: Array[MeshInstance3D] = []
+var _shot_targets := PackedVector3Array()
 var _lights: Array[OmniLight3D] = []
 var _clouds: Array[MeshInstance3D] = []
 var _ages := PackedFloat32Array()
-var _following := PackedInt32Array()
+var _flashes: Array[MeshInstance3D] = []
 var _next := 0
 var _glow := [.0,.0,.0,.0]
 var _heat := [.0,.0,.0,.0]
@@ -42,9 +46,10 @@ func _effect(mesh: Mesh, surface: ShaderMaterial, margin: float) -> MeshInstance
 	return effect
 
 
-func setup(session: Duel, _rigs: Array):
+func setup(session: Duel):
 	_round = session
 	process_physics_priority = 23
+	process_priority = 23
 	add_child(_audio)
 	add_child(_shells)
 	add_child(_marks)
@@ -52,14 +57,27 @@ func setup(session: Duel, _rigs: Array):
 	var cloud := _cloud_mesh()
 	var material := _material(BURST)
 	_ages.resize(COUNT)
-	_following.resize(COUNT)
+	_flashes.resize(session.actors.size())
 	for i in COUNT:
 		_clouds.append(_effect(cloud,material,3.))
 	var beam := _beam_mesh()
 	var laser := _material(BEAM)
+	var streak := QuadMesh.new()
+	streak.orientation = PlaneMesh.FACE_Y
+	streak.size = Vector2(.08,1.)
+	streak.center_offset = Vector3.FORWARD*.5
+	var glint := _material(TRACER)
+	_shot_targets.resize(session.actors.size())
+	_shot_targets.fill(Vector3.INF)
 	for i in session.actors.size():
-		_beams.append(_effect(beam,laser,Duel.MAX_RANGE+8.))
+		var tracer := _effect(streak,glint,.1)
+		tracer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_tracers.append(tracer)
+		var line := _effect(beam,laser,Duel.MAX_RANGE+8.)
+		line.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_beams.append(line)
 		var light := OmniLight3D.new()
+		light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		light.omni_range = 2.51
 		light.light_color = Color("ffab68")
 		light.light_energy = .0
@@ -107,7 +125,7 @@ func _frame(direction: Vector3) -> Basis:
 	return Basis.looking_at(direction,normal)
 
 
-func _burst(at: Vector3, direction: Vector3, kind: Burst, follow := -1):
+func _burst(at: Vector3, direction: Vector3, kind: Burst) -> MeshInstance3D:
 	var effect := _clouds[_next]
 	var frame := _frame(direction)*Basis(Vector3.FORWARD,2.39996*_next)
 	effect.global_transform = Transform3D(frame,at)
@@ -117,8 +135,22 @@ func _burst(at: Vector3, direction: Vector3, kind: Burst, follow := -1):
 	effect.set_instance_shader_parameter("follow",Vector3.ZERO)
 	effect.show()
 	_ages[_next] = .0
-	_following[_next] = follow
 	_next = (_next+1)%COUNT
+	return effect
+
+
+func _trace(i: int, muzzle: Vector3, lag: float):
+	var tracer := _tracers[i]
+	if not tracer.visible:
+		var span := _shot_targets[i]-muzzle
+		if not span.is_finite() or span.length_squared()<.0001:
+			_shot_targets[i] = Vector3.INF
+			return
+		var basis := _frame(span).scaled_local(Vector3(1.,1.,span.length()))
+		tracer.global_transform = Transform3D(basis,muzzle)
+		tracer.show()
+	var progress := clampf(1.-(_glow[i]+lag)/FLASH_TIME,.0,1.)
+	tracer.set_instance_shader_parameter("progress",progress)
 
 
 func _cue(i: int, kind: String, at: Vector3, direction: Vector3):
@@ -141,12 +173,13 @@ func _cue(i: int, kind: String, at: Vector3, direction: Vector3):
 		"rifle":
 			_shells.eject(kit.ejection,_frame(direction),actor.velocity)
 			if not kit.barrel_blocked:
-				_burst(at,direction,Burst.FLASH,i)
-				_glow[i] = .049
+				_flashes[i] = _burst(at,direction,Burst.FLASH)
+				_glow[i] = FLASH_TIME
+				_shot_targets[i] = kit.impact
 		"head","flesh":
-			_burst(at,direction,Burst.BLOOD)
+			_burst(at,direction,Burst.CUT if kit.hit_kind=="sword" else Burst.BLOOD)
 		"guard":
-			_burst(at,-direction,Burst.METAL)
+			_burst(at,-direction,Burst.CLASH)
 		"wood","metal":
 			if direction.is_zero_approx():
 				direction = -kit.aim_dir
@@ -156,6 +189,9 @@ func _cue(i: int, kind: String, at: Vector3, direction: Vector3):
 
 
 func _weapons(i: int,dt: float):
+	if _glow[i]<=.0 and _shot_targets[i].is_finite():
+		_tracers[i].hide()
+		_shot_targets[i] = Vector3.INF
 	var actor := _round.actors[i] as Duel.Climber
 	var kit := actor.kit
 	var light := _lights[i]
@@ -208,22 +244,46 @@ func _physics_process(dt: float):
 		if _ages[i]>LIFETIME:
 			effect.hide()
 			continue
-		var owner_index := _following[i]
-		if owner_index>=0 and _ages[i]<.05:
-			var shooter := _round.actors[owner_index] as Duel.Climber
-			if shooter.kit.muzzle.is_finite():
-				effect.set_instance_shader_parameter("follow",shooter.kit.muzzle-effect.global_position)
 		effect.set_instance_shader_parameter("age",_ages[i])
 		_ages[i] += dt
+
+
+func _process(_dt: float):
+	if not visible:
+		return
+	var lag := (1.-Engine.get_physics_interpolation_fraction())*get_physics_process_delta_time()
+	for i in _beams.size():
+		if not _beams[i].visible and not _lights[i].visible and not _shot_targets[i].is_finite():
+			continue
+		var kit := _round._kit(i)
+		var muzzle := kit.muzzle
+		if i<_round.rigs.size():
+			var rig = _round.rigs[i]
+			if rig.armed.enabled and kit.weapon!=Duel.Arsenal.Weapon.SWORD:
+				muzzle = rig.armed.gear.muzzle(kit.weapon)
+		if _shot_targets[i].is_finite():
+			_trace(i,muzzle,lag)
+		if _beams[i].visible and not kit.barrel_blocked:
+			_beams[i].global_position = muzzle
+			_beams[i].set_instance_shader_parameter("span",kit.impact-muzzle)
+		elif _lights[i].visible and kit.weapon==Duel.Arsenal.Weapon.RIFLE:
+			_lights[i].global_position = muzzle
+			var flash := _flashes[i]
+			if flash:
+				flash.set_instance_shader_parameter("follow",muzzle-flash.global_position)
 
 
 func reset():
 	for cloud in _clouds:
 		cloud.hide()
+	for tracer in _tracers:
+		tracer.hide()
 	for beam in _beams:
 		beam.hide()
 	for light in _lights:
 		light.hide()
+	_shot_targets.fill(Vector3.INF)
+	_flashes.fill(null)
 	_glow.fill(.0)
 	_heat.fill(.0)
 	_sizzle.fill(.0)
@@ -235,5 +295,6 @@ func reset():
 
 func stop_all():
 	set_physics_process(false)
+	set_process(false)
 	reset()
 	_audio.stop_all()

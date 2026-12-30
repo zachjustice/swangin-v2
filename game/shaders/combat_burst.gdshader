@@ -11,8 +11,9 @@ varying float mist;
 void vertex() {
 	bool flash = kind==0;
 	bool chip = kind==1;
-	bool spark = kind==2;
+	bool spark = kind==2 || kind==5;
 	bool blood = kind==3;
+	bool cut = kind==6;
 	vec3 path = VERTEX;
 	vec3 drive = vec3(0.);
 	float radius = .012;
@@ -27,16 +28,39 @@ void vertex() {
 		mist = step(.45,COLOR.a);
 		float fire = 1.-mist;
 		float vent = 1.-step(.16,COLOR.a);
-		path.xy *= mix(.24,.47,mist)+vent*.8;
+		path.xy *= mix(.22,.47,mist)+vent*.4;
 		path.z = -abs(path.z)*(.71-.56*vent)-.28;
-		drive = path*(.46+.89*COLOR.g)*mix(8.7,2.46,mist);
+		drive = path*(.44+.71*COLOR.g)*mix(7.4,2.46,mist);
 		life = mix(.032+.016*COLOR.r,.17+.23*COLOR.r,mist);
 		radius = mix(.021+.019*COLOR.b,.057+.172*age,mist)*(1.-.56*vent);
 		pigment = mix(vec3(.39,.36,.32),vec3(4.7,1.43,.24)+COLOR.b*vec3(.8,.84,.39),fire);
 		opacity = mix(.96,.177,mist);
 		gravity = -1.58*mist;
-		trail = fire*.014;
+		trail = fire*.006;
 		drag = 6.;
+		if (COLOR.a<.03) {
+			drive = vec3(0.);
+			radius = .052;
+			life = .048;
+			pigment = vec3(5.,3.1,.77);
+		}
+	} else if (cut) {
+		float fiber = step(.63,COLOR.a);
+		drive = path*vec3(6.15,4.72,.6)*(.57+.55*COLOR.g);
+		drive.z += 1.4;
+		life = .128+.104*COLOR.r;
+		trail = .008+fiber*.006;
+		pigment = mix(vec3(.21,.003,.004),vec3(.9,.054,.024),COLOR.b);
+		radius = .013+.017*COLOR.g;
+		opacity = .92;
+		if (COLOR.a<.18) {
+			mist = 1.;
+			radius = .112+.43*age;
+			pigment = vec3(.82,.46,.23);
+			drive *= .51;
+			opacity = .52;
+			trail = .0;
+		}
 	} else if (blood) {
 		float spray = step(.27,COLOR.a);
 		drive = path*vec3(1.81,1.81,2.6)*(.59+.93*COLOR.g);
@@ -63,6 +87,18 @@ void vertex() {
 		pigment = mix(vec3(1.73,.31,.019),vec3(5.47,3.49,.84),COLOR.b);
 		radius = .005+.008*COLOR.a;
 		trail = .008;
+		if (kind==5) {
+			drive.xy *= 1.27;
+			drive.z *= .67;
+			radius += .013;
+			trail = .019;
+			if (COLOR.a<.13) {
+				drive *= .026;
+				radius = .194;
+				life = .099;
+				gravity = 0.;
+			}
+		}
 	} else {
 		mist = step(.2,COLOR.a);
 		drive = path*(.46+COLOR.g)*mix(2.36,.58,mist);
@@ -73,6 +109,10 @@ void vertex() {
 		opacity = mix(.95,.13,mist);
 	}
 	float t = age + (flash ? .006 : .014);
+	if (cut) {
+		t = age+.005;
+		opacity *= smoothstep(.0,.015,age);
+	}
 	float a = clamp(t/life,0.,1.);
 	vec3 world = mat3(MODEL_MATRIX)*drive;
 	vec3 offset = world*((1.-exp(-drag*t))/drag);
@@ -88,11 +128,12 @@ void vertex() {
 	vec2 corners = UV*2.-1.;
 	float streak = min(.131,length(velocity)*trail);
 	float pixel = 2.*abs(center.z)/(abs(PROJECTION_MATRIX[1][1])*VIEWPORT_SIZE.y);
-	float minimum = min(.032,pixel*(blood ? .91 : .72));
+	float minimum = min(.032,pixel*((blood || cut) ? .91 : .72));
 	float size = max(radius,minimum)*(1.-a*.59*(1.-mist));
 	center.xy += (corners.x*side*size+corners.y*tangent*(size+streak))*(1.-step(1.,a));
 	POSITION = PROJECTION_MATRIX*vec4(center,1.);
 	opacity *= 1.-smoothstep(.24,1.,a);
+	opacity *= step(0.,age);
 }
 
 void fragment() {
@@ -114,11 +155,20 @@ void fragment() {
 		float edge = max(abs(x)+.41*abs(q.y-.17),abs(q.y+.29*x));
 		shape = 1.-smoothstep(.68,.83,edge);
 		tint *= .79+.28*sign(x)+.11*grain;
-	} else if (kind==2) {
+	} else if (kind==5 && COLOR.a<.13) {
+		float hot = 1.-smoothstep(.0,.26,r);
+		float glint = 1.-smoothstep(.01,.18,abs(q.x*q.y)*5.);
+		shape = max(.62*shape,hot+glint*(1.-smoothstep(.1,1.,r)));
+		tint = mix(vec3(2.4,.42,.034),vec3(5.3,3.7,1.2),hot);
+	} else if (kind==2 || kind==5) {
 		float edge = abs(q.x)+.28*abs(q.y-.36);
 		shape = (1.-smoothstep(.14,.74,edge))*(1.-smoothstep(.39,1.,abs(q.y)));
 		tint *= mix(vec3(.8,.2,.02),vec3(1.),smoothstep(-1.,.66,q.y));
-	} else if (kind==3) {
+	} else if (kind==6 && COLOR.a>.63) {
+		float fiber = abs(q.x+.12*grain)+.54*abs(q.y+.045);
+		shape = (1.-smoothstep(.36,.76,fiber))*(1.-smoothstep(.46,1.,abs(q.y)));
+		tint = mix(vec3(.54,.22,.05),vec3(1.64,1.03,.6),smoothstep(-.74,.34,q.y));
+	} else if (kind==3 || kind==6) {
 		float edge = length(q*vec2(1.21-q.y*.27,1.))+.162*grain;
 		shape = 1.-smoothstep(.3,.93,edge);
 		tint *= .85+.26*q.y+.19*grain;

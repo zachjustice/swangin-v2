@@ -23,8 +23,13 @@ var _pain := .0
 var _blow := Vector3.ZERO
 var _roll := .0
 var _shock := .0
-var _low := .0
+var _shoulder := .0
 var _leg := .0
+var _brace := .0
+var _lean_side := 1.
+var _body := .0
+var _planted := .0
+var _forward_foot := 1.
 var _previous_hit := .0
 var _marks: Array[Transform3D] = []
 var _bones: Array[int] = []
@@ -51,26 +56,45 @@ func prepare(rig: Rig, dt: float):
 		gear.setup(rig)
 	gear.heat = move_toward(gear.heat,float(kit.beam),dt*(4.4 if kit.beam else 1.48))
 	cut.follow(kit,dt)
+	_planted = (1.-rig._gait.pace)*(1.-rig._flight) if actor.grounded and not actor.hooked else .0
+	_forward_foot = 1. if rig._stance.y>=.0 else -1.
+	rig._heel = -_forward_foot*_planted*cut.front
 	carrying = not actor.dead and not _climbing(rig)
 	weapon = kit.pending if kit.switch_left>.0 and kit.switch_left<.2 else kit.weapon
 	draw = .0
-	kick = (1.-smoothstep(.013,.109,kit.shot_age))*float(weapon==Kit.Weapon.RIFLE)
-	load = .0
-	if kit.reload_left>.0:
-		load = smoothstep(.0,.22,kit.reload_duration-kit.reload_left)*smoothstep(.0,.31,kit.reload_left)
-	_low = move_toward(_low,float(kit.aiming or kit.firing),dt*7.1)
-	var wound := kit.hit_power*smoothstep(.0,.226,kit.hit_left)
-	_pain = lerpf(_pain,wound,1.-exp(-48.*dt))
-	_shock = _pain*float(kit.hit_zone=="head")
-	_leg = _pain*float(kit.hit_zone=="leg")
-	_blow = rig.global_basis.inverse()*kit.hit_dir*_pain
-	_roll = kit.hit_side*_pain
-	rig._leg_hit = _leg*kit.hit_side
+	kick = (1.-smoothstep(.014,.081,kit.shot_age))*float(weapon==Kit.Weapon.RIFLE)
+	gear.recoil = kick
+	load = gear.reload_pose(rig,kit,dt)
+	_shoulder = move_toward(_shoulder,float(kit.aiming or kit.firing),dt*7.1)
+	gear.firm = _shoulder if weapon!=Kit.Weapon.SWORD else .0
+	_react(rig,dt)
 	rig._pain = _pain
-	rig._resolve = maxf(.36*_low,.8*cut.weight)
+	rig._resolve = maxf((.54 if weapon==Kit.Weapon.LASER else .36)*_shoulder,.8*cut.weight)
 	if kit.hit_left>_previous_hit and kit.hit_zone!="head" and kit.hit_at.is_finite():
 		_mark(rig)
 	_previous_hit = kit.hit_left
+
+
+func _react(rig: Rig, dt: float):
+	var age := Kit.HIT_TIME-kit.hit_left
+	var beam := kit.hit_kind=="laser"
+	if not beam or _brace==.0:
+		_lean_side = kit.hit_side
+	_brace = move_toward(_brace,.48 if beam and age<.052 else .0,dt*5.8)
+	var force := .0 if beam else minf(1.,kit.hit_power*2.15)
+	var first := force*(1.-smoothstep(.022,.094,age))
+	var delay := .0 if kit.hit_zone=="torso" else .022
+	var recovery := age*.54 if kit.hit_kind=="sword" else age
+	var response := smoothstep(delay,delay+.04,age)*(1.-smoothstep(.045,.11,recovery))
+	_body = lerpf(_body,maxf(_brace,force*response),1.-exp(-58.*dt))
+	_pain = lerpf(_pain,maxf(_body,first),1.-exp(-67.*dt))
+	_shock = maxf(first,_body*.64)*float(kit.hit_zone=="head")
+	var limb := maxf(first,_brace)
+	_leg = limb*float(kit.hit_zone=="leg")
+	gear.arm_hit = limb*kit.hit_side*float(kit.hit_zone=="arm")
+	_blow = rig.global_basis.inverse()*kit.hit_dir*_body
+	_roll = lerpf(_roll,_lean_side*_body,1.-exp((-13. if beam else -62.)*dt))
+	rig._leg_hit = _leg*kit.hit_side
 
 
 func _climbing(rig: Rig) -> bool:
@@ -87,7 +111,7 @@ func support(rig: Rig, dt: float):
 	_raised = move_toward(_raised,float(carrying),dt*(9. if kit.aiming else 7.5))
 	if kit.firing or kit.sword_phase==Kit.Phase.ACTIVE:
 		_raised = 1.
-	var follow := maxf(rig._arc.weight,rig._air.weight)*(1.-_low)*(1.-cut.weight)
+	var follow := maxf(rig._arc.weight,rig._air.weight)*(1.-_shoulder)*(1.-cut.weight)
 	_travel = move_toward(_travel,follow,dt*7.)
 	var ready := smoothstep(.0,1.,_raised)
 	stance = ready*(1.-.91*_travel)
@@ -103,13 +127,19 @@ func _clear(rig: Rig):
 		rig._animal.set_instance_shader_parameter(slot,Vector4.ZERO)
 	_previous_hit = .0
 	_pain = .0
+	_body = .0
+	_brace = .0
+	_roll = .0
+	gear.arm_hit = .0
+	gear.trigger(.0)
 	rig._pain = .0
 	rig._resolve = .0
 	rig._leg_hit = .0
+	rig._heel = .0
 	cut = preload("res://scripts/explorer_cut.gd").new()
 	gear.heat = .0
 	_travel = .0
-	_low = .0
+	_shoulder = .0
 	_side = 1.
 
 
@@ -144,6 +174,8 @@ func finish(rig: Rig, dt: float):
 	if not carrying and draw>.0 and not rig.actor.dead:
 		gear.stow(rig,weapon,draw)
 	gear.attach(rig,kit,weapon,draw,dt)
+	var press := .86 if kit.firing else 1.
+	gear.trigger(draw*press if carrying and weapon!=Kit.Weapon.SWORD else .0)
 	if rig._first or started:
 		gear.model.reset_physics_interpolation()
 
@@ -178,30 +210,40 @@ func turn(rig: Rig, planned: float, dt: float) -> float:
 func hips(original: Vector3) -> Vector3:
 	var hip := original
 	hip.y = .37*hip.y+.48*yaw-.085+.46*cut.twist
+	hip.y += .256*cut.drive-.16*cut.rear
 	hip.y += .098*_roll
 	hip.x = clampf(.73*hip.x+.17*pitch-.047*cut.weight,-.69,.34)
 	hip.z += .068*_roll
+	hip.z -= .12*_forward_foot*(cut.front-cut.rear)*_planted
 	return hip
 
 
 func shift() -> Vector3:
-	return Vector3(.018*_roll,-.039*_pain-.049*_leg-.034*cut.weight,.016*kick)
+	var sink := .06*_body+.07*_leg+.034*cut.weight+.047*cut.give
+	sink += (.068*cut.rear+.123*cut.front)*_planted
+	var transfer := (cut.front-cut.rear)*_planted
+	var recoil := _blow*.139 if kit.hit_kind=="sword" else Vector3.ZERO
+	return recoil+Vector3(.031*_roll+.096*_forward_foot*transfer,-sink,.016*kick+.042*cut.give-.079*transfer)
 
 
-func spine(pelvis: Transform3D, motion: Vector3, burst: float) -> Basis:
-	var heading := yaw-.406+.036*kick-.11*load
+func spine(pelvis: Transform3D, motion: Vector3, burst: float, tension: float) -> Basis:
+	var heading := yaw-.406+.043*kick-.11*load
 	var drive := smoothstep(.0,.33,burst)
-	var lean := lerpf(.37,.8,drive)*motion.x+.54*pitch-.093-.06*_low+.029*kick
+	var lean := lerpf(.37,.8,drive)*motion.x+.54*pitch-.093-.06*_shoulder+.029*kick
 	lean -= .081*drive
-	var roll := motion.z*.28-.059*load-.045*_low
-	if weapon==Kit.Weapon.SWORD:
+	var roll := motion.z*.28-.059*load-.045*_shoulder-.23*tension
+	if weapon==Kit.Weapon.LASER:
+		heading += .174*_shoulder
+		lean = lerpf(lean,.51*pitch-.075,.7*_shoulder)
+		roll += .055*_shoulder
+	elif weapon==Kit.Weapon.SWORD:
 		heading = yaw-.09+cut.twist
-		lean += .17*cut.lift-.096*cut.weight
+		lean += .17*cut.lift-.096*cut.weight+.116*cut.give-.172*cut.front
 		roll += -.129*cut.twist
 	var local := Basis(Vector3.UP,-yaw)*_blow
 	lean += .217*local.z+.04*_shock
-	roll += -.165*local.x-.096*_roll
-	heading += .146*_roll*local.z+.096*_roll
+	roll += -.165*local.x-.228*_roll
+	heading += .146*_roll*local.z+.188*_roll
 	var relative := pelvis.basis.inverse()*Basis.from_euler(Vector3(lean,heading,roll))
 	var joints := relative.get_euler()
 	joints.x = clampf(joints.x,-.79,.83)
@@ -211,8 +253,9 @@ func spine(pelvis: Transform3D, motion: Vector3, burst: float) -> Basis:
 
 
 func gaze() -> Vector3:
-	var tilt := .024*kick+.158*_shock+.08*_blow.z
-	return Vector3(pitch+tilt-.18*load,yaw-.086*_roll,.078*_low-.162*_shock*kit.hit_side)
+	var tuck := _shoulder if weapon==Kit.Weapon.RIFLE else .0
+	var tilt := .028*kick-.076*tuck+.245*_shock+.08*_blow.z
+	return Vector3(pitch+tilt-.18*load,yaw-.126*_roll,.112*tuck-.33*_shock*_lean_side-.086*_roll)
 
 
 func carry(rig: Rig, chest: Transform3D):
@@ -229,10 +272,19 @@ func carry(rig: Rig, chest: Transform3D):
 		tool = Transform3D(axis*Basis.from_euler(cut.angles),chest.origin+axis*cut.point)
 	else:
 		var rise := kick*smoothstep(.0,.019,kit.shot_age)
-		var turn := Vector3(.033*rise+.11*load,.004*rise*signf(kit.recoil.x)+.23*load,-.43*load)
+		var free := .0 if kit.firing else load
+		var turn := Vector3(.033*rise+.11*free,.004*rise*signf(kit.recoil.x)+.23*free,-.43*load)
+		var run := rig._gait.pace*(1.-rig._flight)*(1.-_shoulder)*(1.-load)
+		if weapon==Kit.Weapon.RIFLE and not kit.firing:
+			turn += Vector3(-.23,.035,-.065)*run
 		var basis := axis*Basis.from_euler(turn)
 		var side := .034*smoothstep(.37,1.2,pitch)
-		var stock := Vector3(-.009+side,.017+.022*_low,-.027+.034*kick)
+		var stock := Vector3(-.009+side,.017+.022*_shoulder,-.027+.038*kick)
+		if weapon==Kit.Weapon.RIFLE:
+			stock.y -= .086*run
+			stock += Vector3(.042,.057,-.017)*_shoulder*rig._arc.weight
+		else:
+			stock.z -= .032*_shoulder
 		stock.y -= .073*load
 		tool = Transform3D(basis,socket+basis*stock)
 	gear.hold(rig,kit,chest,tool,weapon,draw,cut)

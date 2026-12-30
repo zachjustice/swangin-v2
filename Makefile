@@ -114,8 +114,12 @@ combat-record: import
 	}; \
 	record_combat crossing crossing; \
 	record_combat side crossing --side; \
+	record_combat turn crossing --violet --reversal; \
+	record_combat return crossing --violet --reversal --side; \
 	record_combat transfer crossing --transfer; \
+	record_combat regrip crossing --transfer --side; \
 	record_combat encounters encounters; \
+	record_combat clean encounters --clean; \
 	record_combat close encounters --close
 
 violet-replay: import

@@ -8,6 +8,7 @@ var ends := PackedVector3Array()
 var zone := ""
 var side := 1.
 var center := Vector3.ZERO
+var _right := Vector3.RIGHT
 
 
 func _init():
@@ -18,6 +19,7 @@ func _init():
 func sample(rig, chest: Vector3):
 	center = chest
 	if not rig:
+		_right = Vector3.RIGHT
 		starts[0] = chest+Vector3.UP*.62
 		ends[0] = starts[0]
 		starts[1] = chest+Vector3.DOWN*.11
@@ -27,6 +29,7 @@ func sample(rig, chest: Vector3):
 			ends[i] = chest
 		return
 	var root: Transform3D = rig.global_transform
+	_right = root.basis.x.normalized()
 	for i in BONES.size():
 		var bone: Transform3D = root*rig._frames[rig._bones[BONES[i]]]
 		starts[i] = bone.origin
@@ -89,5 +92,13 @@ func trace(origin: Vector3, ray: Vector3, limit: float, padding := .0) -> float:
 		if t<nearest:
 			nearest = t
 			zone = NAMES[i]
-			side = -1. if i%2 else 1.
+			if i<3:
+				var point := origin+ray*t
+				var axis := Geometry3D.get_closest_point_to_segment(point,starts[i],ends[i])
+				var across := (point-axis).dot(_right)
+				if absf(across)<.016:
+					across = -ray.dot(_right)
+				side = -1. if across<.0 else 1.
+			else:
+				side = -1. if i%2 else 1.
 	return nearest if zone!="" else INF

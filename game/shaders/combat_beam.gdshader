@@ -15,10 +15,10 @@ void vertex() {
 	vec2 side = vec2(-screen.y,screen.x) + vec2(.000001,0.);
 	side *= inversesqrt(max(1.e-16,dot(side,side)));
 	float pixel = 2.*abs(center.z)/(abs(PROJECTION_MATRIX[1][1])*VIEWPORT_SIZE.y);
-	float coverage = max(.068,5.2*pixel);
+	float coverage = max(.052,4.8*pixel);
 	vec2 corner = UV*2.-1.;
 	if (UV2.x>.5) {
-		float radius = max(.109,4.1*pixel);
+		float radius = max(.111,6.7*pixel);
 		float flare = mix(1.,contact,UV2.y);
 		center.xy += corner*radius*flare*vec2(1.29,.92);
 		center.z += .018;
@@ -32,17 +32,17 @@ void vertex() {
 void fragment() {
 	vec2 q = UV*2.-1.;
 	float r = abs(q.x);
-	float pulse = .88+.12*cos(distance_along*18.-TIME*93.);
-	float core = 1.-smoothstep(.066,.205,r);
-	float haze = pow(max(0.,1.-r),3.);
-	vec3 glow = vec3(.57,1.75,1.93)*core + vec3(.04,.68,.95)*haze;
+	float pulse = .93+.07*cos(distance_along*18.-TIME*93.);
+	float core = 1.-smoothstep(.06,.23,r);
+	float haze = pow(max(0.,1.-r),2.6);
+	vec3 glow = vec3(2.15,2.83,3.1)*core + vec3(.016,.46,1.74)*haze*pulse;
 	if (UV2.x>.5) {
 		float radius = length(q);
-		float point = 1.-smoothstep(.03,.23,radius);
-		float rim = exp(-13.*dot(q,q));
-		float spikes = max(0.,1.-length(q*vec2(1.,11.)));
-		glow = vec3(.1,.85,1.38)*(rim+.47*spikes)+vec3(2.,2.9,3.)*point;
+		float point = 1.-smoothstep(.1,.29,radius);
+		float rim = exp(-9.*dot(q,q));
+		float spikes = max(0.,1.-min(length(q*vec2(1.,11.)),length(q*vec2(11.,1.32))));
+		glow = vec3(.12,.76,2.12)*(rim+1.25*spikes)+vec3(3.,3.6,4.)*point;
 	}
 	ALBEDO = glow;
-	ALPHA = pulse*strength;
+	ALPHA = strength;
 }

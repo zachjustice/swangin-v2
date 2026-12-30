@@ -19,6 +19,12 @@ var socket := Vector3.INF
 var cable_gap := .0
 var cable_draws := 0
 var clearance := INF
+var flare_gap := .0
+var flashes := 0
+var target := Vector3.INF
+var tracers := 0
+var launch_gap := .0
+var impact_gap := .0
 
 
 func _initialize():
@@ -113,7 +119,7 @@ func _sample(draw: bool):
 		var gear := world.rigs[0].armed.gear
 		socket = gear.reel.global_transform*Gear.SOCKET
 		var hilt := world.rigs[0].to_global(gear._tool.origin)
-		var tip := hero.kit.blade_tip if hero.kit.weapon==Kit.Weapon.SWORD else hero.kit.muzzle
+		var tip := hero.kit.blade[-1] if hero.kit.weapon==Kit.Weapon.SWORD else hero.kit.muzzle
 		var gap := Geometry3D.get_closest_points_between_segments(socket,hero.anchor,hilt,tip)
 		clearance = minf(clearance,gap[0].distance_to(gap[1]))
 	elif last_socket.is_finite() and line.rope.is_visible_in_tree():
@@ -121,6 +127,20 @@ func _sample(draw: bool):
 		var end := line.rope.global_transform*(Vector3.DOWN*.5)
 		cable_gap = maxf(cable_gap,end.distance_to(outlet))
 		cable_draws += 1
+		if world.combat_effects and hero.kit.weapon==Kit.Weapon.RIFLE:
+			var light := world.combat_effects._lights[0]
+			if light.is_visible_in_tree():
+				var rifle := world.rigs[0].armed.gear._tools[Kit.Weapon.RIFLE]
+				var barrel := rifle.get_global_transform_interpolated()*Gear.MUZZLES[Kit.Weapon.RIFLE]
+				flare_gap = maxf(flare_gap,light.global_position.distance_to(barrel))
+				flashes += 1
+				if target.is_finite():
+					var tracer := world.combat_effects._tracers[0]
+					expect(tracer.is_visible_in_tree(),"visible tracer on each shot")
+					launch_gap = maxf(launch_gap,tracer.global_position.distance_to(barrel))
+					impact_gap = maxf(impact_gap,tracer.to_global(Vector3.FORWARD).distance_to(target))
+					target = Vector3.INF
+					tracers += 1
 
 
 func _weight_shift(rig: Canopy.Explorer):
@@ -142,6 +162,12 @@ func _prepare():
 	cable_gap = .0
 	cable_draws = 0
 	clearance = INF
+	flare_gap = .0
+	flashes = 0
+	target = Vector3.INF
+	tracers = 0
+	launch_gap = .0
+	impact_gap = .0
 	world.session.bot_random.seed = 16
 	world.start(false)
 	world.arena.changes_sky = false
@@ -169,7 +195,8 @@ func _take():
 	var anchor := Vector3.INF
 	var rig := world.rigs[0]
 	var kit := hero.kit
-	print("Crossing ",active," frame ",Engine.get_process_frames())
+	var start := Engine.get_process_frames()
+	print("Crossing ",active," frame ",start)
 	for tick in 235:
 		_move(tick)
 		await physics_frame
@@ -216,24 +243,46 @@ func _take():
 	expect(spacing>.2,"front and trailing boot separate in profile through the low swing")
 	print("Cable ",cable_gap," m over ",cable_draws," frames, weapon clearance ",clearance," m")
 	expect(clearance>.10 and is_finite(clearance),"blade and barrel stay clear of the cable")
-	expect(cable_gap<.01 and cable_draws>=130,"cable follows the harness between physics steps")
+	var draws := Engine.get_process_frames()-start
+	expect(cable_gap<.01 and draws>0 and cable_draws*235>=130*draws,"cable follows the harness between physics steps")
+	if world.combat_effects and active in [1,4]:
+		print("Muzzle light ",flare_gap," m over ",flashes," draws")
+		expect(flashes>0 and flare_gap<.005,"muzzle light stays on moving barrel")
+		print("Tracers ",tracers," shots, muzzle gap ",launch_gap," m, impact gap ",impact_gap," m")
+		expect(tracers==hero.kit.rounds and launch_gap<.005 and impact_gap<.005,"tracers from barrel to impact")
 	print(TAKES[active],"  peak ",peak," m/s  deviation ",distance," m / ",difference," m/s  backwards ",backwards," frames  grip ",contact," m")
 
 
 func _transfer():
 	active = 1
 	await _prepare()
+	var immediate := "--immediate" in OS.get_cmdline_user_args()
 	var kit := hero.kit
 	var gear := world.rigs[0].armed.gear
 	var first := Vector3.INF
 	var pace := INF
 	var after := 0
+	var rig := world.rigs[0]
+	var wrist := Vector3.INF
+	var largest := .0
 	var phases: Array[String] = []
 	world.session.cue.connect(func(i,kind,_at,_dir):
 		if i==0 and kind in Kit.RELOAD_CUES:
 			phases.append(kind))
 	print("Run frame ",Engine.get_process_frames())
+	if "--side" in OS.get_cmdline_user_args():
+		side = Camera3D.new()
+		rig.add_child(side)
+		side.position = Vector3(-1.46,1.54,-1.18)
+		side.look_at(rig.to_global(Vector3(.0,1.27,-.205)),rig.global_basis.y)
+		side.fov = 44.
+		side.near = .04
+		world.hud.hide()
+		world.trace.hide()
 	for tick in 451:
+		if side and tick==224:
+			side.make_current()
+			side.reset_physics_interpolation()
 		if tick<=185:
 			_move(tick)
 		if tick>=182 and tick<286:
@@ -250,9 +299,16 @@ func _transfer():
 				pad.key(KEY_A,false)
 				pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 			423: pad.engage(false)
-		if tick>=286 and tick<423:
+		if immediate and tick in [286,287]:
+			pad.mouse(MOUSE_BUTTON_LEFT,tick==286)
+		elif not immediate and tick>=286 and tick<423:
 			pad.engage(true,.082,2)
 		await physics_frame
+		if tick in range(284,291):
+			var hand := rig._frames[rig._bones.HandL].origin
+			if wrist.is_finite():
+				largest = maxf(largest,wrist.distance_to(hand))
+			wrist = hand
 		match tick:
 			140:
 				first = hero.anchor
@@ -267,6 +323,15 @@ func _transfer():
 				expect(kit.reload_left==.0 and kit.loaded==19 and kit.reserve==90,"recast keeps 19/90")
 				expect(gear._mag.transform.is_equal_approx(gear._tools[0].transform),"recast restores the magazine")
 				print("Recast frame ",Engine.get_process_frames()," speed ",hero.velocity.length()," ammo ",kit.loaded,"/",kit.reserve)
+			286:
+				if immediate:
+					expect(kit.fired and kit.loaded==18 and kit.reserve==90 and hero.hooked,"return fire on tick after recast")
+					print("Return fire ",kit.fired," magazine ",kit.loaded,"/",kit.reserve)
+			290:
+				var palm := rig._frames[rig._bones.HandL]*Vector3(.037,-.078,.004)
+				expect(largest<.165 and palm.distance_to(gear._tool*Gear.FOREGRIP)<.005,"smooth return to foregrip")
+				if immediate:
+					return
 		if tick>=251 and tick<285:
 			pace = minf(pace,hero.velocity.length())
 			expect(hero.grounded and kit.reload_left>.0 and kit.loaded==19,"reload along the branch")
@@ -276,6 +341,7 @@ func _transfer():
 	expect(after>0 and after+kit.loaded==19 and kit.reserve==90,"resume fire from the interrupted magazine")
 	expect(world.session.scores[0]==1 and world.session.actors[2].dead,"finish the same rival on the second line")
 	print("Minimum run speed ",pace," m/s, ",after," shots after recast, ",phases)
+	print("Peak wrist step during recast ",largest," m")
 
 
 func _trunk():
@@ -300,6 +366,46 @@ func _trunk():
 	expect(camera.hero_visible and camera.distance>3. and not hero.hooked,"return to chase view after clearing the trunk")
 
 
+func _reversal():
+	world.session.bot_random.seed = 16
+	world.start(false)
+	for brain in world.session._brains:
+		brain.wait = 100.
+	if side:
+		side.make_current()
+		side.near = .04
+		hero.tuning.current_path = false
+	var grip := Vector3.INF
+	var turning := false
+	var started := 0
+	for tick in range(-33,265):
+		if tick==0 or tick==210:
+			pad.mouse(MOUSE_BUTTON_XBUTTON1,tick==0)
+			print("Cast" if tick==0 else "Release"," frame ",Engine.get_process_frames())
+			if tick==0:
+				started = Engine.get_process_frames()
+		await physics_frame
+		if side:
+			var at := hero.chest()
+			side.position = at+Vector3(-2.94,.87,-1.94)
+			side.look_at(at)
+		if tick==81:
+			expect(hero.hooked and hero.velocity.z< -12.,"accelerate into the outward swing")
+			grip = hero.anchor
+		if tick in range(81,210):
+			expect(hero.hooked and hero.anchor==grip,"hold the same grip through reversal")
+			if not turning and hero.velocity.z>=.0:
+				turning = true
+				print("Backswing frame ",Engine.get_process_frames()," speed ",hero.velocity)
+		if tick==209:
+			expect(turning and hero.velocity.z>14.,"accelerate back before release")
+		if tick==210:
+			expect(not hero.hooked and hero.velocity.z>14.,"carry return speed into flight")
+			var draws := Engine.get_process_frames()-started
+			print("Reversal cable ",cable_gap," m over ",cable_draws," draws")
+			expect(cable_gap<.01 and cable_draws>draws*.9,"line leaves the harness through the turn")
+
+
 func _crossings(turn: int):
 	steer = turn
 	baseline.clear()
@@ -321,6 +427,9 @@ func _play():
 	shield.pad_device = 27
 	root.add_child(shield)
 	hero = world.session.player
+	world.session.cue.connect(func(i,kind,_at,_dir):
+		if i==0 and kind=="rifle" and not hero.kit.barrel_blocked:
+			target = hero.kit.impact)
 	var witness := preload("./pose_watch.gd").new(_sample)
 	witness.process_priority = 24
 	root.add_child(witness)
@@ -337,9 +446,12 @@ func _play():
 		world.hud.hide()
 		world.trace.hide()
 		side.fov = 45.
-	if Engine.get_write_movie_path().is_empty():
-		await _trunk()
-		await _crossings(0)
-	await _crossings(1)
+	if "--reversal" in OS.get_cmdline_user_args():
+		await _reversal()
+	else:
+		if Engine.get_write_movie_path().is_empty():
+			await _trunk()
+			await _crossings(0)
+		await _crossings(1)
 	print("Armed crossings  ",failures," failures")
 	world.shutdown(int(failures!=0))

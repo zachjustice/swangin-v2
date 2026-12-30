@@ -80,7 +80,9 @@ suite() {
     check geometry tests/combat_geometry 'Combat geometry  ' -- --no-save
     check violet-geometry tests/combat_geometry 'Combat geometry  ' -- --no-save --violet
     check crossing tests/combat_crossing 'Armed crossings  0 failures' -- --no-save
+    check reversal tests/combat_crossing 'Armed crossings  0 failures' -- --no-save --violet --reversal
     check transfer tests/combat_crossing 'Armed transfer  0 failures' -- --no-save --transfer
+    check recast-fire tests/combat_crossing 'Armed transfer  0 failures' -- --no-save --transfer --immediate
     check encounters tests/combat_encounters 'Armed encounters  0 failures' -- --no-save
     check weapons tests/combat 'Armed Arena  ' -- --no-save
     check combat-effects tests/combat_effects 'Combat effects passed' -- --no-save

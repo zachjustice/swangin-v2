@@ -147,6 +147,7 @@ var _stance := Vector3(.161,.094,.18)
 var _carriage := Vector3(-.15,.231,.27)
 var _steps := 0
 var _leg_hit := .0
+var _heel := .0
 var _pain := .0
 var _resolve := .0
 var _alarm := 0.0
@@ -305,13 +306,17 @@ func _retire_fall():
 		actor.ragdoll_active = false
 
 
+func _sample_pose():
+	_pose_to.resize(_frames.size())
+	for i in _frames.size():
+		_pose_to[i] = skeleton.get_bone_pose(i)
+
+
 func _capture_pose(snap: bool) -> void:
 	var swap := _pose_from
 	_pose_from = _pose_to
 	_pose_to = swap
-	_pose_to.resize(_frames.size())
-	for i in _frames.size():
-		_pose_to[i] = skeleton.get_bone_pose(i)
+	_sample_pose()
 	if snap or _pose_from.is_empty():
 		_pose_from.assign(_pose_to)
 	if not get_tree().process_frame.is_connected(_present_pose):
@@ -490,6 +495,21 @@ func _expression(look: Vector3, hang: float, dt: float):
 		_angles("Brow"+LABEL[i],Vector3(0,0,s*roll),UP*rise)
 
 
+func _tail_clearance(swing: Basis) -> Basis:
+	var frame := _frames[_bones.Hip].affine_inverse()*_frames[_bones.Pack]
+	var along := swing*_rest[_bones.Brush]
+	var start := frame.affine_inverse()*_rest[_bones.Tail]
+	var travel := frame.basis.inverse()*along
+	var t := clampf((.268-start.z)/maxf(.04,travel.z),.35,1.)
+	var pass_by := start+travel*t
+	var near := smoothstep(-.78,-.55,pass_by.y)
+	pass_by.x = lerpf(pass_by.x,clampf(pass_by.x,-.038,.02),near)
+	pass_by.y = minf(pass_by.y,-.54)
+	pass_by.z = maxf(pass_by.z,.22)
+	var goal := frame.basis*(pass_by-start)
+	return Basis(Quaternion(along.normalized(),goal.normalized()))*swing
+
+
 func _secondary(wind: float, hang: float, dt: float, mounted := false):
 	var wave := sin(_clock*5.4)+.34*sin(_clock*9.2)
 	var bob := _gait.pace*(1.-_flight)*cos(_gait.phase*TAU*2)
@@ -527,25 +547,29 @@ func _secondary(wind: float, hang: float, dt: float, mounted := false):
 	if _vertical.weight>.0:
 		turn = lerpf(turn,_vertical.tail.y,_vertical.weight)
 		pitch = lerpf(pitch,_vertical.tail.x,_vertical.weight)
+	var pack := _pack.follow(Vector3(-load*.25+.025*bob,.014*_turned,.0017*_inertia.x),19,dt)
+	_angles("Pack",pack,Vector3(.0,.13*pack.x,-.012-.17*absf(pack.x)))
 	if mounted:
 		var rack := _frames[_bones.Chest]*Vector3(.0,-.36,.34)
 		var lane := _frames[_bones.Hip].affine_inverse()*rack-_rest[_bones.Tail]
-		var heading := clampf(atan2(lane.x,lane.z)-.27,-.89,.59)
-		turn = lerpf(turn,heading,.86-.37*_flight)
-		pitch += .205*(1.-.42*_flight)
+		var heading := clampf(atan2(lane.x,lane.z)-.30,-1.33,.78)
+		turn = lerpf(turn,heading,.86-.11*_flight)
+		turn += .24*_arc.knee_turn()*_arc.across*_arc.weight
+		pitch = maxf(-.094,pitch+.226+.152*_flight)
 	var root := _tail.follow(Vector3(pitch,turn,.04*wave-.25*flare),17,dt)
 	var bend := _brush.follow(Vector3(.75*root.x+.04*wave,.59*root.y,.06*sway-flare),13,dt)
-	_angles("Tail",root)
+	var swing := Basis.from_euler(root)
+	if mounted:
+		swing = _tail_clearance(swing)
+	_set_pose("Tail",swing)
 	_angles("Brush",bend)
 	_angles("Tip",_tip.follow(bend*.7+Vector3(.046*wave,.084*sway,.029*bob),10,dt))
 	for i in 2:
 		var side := float(i*2-1)
-		var perk := .09*_alarm-.10*_effort-.09*_stagger
+		var perk := .09*_alarm-.10*_effort-.09*_stagger-.37*_pain
 		var flick := pow(maxf(0.,sin(2.12*_clock+side)),18.)*(1.-wind)
-		_angles("Ear"+LABEL[i],Vector3(.11*wind+.16*load+.031*bob-.06*flick,
+		_angles("Ear"+LABEL[i],Vector3(.11*wind+.16*load+.031*bob-.06*flick+.49*_pain,
 				-.088*_look.y+side*.12*flick,side*(perk-.036*sway-.08*flick)))
-	var pack := _pack.follow(Vector3(-load*.25+.025*bob,.014*_turned,.0017*_inertia.x),19,dt)
-	_angles("Pack",pack,Vector3(.0,.13*pack.x,-.012-.17*absf(pack.x)))
 	var flutter := Vector3(
 		-.29*hang + .080*wave,.09+wind*(.48-.19*hang)-.036*_turned,
 		.095*wave + .075*load + .041 - .12*hang)
@@ -553,6 +577,9 @@ func _secondary(wind: float, hang: float, dt: float, mounted := false):
 	flutter.x += -.22*_gait.pace*(1-_flight)-.79*_drop
 	flutter += Vector3(.27*_leap.drive,.28*_leap.tuck*_leap.side,.16*_leap.shock)
 	flutter.y += .21*_arc.cast
+	if mounted:
+		flutter.y += .56*_arc.knee_turn()*_arc.across*_arc.weight
+		flutter.x -= .29*_arc.harness()
 	flutter.z -= .32*_drop+.044*_spin.z
 	if greeting:
 		flutter += Vector3(.043,.264,.048)

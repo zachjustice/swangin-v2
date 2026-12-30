@@ -21,6 +21,47 @@ var _landing_fold := .0
 var _missed := false
 
 
+func parry(attacker, direction: Vector3, lead := .0) -> Vector3:
+	var incoming := direction.slide(Vector3.UP).normalized()
+	var right := Vector3.UP.cross(incoming)
+	var chest := to_global(_frames[_bones.Chest].origin)
+	var other: Vector3 = attacker.to_global(attacker._frames[attacker._bones.Chest].origin)
+	var strike: Climber.Arsenal = attacker.armed.kit
+	var meet := chest.lerp(other,.435)-right*(.14+.25*strike.cut_sign)
+	meet.y += .515 if strike.heavy else .34
+	var defense := chest-incoming*.402+right*(.074+.09*strike.cut_sign)-Vector3.UP*.055
+	var attack := other+incoming*.47-right*.098+Vector3.UP*(.165 if strike.heavy else .023)
+	_cross(defense,meet,incoming,true,lead)
+	attacker._cross(attack,meet,incoming,false,lead)
+	return meet
+
+
+func _cross(grip: Vector3, meet: Vector3, incoming: Vector3, defending: bool, lead: float):
+	var tool := armed.gear._tool
+	var pose := armed.cut.aligned(Transform3D(tool.basis,to_local(grip)),to_local(meet))
+	if lead>.0:
+		_show_edge(tool.interpolate_with(pose,lead))
+	else:
+		armed.cut.bind_blade(pose,global_basis.inverse()*incoming,defending)
+
+
+func _show_edge(pose: Transform3D):
+	armed.gear.deflect(self,armed.kit,armed.cut,pose)
+	if not _pose_to.is_empty():
+		_sample_pose()
+
+
+func present_clash(defender):
+	if not armed.carrying or armed.weapon!=Climber.Arsenal.Weapon.SWORD:
+		return
+	if armed.cut.clashing():
+		_show_edge(armed.cut.deflected(armed.gear._tool))
+	elif defender and defender.armed.carrying and not defender.armed.cut.clashing():
+		var lead := armed.cut.approach(armed.kit)
+		if lead>.0:
+			defender.parry(self,defender.actor.chest()-actor.chest(),lead)
+
+
 func _physics_process(dt: float) -> void:
 	if actor==null:
 		return
@@ -543,7 +584,7 @@ func _locomotion(speed: float, dt: float):
 	var upper := Basis.from_euler(Vector3(.42*lean+.012*breath,.50*counter,
 		.37*tilt+.022*over*settle+.084*_warning+.109*_cheer-.087*_menu))
 	if armed.stance>.0:
-		var spine := armed.spine(pelvis,Vector3(lean,counter,tilt),_burst)
+		var spine := armed.spine(pelvis,Vector3(lean,counter,tilt),_burst,_arc.harness())
 		lower = lower.slerp(Basis.IDENTITY.slerp(spine,.48),armed.stance)
 		upper = upper.slerp(Basis.IDENTITY.slerp(spine,.52),armed.stance)
 	var waist := _set_pose("Waist",lower)

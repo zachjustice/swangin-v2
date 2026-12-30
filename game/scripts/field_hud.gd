@@ -9,6 +9,7 @@ const DISPLAY := Canvas.DISPLAY
 const Duel := Canvas.Duel
 const EMBER := Canvas.EMBER
 const Grip := Canvas.Grip
+const FEEDBACK := Rect2(-39,-19,78,25)
 const HEADLINE := Canvas.HEADLINE
 const INK := Canvas.INK
 const IVORY := Canvas.IVORY
@@ -44,9 +45,9 @@ static func score_clearance(ui: Canvas) -> float:
 	return visibility
 
 
-static func _sight(ui: Canvas, c: Vector2, camera: Camera3D, kit: Duel.Arsenal):
+static func _sight(ui: Canvas, c: Vector2, camera: Camera3D, kit: Duel.Arsenal, clear: float):
 	var kick := maxf(.0,1.-kit.shot_age/.14)
-	var gap := (4. if kit.aiming else 7.)+kick*4.
+	var gap := maxf(clear,(4. if kit.aiming else 7.)+kick*4.)
 	if kit.weapon==Duel.Arsenal.Weapon.RIFLE:
 		for direction: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]:
 			var a := c+direction*gap
@@ -59,9 +60,9 @@ static func _sight(ui: Canvas, c: Vector2, camera: Camera3D, kit: Duel.Arsenal):
 			ui.draw_arc(c,17.,PI*7./6.,PI*11./6.,26,MINT,2.5,true)
 		elif kit.sword_phase==Duel.Arsenal.Phase.READY:
 			ui.draw_arc(c,13.,-PI*.5,PI*1.5,36,INK,4.,true)
-			ui.draw_arc(c,13.,-PI*.5,-PI*.5+TAU*kit.phase_time/.35,36,EMBER,2.5,true)
-	ui.draw_circle(c,3.4,INK,true,-1.,true)
-	ui.draw_circle(c,2.,IVORY,true,-1.,true)
+			ui.draw_arc(c,13.,-PI*.5,-PI*.5+TAU*kit.phase_time/Duel.Arsenal.LIFT_TIME,36,EMBER,2.5,true)
+	ui.draw_circle(c,2.4 if clear>4. else 3.4,INK,true,-1.,true)
+	ui.draw_circle(c,1.3 if clear>4. else 2.,IVORY,true,-1.,true)
 	if kit.obstructed and kit.impact.is_finite() and camera.is_position_in_frustum(kit.impact):
 		var stop := camera.unproject_position(kit.impact)
 		if kit.barrel_blocked or kit.aiming or kit.wants_fire():
@@ -74,13 +75,12 @@ static func _sight(ui: Canvas, c: Vector2, camera: Camera3D, kit: Duel.Arsenal):
 	if kit.confirmed_left>.0 or ui._award>.0:
 		var opacity := smoothstep(.0,.1,maxf(kit.confirmed_left,ui._award))
 		var tint := EMBER if ui._award>.0 or kit.headshot else IVORY
-		var radius := 15.+ui._award*21.+kit.confirmed_left*12.
+		var inner := maxf(clear,8.)
+		var radius := inner+7.+ui._award*21.+kit.confirmed_left*12.
 		for i in 4:
 			var d := Vector2.RIGHT.rotated(PI*.25+i*PI*.5)
-			ui.draw_line(c+d*8.,c+d*radius,Color(INK,opacity*.84),4.,true)
-			ui.draw_line(c+d*8.,c+d*radius,Color(tint,opacity),2.,true)
-		if kit.headshot and kit.confirmed_left>.0:
-			ui._text("HEADSHOT",c+Vector2(0,-35),17,Color(EMBER,opacity),true,true)
+			ui.draw_line(c+d*inner,c+d*radius,Color(INK,opacity*.84),4.,true)
+			ui.draw_line(c+d*inner,c+d*radius,Color(tint,opacity),2.,true)
 	if kit.hit_left>.0:
 		var source := camera.global_basis.inverse()*-kit.hit_dir
 		var angle := Vector2(source.x,source.z-source.y*.3).angle()
@@ -95,27 +95,41 @@ static func _sight(ui: Canvas, c: Vector2, camera: Camera3D, kit: Duel.Arsenal):
 				c+direction.rotated(.12)*radius]),Color(RED,opacity))
 
 
+static func _headshot(c: Vector2, occupied: Array[Rect2], last: Vector2) -> Vector2:
+	for offset: Vector2 in [last,Vector2(94,-19),Vector2(-94,-19),Vector2(94,43),Vector2(-94,43)]:
+		if offset==Vector2.ZERO:
+			continue
+		var text := Rect2(c+offset+FEEDBACK.position,FEEDBACK.size)
+		if not occupied.any(text.intersects):
+			return offset
+	return Vector2(0,-94)
+
+
 static func reticle(ui: Canvas, c: Vector2):
 	var hero := ui.session.player as Duel.Climber
 	var camera := ui.session.get_viewport().get_camera_3d()
 	var face := ui._hero.interpolated_face() if ui.session.state==Duel.ACTIVE else hero.chest()
 	var pixel := Vector2.INF
 	var margin := .0
+	var clear := .0
+	var feedback := hero.kit.headshot and hero.kit.confirmed_left>.0
+	var occupied: Array[Rect2] = []
 	if camera.is_position_in_frustum(face):
 		pixel = camera.unproject_position(face)
 		margin = pixel.distance_to(camera.unproject_position(face+camera.global_basis.x*.21))
 	_air_brake(ui,hero,pixel,margin)
 	if ui.session.grip_available() and not camera.is_position_behind(ui.session.aim_point):
 		var marker := camera.unproject_position(ui.session.aim_point)
-		var close := marker.distance_to(c)<30.
-		ui._grip_marker(marker,26. if close else 14.)
+		var close := marker.distance_to(c)<35.
+		if feedback:
+			occupied.append(Rect2(marker-Vector2(31,22),Vector2(62,44)))
+		ui._grip_marker(marker,32. if close else 14.)
 		if not close:
 			ui.draw_circle(marker,3.9,Color(INK,.74),true,-1.,true)
 			ui.draw_circle(marker,2.6,MINT,true,-1.,true)
 		if (not hero.hooked and ui._recover_time>.0 and ui._recover_time<3.8
 				and not ui.session.finding_grip() and ui.session.quick_miss<=.0):
 			ui._text(ui._grip_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
-	_sight(ui,c,camera,hero.kit)
 	if hero.hooked and not hero.kit.aiming and not hero.kit.wants_fire():
 		var reel := maxi(0,roundi(hero.rope_length))
 		var line := EMBER if hero.in_window() else IVORY
@@ -153,6 +167,14 @@ static func reticle(ui: Canvas, c: Vector2):
 			urgency = danger
 		if not usable and not charging:
 			continue
+		if usable and above.distance_to(c)<230. and i<ui.session.rigs.size():
+			var head: Vector3 = ui.session.rigs[i].interpolated_face()
+			var eye := camera.unproject_position(head)
+			var size := eye.distance_to(camera.unproject_position(head+camera.global_basis.x*.216))
+			clear = maxf(clear,minf(19.,size)*(1.-smoothstep(size,size+22.,eye.distance_to(c))))
+			above.y = minf(above.y,eye.y-size-9.)
+			if feedback:
+				occupied.append(Rect2(eye,Vector2.ZERO).grow(size+4.))
 		var behind := camera.global_basis.z.dot(face-rival.chest())>.0
 		if behind and not charging and above.distance_to(pixel)<margin+12.:
 			continue
@@ -163,11 +185,24 @@ static func reticle(ui: Canvas, c: Vector2):
 			if rival.protection>.0:
 				nameplate+="   •   SHIELDED"
 			var label := pin+Vector2.UP*29. if charging else above+Vector2.UP*12.
+			if feedback:
+				var width := DISPLAY.get_string_size(nameplate,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+				occupied.append(Rect2(label-Vector2(width*.5+4.,20.),Vector2(width+8.,28.)))
 			var tint := IVORY if charging else rival.tint
 			tint.a *= smoothstep(68.,81.,label.y)
 			ui._text(nameplate,label,18,tint,true,true)
 		if not charging:
 			_chevron(ui,Vector2(above.x,maxf(above.y,10.)),rival.tint)
+	_sight(ui,c,camera,hero.kit,clear)
+	if feedback:
+		var opacity := smoothstep(.0,.1,hero.kit.confirmed_left)
+		ui._headshot_offset = _headshot(c,occupied,ui._headshot_offset)
+		var label := c+ui._headshot_offset
+		ui._text("HEADSHOT",label,17,Color(EMBER,opacity),true,true)
+		ui._trace.dim_under((label+FEEDBACK.get_center())/ui.size,FEEDBACK.size/ui.size)
+	elif ui._headshot_offset!=Vector2.ZERO:
+		ui._trace.dim_under()
+		ui._headshot_offset = Vector2.ZERO
 	if hidden>0:
 		var rush := urgency>.76
 		var foe := ui.session.actors[hidden] as Duel.Climber

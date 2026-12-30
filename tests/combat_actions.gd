@@ -61,6 +61,8 @@ func interrupt(loaded: int, frame: int, action: String):
 	await reset(loaded,action=="edge")
 	var kit := hero.kit
 	var label := "%s at tick %d with %d/10"%[action,frame,loaded]
+	var gear := world.rigs[0].armed.gear
+	var original := gear._mag
 	pad.press(KEY_R)
 	await ticks(frame)
 	expect(kit.loaded==loaded and kit.reserve==10 and kit.reload_left>.0,"no early transfer before "+label)
@@ -88,8 +90,7 @@ func interrupt(loaded: int, frame: int, action: String):
 			pad.mouse(MOUSE_BUTTON_LEFT,false)
 	var remaining := maxi(0,loaded-int(action=="fire"))
 	expect(kit.reload_left==.0 and kit.loaded==remaining and kit.reserve==10,"cancel "+label)
-	var gear := world.rigs[0].armed.gear
-	expect(gear._mag.transform.is_equal_approx(gear._tools[0].transform),"restore seated magazine on "+label)
+	expect(gear._mag==original and gear._mag.transform.is_equal_approx(gear._tools[0].transform),"restore original magazine on "+label)
 	hero.position = world.arena.spawn_points[0]+Vector3.UP*.04
 	hero.velocity = Vector3.ZERO
 	await ticks(12)
@@ -304,6 +305,27 @@ func pursuit():
 	expect(hero.dead and session.scores[1]==1 and session.damage[1]==100.,"finish with the same blade damage as the player")
 
 
+func brace():
+	await reset(30,true)
+	hero.protection = .0
+	var rig := world.rigs[0]
+	var chest: int = rig._bones.Chest
+	for side: float in [-1.,1.]:
+		var start := rig._frames[chest].basis.x.y
+		var lean := .0
+		for tick in 32:
+			var across := side*(1.-tick/15.5)
+			var point := rig.to_global(rig._frames[chest]*Vector3(across*.09,.0,-.13))
+			var hit := {"victim":0,"position":point,"zone":"torso","side":signf(across)}
+			session._gun_contact(1,hit,rig.global_basis.z,50./60.,"laser",.5)
+			await physics_frame
+			if tick==15:
+				lean = rig._frames[chest].basis.x.y-start
+		var finish := rig._frames[chest].basis.x.y-start
+		expect(lean*side<-.025 and finish*lean>.0,"hold the brace as the beam crosses the chest")
+		await ticks(26)
+
+
 func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -323,5 +345,6 @@ func play():
 	await airborne_draw()
 	await looking_up()
 	await pursuit()
+	await brace()
 	print("Live combat actions  %d checks  %d failures"%[checks,failures])
 	world.shutdown(int(failures>0))

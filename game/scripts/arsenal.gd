@@ -11,6 +11,12 @@ const EPS := .000001
 const RESPAWN := 3.
 const SHIELD := 2.
 const REACH := 2.5
+const HIT_TIME := .28
+const LIFT_TIME := .35
+const WINDUP_TIME := .12
+const EDGE: Array[Vector3] = [Vector3(0,-.026,-.1),Vector3(0,-.048,-.285),
+		Vector3(0,-.062,-.896),Vector3(0,-.047,-1.22),Vector3(0,-.019,-1.32),
+		Vector3(0,.026,-1.41),Vector3(0,.079,-1.47),Vector3(0,.17,-1.53)]
 var enabled := false
 var hp := 100.
 var weapon := Weapon.RIFLE
@@ -21,6 +27,7 @@ var loaded := CAPACITY
 var reserve := 90
 var reload_left := .0
 var reload_duration := .0
+var reloads := 0
 var charge := 1.
 var locked := false
 var aiming := false
@@ -47,12 +54,12 @@ var phase_time := .0
 var heavy := false
 var cut_sign := 1.
 var check_left := .0
-var blade_base := Vector3.INF
-var blade_tip := Vector3.INF
+var blade := PackedVector3Array()
 var struck := {}
 var stopped := false
 var hit_left := .0
 var hit_zone := ""
+var hit_kind := ""
 var hit_dir := Vector3.ZERO
 var hit_at := Vector3.INF
 var hit_side := 1.
@@ -94,6 +101,10 @@ func aim(down: bool):
 
 func wants_fire() -> bool:
 	return _held or _press
+
+
+func faces_cut(incoming: Vector3) -> bool:
+	return guarding and aim_dir.slide(Vector3.UP).normalized().dot(-incoming.slide(Vector3.UP).normalized())>=.5
 
 
 func reload():
@@ -166,6 +177,7 @@ func reload_contact(sound: String):
 		cues.append(sound)
 		return
 	reload_left = .0
+	reloads += 1
 	var transfer := mini(CAPACITY-loaded,reserve)
 	loaded += transfer
 	reserve -= transfer
@@ -257,6 +269,14 @@ func _cell(dt: float):
 		cues.append("laser_ready")
 
 
+func swing_time() -> float:
+	return .2 if heavy else .14
+
+
+func recovery_time() -> float:
+	return .45 if heavy else .24
+
+
 func _blade(dt: float):
 	if sword_phase==Phase.IDLE and _press:
 		sword_phase = Phase.READY
@@ -272,7 +292,7 @@ func _blade(dt: float):
 		_next_cut *= -1.
 	var left := dt
 	while left>EPS and sword_phase!=Phase.IDLE:
-		var duration: float = [.0,.35,.12,.2 if heavy else .14,.45 if heavy else .24][sword_phase]
+		var duration: float = [.0,LIFT_TIME,WINDUP_TIME,swing_time(),recovery_time()][sword_phase]
 		var advance := minf(duration-phase_time,left)
 		if sword_phase==Phase.ACTIVE:
 			sweep_start = (dt-left)/dt

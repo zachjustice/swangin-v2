@@ -21,8 +21,8 @@ var _supported := [false,false,false,false]
 var _shield := [.0,.0,.0,.0]
 var _events: Array[Contact] = []
 var _before: Array[Vector3] = []
-var _hilts := [Vector3.INF,Vector3.INF,Vector3.INF,Vector3.INF]
-var _tips := [Vector3.INF,Vector3.INF,Vector3.INF,Vector3.INF]
+var _edges: Array[PackedVector3Array] = [PackedVector3Array(),PackedVector3Array(),
+		PackedVector3Array(),PackedVector3Array()]
 var _step := .0
 var _at := INF
 var _ram_speeds := Vector2.ZERO
@@ -132,8 +132,7 @@ func _clear_combat():
 func _reset_life(i: int):
 	_history[i].clear()
 	_splash[i] = .0
-	_hilts[i] = Vector3.INF
-	_tips[i] = Vector3.INF
+	_edges[i] = PackedVector3Array()
 	for pair: Vector2i in _next_contact.keys():
 		if pair.x==i or pair.y==i:
 			_next_contact.erase(pair)
@@ -233,14 +232,29 @@ func resolve_combat():
 				_shoot(i,kit)
 		elif kit.sweep_start<INF and not kit.stopped:
 			_sweep(i,kit)
-		_hilts[i] = kit.blade_base
-		_tips[i] = kit.blade_tip
+		_edges[i] = kit.blade
 		_emit_cues(i)
 		for j in range(i+1,actors.size()):
 			if not actors[j].dead:
 				_ram(i,j)
 	_apply_contacts()
+	for i in rigs.size():
+		if not actors[i].dead and _kit(i).weapon==Arsenal.Weapon.SWORD:
+			var guard := _guard_ahead(i)
+			rigs[i].present_clash(rigs[guard] if guard>=0 else null)
 	_before = []
+
+
+func _guard_ahead(i: int) -> int:
+	var kit := _kit(i)
+	if kit.sword_phase!=Arsenal.Phase.ACTIVE or kit.stopped or not kit.struck.is_empty():
+		return -1
+	var from := actors[i].chest()
+	var hit := _trace(i,from,from+kit.aim_dir*Arsenal.REACH,1.)
+	if not hit.has("victim") or _protected(hit.victim,1.):
+		return -1
+	var span := actors[hit.victim].chest()-from
+	return hit.victim if _kit(hit.victim).faces_cut(span) and span.length()<=Arsenal.REACH else -1
 
 
 func _emit_cues(i: int):
@@ -342,55 +356,62 @@ func _line(i: int, origin: Vector3, eye: Vector3, muzzle: Vector3, ray: Vector3,
 
 
 func _sweep(i: int, kit: Arsenal):
-	var a := actors[i]
-	var span := a.chest()-_before[i]
-	var hilt := kit.blade_base
-	var tip := kit.blade_tip
-	if not hilt.is_finite() or not tip.is_finite():
-		hilt = a.chest()+kit.aim_dir*.48
-		tip = a.chest()+kit.aim_dir*Arsenal.REACH
-	var last_hilt: Vector3 = _hilts[i] if _hilts[i].is_finite() else hilt-span
-	var last_tip: Vector3 = _tips[i] if _tips[i].is_finite() else tip-span
-	var travel := maxf(last_hilt.distance_to(hilt),last_tip.distance_to(tip))
+	var origin := actors[i].chest()
+	var blade := kit.blade
+	if blade.is_empty():
+		blade = PackedVector3Array([origin+kit.aim_dir*.48,origin+kit.aim_dir*Arsenal.REACH])
+	var last := _edges[i]
+	if last.size()!=blade.size():
+		last = Transform3D(Basis.IDENTITY,_before[i]-origin)*blade
+	var travel := maxf(last[0].distance_to(blade[0]),last[-1].distance_to(blade[-1]))
 	var steps := maxi(1,ceili((travel+_step*Actor.SPEED_LIMIT)/.055))
-	var prior := last_tip
+	var prior := last[-1]
 	for sample in range(steps+1):
 		var f := lerpf(kit.sweep_start,kit.sweep_end,float(sample)/steps)
 		var center := _paths[i].at(f)
-		var slide := center-_before[i].lerp(a.chest(),f)
-		var start := last_hilt.lerp(hilt,f)+slide
-		var end := center+(last_tip.lerp(tip,f)+slide-center).limit_length(Arsenal.REACH)
-		var path := end-start
+		var pivot := _before[i].lerp(origin,f)
+		var start := center+(last[0].lerp(blade[0],f)-pivot).limit_length(Arsenal.REACH)
 		var wall := cover(center,start)
-		if not wall:
+		for k in range(1,blade.size()):
+			if wall:
+				break
+			var end := center+(last[k].lerp(blade[k],f)-pivot).limit_length(Arsenal.REACH)
 			wall = cover(start,end)
-		if not wall and sample>0:
-			wall = cover(prior,end)
-		prior = end
-		var limit := path.length()
-		if wall:
-			limit = clampf((wall.position-start).dot(path.normalized()),.0,limit)
-		for j in actors.size():
-			if j==i or actors[j].dead or kit.struck.has(j):
-				continue
-			var offset := actors[j].chest()-_paths[j].at(f)
-			var boxes := _boxes[j]
-			var t := boxes.trace(start+offset,path.normalized(),limit,.038)
-			if t==INF:
-				continue
-			var point := start+path.normalized()*t
-			if cover(center,point):
-				continue
-			kit.struck[j] = true
-			var dir := center.direction_to(actors[j].chest()-offset)
-			var event := Contact.new(i,j,f,70. if kit.heavy else 40.,dir,point,boxes.zone,"sword")
-			event.side = boxes.side
-			_events.append(event)
+			if k==blade.size()-1:
+				if not wall and sample>0:
+					wall = cover(prior,end)
+				prior = end
+			if wall:
+				end = Geometry3D.get_closest_point_to_segment(wall.position,start,end)
+			_cut_segment(i,kit,center,start,end,f)
+			start = end
 		if wall:
 			kit.stopped = true
 			kit.check_left = .075
 			_surface(i,wall,false)
 			return
+
+
+func _cut_segment(i: int, kit: Arsenal, center: Vector3, start: Vector3, end: Vector3, f: float):
+	var limit := start.distance_to(end)
+	var ray := start.direction_to(end)
+	for j in actors.size():
+		if j==i or actors[j].dead or kit.struck.has(j):
+			continue
+		var location := _paths[j].at(f)
+		var offset := actors[j].chest()-location
+		var boxes := _boxes[j]
+		var t := boxes.trace(start+offset,ray,limit,.038)
+		if t==INF:
+			continue
+		var point := start+ray*t
+		if cover(center,point):
+			continue
+		kit.struck[j] = true
+		var dir := center.direction_to(location)
+		var event := Contact.new(i,j,f,70. if kit.heavy else 40.,dir,point,boxes.zone,"sword")
+		event.side = boxes.side
+		_events.append(event)
 
 
 static func ram_damage(speed: float) -> float:
@@ -543,10 +564,11 @@ func _hurt(event: Contact):
 	var source := _kit(w)
 	if event.kind=="sword":
 		source.check_left = .075
-		var front := kit.aim_dir.slide(Vector3.UP).normalized()
-		if kit.guarding and kit.guard_from<=_step*event.time+Arsenal.EPS and (
-				front.dot(-event.direction.slide(Vector3.UP).normalized())>=.5):
-			cue.emit(w,"guard",event.point,event.direction)
+		if kit.faces_cut(event.direction) and kit.guard_from<=_step*event.time+Arsenal.EPS:
+			var at := event.point
+			if not rigs.is_empty():
+				at = rigs[v].parry(rigs[w],event.direction)
+			cue.emit(w,"guard",at,event.direction)
 			return
 	var removed := minf(event.amount,kit.hp)
 	kit.hp -= removed
@@ -564,8 +586,9 @@ func _hurt(event: Contact):
 		kit.hit_at += _paths[v].end-_paths[v].at(event.time)
 	kit.hit_dir = event.direction
 	kit.hit_zone = event.zone
+	kit.hit_kind = event.kind
 	kit.hit_side = event.side
-	kit.hit_left = .28
+	kit.hit_left = Arsenal.HIT_TIME
 	kit.hit_power = clampf(.22+removed/88.,.22,1.)
 	source.confirmed_left = .18
 	source.headshot = event.zone=="head" and event.kind in ["rifle","laser"]

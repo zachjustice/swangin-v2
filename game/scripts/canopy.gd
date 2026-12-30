@@ -113,7 +113,7 @@ func _ready():
 		sounds.setup(session,camera)
 		combat_effects = CombatEffects.new()
 		add_child(combat_effects)
-		combat_effects.setup(session,rigs)
+		combat_effects.setup(session)
 	_capture(false)
 	_apply_settings()
 	if arena.practice or arena is Violet:
