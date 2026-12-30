@@ -68,10 +68,12 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 		var alignment := flat.normalized().dot(bearing)
 		if span.y<2.5 or (not high and (alignment<.23 or across<2.)):
 			continue
-		if p.hooked and p.anchor.distance_to(hint)<3.:
+		if p.holds(hint,3.):
 			continue
 		var elevation := -span.y if nearby else absf(span.y-11.)
 		var score := (1.-alignment)*bearing_weight+absf(across-reach)+elevation*.6
+		if duel._grove.solo and p.grounded and not p.hooked and not nearby and not high:
+			score -= maxf(.0,.2-absf(flat.normalized().cross(bearing).y))*60.
 		if span.length()>turn_reach:
 			score += 26.
 		if high:
@@ -185,13 +187,13 @@ func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull,
 
 
 func recover(duel) -> Vector3:
-	var p: Actor = duel.player
+	var p: Climber = duel.player
 	var origin := p.chest()
 	var best := INF
 	var choice := Vector3.INF
 	for hint: Vector3 in duel._grove.anchors:
 		var span := hint-origin
-		if span.y<3. or (p.hooked and hint.distance_to(p.anchor)<2.):
+		if span.y<3. or p.holds(hint,2.):
 			continue
 		var score := span.slide(Vector3.UP).length()+absf(span.y-13.)*.33
 		score += maxf(.0,6.-hint.y)*1.5
@@ -215,7 +217,7 @@ func recover(duel) -> Vector3:
 
 
 func _probe(duel, bearing: Vector3, pitches: Array, angles: Array, limit := 1) -> Array[Grip]:
-	var p: Actor = duel.player
+	var p: Climber = duel.player
 	var origin := p.chest()
 	var grips: Array[Grip] = []
 	for pitch: float in pitches:
@@ -226,7 +228,7 @@ func _probe(duel, bearing: Vector3, pitches: Array, angles: Array, limit := 1) -
 			if not hit or hit.shape!=0 or not hit.collider.has_meta(&"bark"):
 				continue
 			var point: Vector3 = hit.position
-			if point.y<maxf(duel.MIN_GRIP_Y,origin.y+3.) or (p.hooked and p.anchor.distance_to(point)<3.):
+			if point.y<maxf(duel.MIN_GRIP_Y,origin.y+3.) or p.holds(point,3.):
 				continue
 			if not p.test_move(p.global_transform,(point-origin).limit_length(4.)):
 				grips.append(Grip.new(point,grips.size()))

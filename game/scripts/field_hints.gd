@@ -98,7 +98,10 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 
 func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 	if grip.mode==Grip.WALL:
-		_hint(x-100,y,"LS" if pad else "WASD","CLIMB",1.,MINT)
+		if grip.blocked:
+			_hint(x-100,y,"LS" if pad else "A D","MOVE SIDEWAYS",1.,MINT)
+		else:
+			_hint(x-100,y,"LS" if pad else "WASD","CLIMB",1.,MINT)
 		_hint(x+90,y,_key("jump",pad),"JUMP OFF",1.)
 	elif grip.mode==Grip.LEDGE:
 		if grip.blocked:
@@ -114,6 +117,16 @@ func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 
 func _swing_hint(c: Vector2,bottom: float,pad: bool):
 	var p := session.player as Duel.Climber
+	if session._grove.solo and session.quick_hook and p.hooked and session.quick_key==KEY_F and session._climb_to>p.position.y:
+		_hint(c.x,bottom,_grip_label(pad),"HOLD TO CLIMB",1.,MINT)
+		return
+	if session._grove.solo and session.aim_help and session.quick_hook and p.hooked and (
+			not session.free_look and not session.next_grip.is_finite() and p.hang_time>.7):
+		var center := session._grove.spawn_points[0].lerp(session._grove.spawn_points[1],.5)
+		var away := (p.position-center).slide(Vector3.UP)
+		if away.length()>34. and away.dot(-get_viewport().get_camera_3d().basis.z)>10.:
+			_hint(c.x,bottom,_key("free_look",true) if pad else "C","LOOK BACK INTO THE TREE",1.,MINT)
+			return
 	if session.quick_miss>.0:
 		var alpha := smoothstep(.0,.16,session.quick_miss)
 		_text("NO CLEAR GRIP" if session._grove.practice else "NO CLEAR BRANCH",Vector2(c.x,bottom),21,Color(EMBER,alpha),true,true)
@@ -159,26 +172,37 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 func _practice_hint(x: float, y: float, pad: bool, p: Duel.Climber):
 	if p.hooked:
 		var rising := p.in_window()
-		if Canyon.approaching_pad(p):
+		if not session._grove.solo and Canyon.approaching_pad(p):
 			var jump := "JUMP TO PAD" if rising else "JUMP TO PAD ON THE RISE"
 			_hint(x,y,_key("jump",pad),jump,1.,EMBER if rising else IVORY)
 			return
 		var key := _grip_label(pad)
 		var action_text := "RELEASE TO COAST" if rising else "HOLD TO SWING"
-		if pad and rising:
-			_hint(x,y,key,"RELEASE & PRESS FOR NEXT BLOCK",1.,MINT)
+		if session._grove.solo and session.elapsed>7.:
+			return
+		var next := session.next_grip.is_finite() or not session.aim_help
+		if session._grove.solo and session.quick_hook and next and (rising or p.hang_time>1.):
+			_hint(x-111,y,key,"KEEP HOLDING",1.)
+			var change := "TILT FOR NEXT GRIP" if pad else "TAP FOR NEXT GRIP"
+			_hint(x+115,y,"LS" if pad else "W",change if rising else "ON THE RISE",1.,MINT)
+		elif pad and rising and not session.quick_hook:
+			_hint(x,y,key,"RELEASE & PRESS FOR NEXT GRIP",1.,MINT)
+		elif session._grove.solo and session.quick_hook and session.aim_help and not session.next_grip.is_finite():
+			_hint(x,y,key,action_text,1.,EMBER if rising else IVORY)
 		elif session.quick_hook and not pad and (rising or p.hang_time>1.):
 			var transfer := "TAP FOR NEXT GRIP" if rising else "TAP ON THE RISE"
 			_hint(x-117,y,key,action_text,1.,EMBER if rising else IVORY)
 			_hint(x+126,y,"W",transfer,1.,MINT if rising else IVORY)
 		else:
 			_hint(x,y,key,action_text,1.,EMBER if rising else IVORY)
+	elif session._grove.solo and session.elapsed>7.:
+		return
 	elif not p.grounded and p.air_time>.18:
 		var dive := _key("dive",pad)
 		var brake := _key("brake",pad)
 		_hint(x-85,y,dive,"HOLD TO DIVE",1.,EMBER if p.diving else IVORY)
 		_hint(x+98,y,brake,"BRAKE",1.,MINT if p.air_braking else IVORY)
-	elif p.grounded and Canyon.facing_out(p.position,-get_viewport().get_camera_3d().basis.z):
+	elif not session._grove.solo and p.grounded and Canyon.facing_out(p.position,-get_viewport().get_camera_3d().basis.z):
 		_hint(x,y,_key("free_look",true) if pad else "C","TURN TO SWING BACK",1.,MINT)
 	elif pad:
 		_hint(x-99,y,_key("grapple",pad),"HOLD TO SWING",1.,MINT)

@@ -41,7 +41,34 @@ static func _manual_return(lens: CameraRig, origin: Vector3, desired: Vector3, f
 	return _place_arm(lens,origin,arm,room,forecast,dt)
 
 
-static func _low_shot(lens: CameraRig, origin: Vector3, desired: Vector3, future: Vector3, dt: float,tilt: float) -> Vector3:
+static func _descent(lens: CameraRig, origin: Vector3, want: Vector3, velocity: Vector3) -> Vector3:
+	var fall := velocity*.296
+	fall *= lens._sweep(origin-Vector3.UP*.63,fall)
+	if fall.length_squared()<4.:
+		return Vector3.ZERO
+	var prev := (lens.position-origin).normalized() if lens._arc==Vector3.ZERO else lens._arc
+	var best := -INF
+	var choice := Vector3.ZERO
+	for j: int in [0,-1,1,-2,2,-3,3,-4,4,-5,5,-6,6,-7,7]:
+		var direction := want.rotated(Vector3.UP,float(j)*.307)
+		var alignment := .74*want.dot(direction)+1.17*prev.dot(direction)
+		if alignment+4.7<=best:
+			continue
+		var span := 4.7
+		for r: float in [.72,1.22,1.83,2.51,3.18,3.89,4.65]:
+			if lens._sweep(origin+direction*r,fall)<1.:
+				span = r
+				break
+		if j==0 and span>=4.7:
+			return Vector3.ZERO
+		if span+alignment>best and lens._sweep(origin,direction*minf(4.7,span))>=1.:
+			best = span+alignment
+			choice = direction
+	return choice
+
+
+static func _low_shot(lens: CameraRig, origin: Vector3, desired: Vector3, future: Vector3,
+		dt: float, tilt: float, descent := Vector3.ZERO) -> Vector3:
 	var want := desired.normalized()
 	var prev := lens._arc
 	if prev==Vector3.ZERO:
@@ -52,7 +79,7 @@ static func _low_shot(lens: CameraRig, origin: Vector3, desired: Vector3, future
 		ahead += move.normalized()*lens._probe(origin,move)
 	var shift := lens.session.player.velocity.length()*.119
 	var soon := origin.lerp(ahead,minf(1.,shift/maxf(.01,origin.distance_to(ahead))))
-	var choice := lens._find_arc(origin,desired,prev,soon,ahead)
+	var choice := lens._find_arc(origin,desired,prev,soon,ahead) if descent==Vector3.ZERO else descent
 	var steer := lens._follow_arc(origin,prev,choice,want,soon,dt)
 	if lens._manual:
 		return _manual_return(lens,origin,desired,future,steer,dt)
@@ -87,6 +114,8 @@ static func _low_shot(lens: CameraRig, origin: Vector3, desired: Vector3, future
 	var lateral := clampf(wrapf(atan2(desired.x,desired.z)-lens.yaw,-PI,PI),-.42,.42)
 	var vertical := clampf(lens.pitch+tilt+asin(clampf(want.y,-1.,1.)),-.17,.26)
 	var align := wrapf(angle-lateral-lens.yaw,-PI,PI)
+	if lens._deflected:
+		align -= clampf(align*.58,-.39,.39)
 	lens._offset = Vector2(align,vertical-lens.pitch-asin(clampf(adjusted.y,-1.,1.)))
 	lens.distance = minf(room,eased)
 	lens.hero_occlusion = 1.-smoothstep(1.14,2.36,lens.distance)
@@ -165,7 +194,8 @@ static func _above_lip(lens: CameraRig, origin: Vector3, dt: float) -> Vector3:
 	var side := move_toward(view.x.dot(lens.position-origin),.0,dt*16.)/reach
 	for i in range(4,27):
 		var arm := view*Vector3(side,.04*i,1.).normalized()*reach
-		if lens._sweep(origin+rise,arm-rise)==1. and not lens.session._view_ray(origin+arm,origin+Vector3.UP*.40):
+		var focus := origin if lens.session._grove.solo else origin+Vector3.UP*.40
+		if lens._sweep(origin+rise,arm-rise)==1. and not lens.session._view_ray(origin+arm,focus):
 			lens.distance = reach
 			lens.hero_occlusion = 1.-smoothstep(1.14,2.36,lens.distance)
 			lens.hero_visible = lens.hero_occlusion<.999
@@ -222,6 +252,13 @@ static func resolve(lens: CameraRig, origin: Vector3, dest: Vector3, velocity: V
 				remaining = arm.length()
 				break
 	var edge := lens._framing_ledge()
+	if lens._manual and lens.session._grove.solo and not lens.session.free_look and lens._overhead<.01:
+		var room := minf(remaining,forecast)
+		if turn!=Vector2.ZERO and lens._arc!=Vector3.ZERO:
+			room = minf(forecast,lens.distance+.22)
+		if room<MIN_AUTO_ARM and (turn==Vector2.ZERO or lens._on_line):
+			lens._manual = false
+			lens._deflected = lens._on_line
 	if lens._manual:
 		var low := arm.y<1.02 and lens.distance<=MIN_AUTO_ARM
 		var reach := MIN_AUTO_ARM + (30.*dt if lens._arc!=Vector3.ZERO else .0)
@@ -274,12 +311,16 @@ static func resolve(lens: CameraRig, origin: Vector3, dest: Vector3, velocity: V
 		room = minf(remaining,forecast)
 	var height := lens.session._grove.spawn_points[lens.session.nearest_pad].y
 	var high_line := origin.y>height+1.81 and (velocity.y>2. or lens.session.player.hooked)
-	var near_fork := edge or rising or (not lens.session.player.grounded and (origin.y<height-.24 or high_line))
-	if lens._arc!=Vector3.ZERO or (near_fork and room<3.65) or (lens._on_line and arm.y>-.7 and
+	var descent := Vector3.ZERO
+	if lens.session._grove.solo and not lens._on_line and not lens.session.player.grounded and velocity.y< -19.:
+		descent = _descent(lens,origin,arm.normalized(),velocity)
+	var near_fork := lens.session._grove.solo or edge or rising or (not lens.session.player.grounded and (origin.y<height-.24 or high_line))
+	var clearance := lerpf(3.65,2.88,lens._overhang)
+	if descent!=Vector3.ZERO or lens._arc!=Vector3.ZERO or (near_fork and room<clearance) or (lens._on_line and arm.y>-.7 and
 			not lens.session.player.grounded and lens._masks_head(origin,arm)):
 		lens._swing_side = .0
 		lens._clear_hold = .0
-		return _low_shot(lens,origin,arm,future,dt,tilt)
+		return _low_shot(lens,origin,arm,future,dt,tilt,descent)
 	var low := arm
 	arm = lens._slip(origin,arm,future,room,dt)
 	var length := maxf(.01,arm.length())
@@ -329,8 +370,9 @@ static func _manual_slide(lens: CameraRig, origin: Vector3, arm: Vector3, reach:
 		var shift := view*local.normalized()*reach
 		if lens._travel(origin,shift)>=shift.length():
 			return shift
+		var focus := origin if lens.session._grove.solo else origin+Vector3.UP*.65
 		if shift.y>.0 and lens._sweep(origin,rise)==1. and lens._sweep(origin+rise,shift-rise)==1. and not lens.session._view_ray(
-				origin+shift,origin+Vector3.UP*.65):
+				origin+shift,focus):
 			return shift
 	return Vector3.ZERO
 
@@ -338,7 +380,8 @@ static func _manual_slide(lens: CameraRig, origin: Vector3, arm: Vector3, reach:
 static func _place_arm(lens: CameraRig, origin: Vector3,arm: Vector3,remaining: float,forecast: float,dt: float,
 		dropping := lens._manual_drop()) -> Vector3:
 	var length := maxf(.01,arm.length())
-	var target := maxf(1.5 if lens._manual and not lens._framing_ledge() else MIN_AUTO_ARM,forecast)
+	var allow_close := lens._manual and not lens._framing_ledge() and not (lens._on_line and lens.session._grove.solo)
+	var target := maxf(1.5 if allow_close else MIN_AUTO_ARM,forecast)
 	if lens.weapon_aim() and forecast<1.45 and lens._manual:
 		target = maxf(.2,forecast)
 	var speed := 30. if lens._manual or lens._dropping_past_edge(length) else 21.

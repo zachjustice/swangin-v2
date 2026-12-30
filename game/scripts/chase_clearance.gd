@@ -14,6 +14,7 @@ var hero_occlusion := 0.
 var auto_pan := true
 var _manual := false
 var _overhead := .0
+var _overhang := .0
 var _bank := 0.
 var _fall_room := .0
 var _reset := false
@@ -32,6 +33,7 @@ var _arc := Vector3.ZERO
 var _grip_bias := Vector2.ZERO
 var _perch_arm := Vector3.ZERO
 var _sliding := false
+var _deflected := false
 
 
 func refresh_shelters():
@@ -47,6 +49,7 @@ func refresh_shelters():
 
 func _clear_detour():
 	_sliding = false
+	_deflected = false
 	_arc = Vector3.ZERO
 	_grip_bias = Vector2.ZERO
 	_perch_arm = Vector3.ZERO
@@ -95,7 +98,8 @@ func _travel(origin: Vector3, arm: Vector3) -> float:
 	if hit*length<rail and length>3. and arm.y>.54 and not _manual_drop() and (
 			session.player.grounded or basis.z.dot(arm)>.0):
 		var rise := Vector3.UP*(1.02 if edge else .775)
-		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1.:
+		if _sweep(origin,rise)==1. and _sweep(origin+rise,arm-rise)==1. and (
+				not session._grove.solo or not session._view_ray(origin+arm,origin)):
 			return length
 	return maxf(.0,hit*length-(.076 if hit<1. else .0))
 
@@ -251,27 +255,43 @@ func _find_arc(origin: Vector3,desired: Vector3,prev: Vector3,soon: Vector3,ahea
 	var best := -INF
 	var choice := want
 	var direction := atan2(prev.x,prev.z)
+	var clearance := 3.3 if _deflected else 3.61
+	var wide_swing := false
+	var wrapped := false
 	var hook := Vector3.ZERO
 	if session.player.hooked:
+		if session._grove.solo and not _manual:
+			var runner := session.player as Duel.Climber
+			wide_swing = runner.rope_length+runner.bends.fixed>5.
+			wrapped = wide_swing and not _deflected and not runner.bends.points.is_empty()
 		hook = session.player.anchor-origin
 		hook.y *= .4
 		hook = hook.normalized()*(1.-smoothstep(4.65,7.45,session.player.rope_length))*1.6
+	var hand := origin.move_toward(session.player.anchor,.81) if wrapped else origin
+	var slopes := [.12,-.48,.68] if wrapped else [.12,-.48]
 	for j: int in [0,-1,1,-2,2,-3,3,-4,4,5]:
 		var look := direction+TAU*.1*j
 		var side := Vector3(sin(look),.0,cos(look))
-		for h: float in [.12,-.48]:
+		for h: float in slopes:
 			var ray := (side+Vector3.UP*h).normalized()
 			var arm := ray*4.82
-			var aim := 1.05*ray.dot(prev)+.77*ray.dot(want)-ray.dot(hook)
-			if aim+3.84+2.91*3.61<=best:
+			var facing := ray.dot(want)
+			var aim := 1.05*ray.dot(prev)+.77*facing-ray.dot(hook)
+			if _deflected:
+				aim = 1.36*ray.dot(prev)+5.6*facing
+			elif wide_swing:
+				aim += 2.*minf(.0,facing-.35)
+			if aim+clearance+.23+2.91*clearance<=best:
 				continue
 			var space := _probe(origin,arm)
 			if space<1.32:
 				continue
 			var next := _probe(ahead,arm) if ahead!=origin else space
 			var mid := _probe(soon,arm) if soon!=ahead else next
-			var score := minf(3.84,space)+1.46*minf(3.61,next)+1.45*minf(3.61,mid)
+			var score := minf(clearance+.23,space)+1.46*minf(clearance,next)+1.45*minf(clearance,mid)
 			score += aim
+			if wrapped and score>best and session._view_ray(origin+ray*minf(4.7,space),hand):
+				score -= 1.75
 			if score>best and _cuts_deck(origin,ahead,ray):
 				score -= 3.7
 			if score>best and h>0. and _masks_head(origin,ray*minf(4.7,space)):
@@ -279,7 +299,7 @@ func _find_arc(origin: Vector3,desired: Vector3,prev: Vector3,soon: Vector3,ahea
 			if score>best:
 				best = score
 				choice = ray
-	var returning := hook.length_squared()<.36 and (prev.dot(want)>.68 or prev.dot(want)<-.5)
+	var returning := _deflected or (hook.length_squared()<.36 and (prev.dot(want)>.68 or prev.dot(want)<-.5))
 	if (returning and _probe(origin,desired)>3.9 and not _masks_head(origin,desired) and
 			_probe(ahead,desired)>3.6 and _probe(soon,desired)>3.6 and not _cuts_deck(origin,ahead,want)):
 		var delta := wrapf(atan2(want.x,want.z)-direction,-PI,PI)
@@ -303,6 +323,8 @@ func _follow_arc(origin: Vector3,prev: Vector3,choice: Vector3,want: Vector3,
 		var across := absf(_offset.x)
 		if jump>1.4 and across>.25 and across<1.8:
 			var lateral := prev.rotated(Vector3.UP,signf(_offset.x)*4.83*dt)
+			if session._grove.solo and _on_line and prev.y>-.5 and _probe(soon,lateral*eye)<2.:
+				lateral = (prev-Vector3.UP*dt*6.5).normalized()
 			if _sweep(origin,lateral*eye)>=1.:
 				return lateral
 		if _sweep(soon,prev*eye)>=1.:
@@ -332,6 +354,10 @@ func _follow_arc(origin: Vector3,prev: Vector3,choice: Vector3,want: Vector3,
 			if score>rank:
 				adjusted = candidate
 				rank = score
+	if _on_line and not _manual and session._grove.solo and absf(adjusted.y)>.8:
+		var level := adjusted.slide(Vector3.UP).normalized()*.6+Vector3.UP*signf(adjusted.y)*.8
+		if level.is_normalized() and _probe(origin,level*eye)>3.18:
+			adjusted = level
 	return adjusted
 
 

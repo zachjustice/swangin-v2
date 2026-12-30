@@ -30,6 +30,8 @@ var clear_view: Array[bool] = [true,true,true,true]
 var quick_hook := false
 var quick_key := KEY_NONE
 var quick_miss := .0
+var next_grip := Vector3.INF
+var _next_update := .0
 var _local_move := Vector3.ZERO
 var _quick_pending := KEY_NONE
 var _tap_direction := KEY_NONE
@@ -240,7 +242,7 @@ func grip_ready() -> bool:
 
 func grip_available() -> bool:
 	return (state==ACTIVE and intro<=.0 and can_grapple and not player.dead
-		and (not player.hooked or player.anchor.distance_to(aim_point)>.8))
+		and not (player as Climber).holds(aim_point,.8))
 
 
 func grip_radius() -> float:
@@ -258,6 +260,9 @@ func recenter_goal() -> Vector3:
 		grip_blocked = player.grounded and not finding_grip()
 		if finding_grip():
 			return grip_goal()
+	if _grove.solo:
+		var center := _grove.spawn_points[0].lerp(_grove.spawn_points[1],.5)
+		return center+Vector3.UP*10.
 	if _grove.practice:
 		return Vector3(0.,16.,-60. if player.position.z>=.0 else 60.)
 	var fork := _grove.spawn_points[2]
@@ -364,6 +369,7 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 		return
 	cancel_grip()
 	quick_key = key
+	_next_update = .0
 	quick_miss = .0
 	quick_hook = true
 	_climb_to = minf(point.y-3.5,.5) if key==KEY_F else -INF

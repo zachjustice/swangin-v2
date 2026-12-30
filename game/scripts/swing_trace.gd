@@ -125,7 +125,7 @@ func update_path(run: Duel):
 	returning = turn>0
 	segment_count = turn if returning else points.size()-1
 	hit_normal = Vector3.ZERO if returning else flight.normal
-	blocked = hit_normal!=Vector3.ZERO and hit_normal.y<cos(hero.floor_max_angle)
+	blocked = hit_normal!=Vector3.ZERO and hit_normal.y<cos(hero.floor_max_angle) and not flight.climbable
 	if release_marker:
 		release_marker.visible = hero.hooked and _preview(run,flight)
 	var bounds := AABB(points[0],Vector3.ZERO)
@@ -147,13 +147,22 @@ func update_path(run: Duel):
 		_rope_turn()
 	marks.resize(MARK_SLOTS)
 	_ink.set_shader_parameter("marks",marks)
+	_ink.set_shader_parameter("solo",run._grove.solo)
 	_ink.set_shader_parameter("returning",returning)
 	custom_aabb = bounds.grow(1.)
 	points.resize(SwingPath.MAX_STEPS+1)
 	_ink.set_shader_parameter("path",points)
 	_ink.set_shader_parameter("segments",segment_count)
 	_ink.set_shader_parameter("blocked",blocked)
-	_ink.set_shader_parameter("contact",hit_normal!=Vector3.ZERO)
+	_ink.set_shader_parameter("climbable",flight.climbable and not returning)
+	var contact := hit_normal!=Vector3.ZERO
+	if contact and run._grove.solo and run.next_grip.is_finite():
+		var camera := run._camera
+		var tip := points[segment_count]
+		if camera.is_position_in_frustum(tip) and camera.is_position_in_frustum(run.next_grip):
+			var gap := camera.unproject_position(run.next_grip).distance_to(camera.unproject_position(tip))
+			contact = gap>22.+camera.get_viewport().get_visible_rect().size.y*.028
+	_ink.set_shader_parameter("contact",contact)
 	_ink.set_shader_parameter("fade_steps",maxf(flight.steps,1.5/SwingPath.INTERVAL))
 	show()
 
@@ -165,7 +174,7 @@ func _preview(run: Duel, held: SwingPath.Forecast) -> bool:
 	if not path.contact_tick:
 		return false
 	var at := path.points[-1]
-	var impact := path.normal.y<cos(hero.floor_max_angle)
+	var impact := path.normal.y<cos(hero.floor_max_angle) and not path.climbable
 	var radius := .023 if impact else .017
 	if not _clear_mark(run,held,at,radius):
 		return false
@@ -210,7 +219,7 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 		last = sample
 	for i in range(1,run.actors.size()):
 		var other := run.actors[i].chest()
-		if run.actors[i].dead or camera.is_position_behind(other):
+		if not run.actors[i].visible or run.actors[i].dead or camera.is_position_behind(other):
 			continue
 		var chest := camera.unproject_position(other)
 		var span := chest.distance_to(camera.unproject_position(other+camera.global_basis.x))

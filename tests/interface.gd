@@ -151,6 +151,26 @@ func violet():
 	check(ssr==game.display.environment.ssr_enabled and quality==game.book.quality,"restore the graphics profile")
 
 
+func sunreach():
+	click(game.hud._items.find("sunreach"))
+	await shot("sunreach",Page.PLAY,38)
+	check(game.arena is Canopy.Sunreach and not game.session.actors[1].visible,"start alone on the south limb")
+	pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
+	pad.press(KEY_W)
+	await shot("sunreach-transfer",Page.PLAY,96)
+	check(game.session.player.hooked and game.session.next_grip.is_finite(),"show the second grip")
+	pad.press(KEY_ESCAPE)
+	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
+	await shot("sunreach-pause",Page.PAUSE)
+	click(game.hud._items.find("guide"))
+	await shot("sunreach-guide",Page.GUIDE)
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	click(game.hud._items.find("home"))
+	await shot("sunreach-return",Page.TITLE,28)
+	check(not game.arena.solo and not paused,"return from Sunreach")
+
+
 func combat():
 	game.start(false)
 	for pilot in game.session._brains:
@@ -464,6 +484,7 @@ func inspect():
 		await title()
 		await canyon()
 		await violet()
+		await sunreach()
 		if current or size in SIZES:
 			await tour(size==sizes[0])
 		else:

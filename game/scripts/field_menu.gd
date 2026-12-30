@@ -97,11 +97,11 @@ static func title(ui: Canvas):
 	var center := Vector2(ui.size.x*.25,ui.size.y*.5)
 	_wordmark(ui,"CANOPY",center+Vector2(0,-143),117)
 	_wordmark(ui,"ADVENTURE",center+Vector2(0,-71),76)
-	var labels := ["THREE OAKS  ·  ARENA","HIGH CANYON  ·  PRACTICE","VIOLET REACH  ·  ARENA",
+	var labels := ["THREE OAKS  ·  ARENA","HIGH CANYON  ·  PRACTICE","VIOLET REACH  ·  ARENA","SUNREACH  ·  SOLO",
 			"HOW TO PLAY","SETTINGS","QUIT"]
 	for i in labels.size():
-		var p := center+Vector2(-139,-7+50*i)
-		_row(ui,labels[i],p,292,"",27,48.)
+		var p := center+Vector2(-139,-16+45*i)
+		_row(ui,labels[i],p,292,"",27,45.)
 	_animal_picker(ui)
 	if ui.book.knockouts:
 		var record := "%d  KOs       %d  WINS       %d  BEST STREAK"%[ui.book.knockouts,ui.book.wins,ui.book.best]
@@ -130,7 +130,9 @@ static func guide(ui: Canvas):
 	var rule := "Most KOs leads." if target==0 else "First to %d KOs wins."%target
 	ui._text("How to play",c+Vector2(0,-278),46,IVORY,true,false,HEADLINE)
 	var intro := rule+" Start with 100 HP. Health and ammunition reset when you respawn."
-	if ui.session._grove.practice:
+	if ui.session._grove.solo:
+		intro = "Run the limbs of Sunreach. Swing through the hollow or head past the leaves and turn back."
+	elif ui.session._grove.practice:
 		intro = "Chain the hanging blocks or run up a canyon wall. Hold forward to climb over the rim."
 	ui._text(intro,c+Vector2(0,-232),22,IVORY,true,false,TYPE)
 	var weapons := _pair(keys,"rifle","laser",pad)+"  /  "+keys.name_for("sword",pad).to_upper()
@@ -181,10 +183,28 @@ static func guide(ui: Canvas):
 			["C  /  "+keys.name_for("free_look"),"Tap C to recenter. Hold free look to turn."],
 			["C + 1  /  2  /  3","Choose a swing camera."]
 		])
-	_guide_column(ui,c+Vector2(-576,-184),"COMBAT",combat)
+	if ui.session._grove.solo:
+		if pad:
+			motion[9][1] = "Aim at the wood or turn to look back."
+		_guide_column(ui,c+Vector2(-576,-184),"SUNREACH",[
+			["THE FORK","Start on the broad limb facing the gap."],
+			["MINT BRACKETS","Hold the grapple to catch that spot."],
+			["ON THE RISE","Watch the rope turn amber as you rise."],
+			["TRANSFER","Tilt again while holding RB." if pad else "Keep "+keys.name_for("quick_cast").to_upper()+" held and tap W again."],
+			["LAND RUNNING","Steer along the grain as you touch down."],
+			["CLIMB","Reel in below a high limb."],
+			["GOLD CHEVRONS","Catch the bark and climb."],
+			["TURN BACK","Look through the crown for an opening."],
+			["BELOW THE TREE","Aim up and recast before the clouds."],
+			[("HOLD " if pad else "")+reset,"Return to the starting limb."]
+		])
+	else:
+		_guide_column(ui,c+Vector2(-576,-184),"COMBAT",combat)
 	_guide_column(ui,c+Vector2(18,-184),"MOVEMENT",motion)
 	var tip := "Aim behind you on a swing to shoot without steering. The mint brackets mark a grip."
-	if ui.session._grove.practice:
+	if ui.session._grove.solo:
+		tip = "Press "+grip+" toward visible wood. Any solid branch can take a grapple."
+	elif ui.session._grove.practice:
 		tip = "Release "+grip+" on the rise. Press it again to catch the next block."
 	ui._text(tip,c+Vector2(0,239),21,MINT,true,false,TYPE)
 	_row(ui,"BACK",c+Vector2(-548,296),205)
@@ -253,6 +273,8 @@ static func settings(ui: Canvas):
 	var tip := ""
 	if ui._items[ui._selected]=="assist":
 		tip = "Guide grapple casts and ease the right stick near visible rivals."
+		if ui.session._grove.solo:
+			tip = "Guide grapple casts and mark the next grip as you swing."
 	elif ui._items[ui._selected]=="quality":
 		tip = ["Matches 3D detail to your display size.","Fewer effects and no motion blur for smoother play.","Renders at full resolution. Best on a fast GPU."][ui.book.quality]
 	elif ui._items[ui._selected]=="movement":
@@ -265,7 +287,7 @@ static func settings(ui: Canvas):
 	elif ui._items[ui._selected]=="bindings":
 		tip = "Change keyboard, mouse and controller bindings."
 	elif ui.session._grove.practice:
-		tip = "Changes last until you close High Canyon."
+		tip = "Changes last until you leave "+ui.session._grove.title+"."
 	elif ui._caller==Page.PAUSE:
 		tip = "Round target and rivals apply to the next round."
 	ui._text(tip,c+Vector2(0,218),17,PALE,true,false,TYPE)

@@ -13,6 +13,7 @@ uniform sampler2D wear : filter_linear_mipmap, repeat_enable;
 instance uniform float occlusion : hint_range(0.0, 1.0) = 0.0;
 instance uniform float protection : hint_range(0.0, 1.0) = 0.0;
 instance uniform float moon = 0.0;
+instance uniform bool sunreach = false;
 instance uniform vec3 sun = vec3(.4176,.6157,-.6683);
 instance uniform float marked = 0.0;
 instance uniform float surge = 0.0;
@@ -128,6 +129,12 @@ void fragment() {
 	}
 	EMISSION = pigment*(.22+.19*moon);
 	EMISSION += mix(vec3(.21,.087,.015),vec3(.19,.34,.52),moon)*rim;
+	if (sunreach) {
+		float light = smoothstep(.33,.73,edge)*smoothstep(.16,.88,sunward);
+		float edge_light = smoothstep(.57,.86,edge);
+		EMISSION += vec3(.88,.415,.081)*light+vec3(.041,.032,.061)*edge_light;
+		EMISSION += pigment*vec3(.27,.154,.092);
+	}
 	EMISSION += vec3(.77,.32,.061)*marked*(.023+.65*edge*edge*edge);
 	EMISSION += pigment*marked*vec3(.39,.186,.045);
 	if (protection > 0.001) {

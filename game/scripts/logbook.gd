@@ -34,7 +34,8 @@ func _init(practice_settings: ConfigFile = null):
 	active = (DisplayServer.get_name()!="headless" and Engine.get_write_movie_path().is_empty()
 		and not OS.get_cmdline_args().has("--script") and not OS.get_cmdline_user_args().has("--no-save")
 		and not OS.get_cmdline_user_args().has("--profile-arena")
-		and not OS.get_cmdline_user_args().has("--canyon"))
+		and not OS.get_cmdline_user_args().has("--canyon")
+		and not OS.get_cmdline_user_args().has("--sunreach"))
 	if not active:
 		return
 	var config := ConfigFile.new()

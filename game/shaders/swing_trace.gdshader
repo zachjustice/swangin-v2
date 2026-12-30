@@ -7,8 +7,10 @@ uniform int segments;
 uniform float fade_steps = 1.;
 uniform bool contact;
 uniform bool blocked;
+uniform bool climbable;
 uniform bool returning;
 uniform vec4 label;
+uniform bool solo;
 
 varying flat float marker;
 varying vec2 offset;
@@ -31,7 +33,7 @@ void vertex() {
 	clearance = 1.;
 	tip_gap = 1.;
 	if (marker==1.) {
-		float radius = contact ? (blocked ? .046 : .034) : .0;
+		float radius = contact ? (blocked || climbable ? .046 : .034) : .0;
 		vec2 corner = offset;
 		if (returning) {
 			vec3 leg = path[segments]-path[max(segments-4,0)];
@@ -76,6 +78,7 @@ void vertex() {
 			p.xy += (normal*offset.x+along*offset.y)*radius*max(.0,-p.z)/scale;
 		} else {
 			float width = max(.0058+.0045*near_eye,10.2/VIEWPORT_SIZE.y)+(blocked ? .001 : .0);
+			width *= solo ? .52 : 1.;
 			p.xy += normal*offset.y*width*max(.0,-p.z)/scale;
 		}
 	}
@@ -85,6 +88,9 @@ void vertex() {
 void fragment() {
 	vec3 mint = mix(vec3(.28,1.85,1.14),vec3(.06,1.65,.91),progress);
 	vec3 tint = blocked ? vec3(1.,.036,.052) : mint;
+	if (climbable) {
+		tint = vec3(1.7,.86,.13);
+	}
 	vec3 ink = vec3(.009,.039,.036);
 	if (marker>.5) {
 		vec2 q = abs(offset);
@@ -93,6 +99,9 @@ void fragment() {
 		if (marker>1.) {
 			stroke = max(abs(offset.y-.37+q.x)*.707,length(offset)-.68);
 			width = .16;
+		} else if (climbable) {
+			stroke = max(abs(abs(offset.y+q.x*.68-.17)-.27)*.83,q.x-.5);
+			width = .11;
 		} else if (returning) {
 			vec2 u = vec2(offset.x,offset.y-.18);
 			float bend = abs(length(vec2(u.x,max(u.y,.0)))-.36);
@@ -115,7 +124,7 @@ void fragment() {
 		float opacity = smoothstep(.0,.34,clearance)*(1.-(blocked ? .24 : .65)*focus);
 		if (returning) {
 			opacity *= smoothstep(.037,.050,tip_gap);
-		} else if (!blocked) {
+		} else if (!blocked || !contact) {
 			opacity *= smoothstep(.014,.024,tip_gap);
 		}
 		ALPHA = (1.-smoothstep(.92-aa,.92+aa,d))*opacity*(1.-fade);
@@ -123,5 +132,8 @@ void fragment() {
 	if (label.z>.0 && (marker!=1. || !blocked)) {
 		vec2 outside = abs(SCREEN_UV-label.xy)-label.zw;
 		ALPHA *= mix(.06,1.,smoothstep(.0,.012,max(outside.x,outside.y)));
+	}
+	if (solo) {
+		ALPHA *= marker>.5 ? .71 : .51;
 	}
 }

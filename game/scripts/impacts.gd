@@ -208,12 +208,13 @@ func _launch(kind: int):
 func _terrain(at: Vector3, normal: Vector3, speed: float):
 	if speed<=4.5:
 		return
-	if normal.y>=cos(_session.player.floor_max_angle) and _rigs[0].landing_sole().is_finite():
+	if normal.y>=cos(_session.player.floor_max_angle) and (_session._grove.solo or _rigs[0].landing_sole().is_finite()):
 		await get_tree().physics_frame
 		var sole := _rigs[0].landing_sole()
-		if not sole.is_finite():
+		if sole.is_finite():
+			at += (sole-at).slide(normal)
+		elif not _session._grove.solo:
 			return
-		at += (sole-at).slide(normal)
 	_throw(at+normal*.045,normal,lerpf(.38,1.,smoothstep(4.5,19.,speed)),true)
 
 

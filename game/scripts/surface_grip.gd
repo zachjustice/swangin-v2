@@ -117,9 +117,32 @@ func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
 	normal = out
 	if mode!=Mode.LEDGE:
 		_running = mode==Mode.WALL and motion.y>.7 and p.velocity.y>2. and rise>=REACH
+		blocked = false
 		_age = .0
 		mode = Mode.LEDGE
 	return true
+
+
+func _approach(hit: KinematicCollision3D, incoming: Vector3, wish: Vector3, slow: bool, retry: bool) -> Vector3:
+	var n := hit.get_normal()
+	if absf(n.y)>.72 or not hit.get_collider().has_meta(&"bark"):
+		return Vector3.ZERO
+	var out := n.slide(Vector3.UP).normalized()
+	var approach := -incoming.dot(_swing_face if retry and slow else out)
+	var along := absf(incoming.dot(Vector3.UP.cross(out)))
+	if approach<-.2 or (not slow and along>2. and approach<along*.42 and -wish.dot(out)<.2):
+		return Vector3.ZERO
+	return out
+
+
+func can_catch_at(p: Actor, hit: KinematicCollision3D, incoming: Vector3, wish: Vector3, after: float) -> bool:
+	if _cooldown>after or p.dash_cooldown-after>Actor.DASH_PERIOD-.45 or hit.get_collider_shape_index()!=0:
+		return false
+	var slow := incoming.length()<=SLOW_BUMP
+	if incoming.y>2. and not slow:
+		return false
+	var out := _approach(hit,incoming,wish,slow,false)
+	return out!=Vector3.ZERO and -wish.dot(out)>=-.2
 
 
 func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, dt: float):
@@ -146,24 +169,20 @@ func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, d
 				return
 		else:
 			hit = p.get_slide_collision(i)
-		var n := hit.get_normal()
-		if absf(n.y)>.72 or not hit.get_collider().has_meta(&"bark"):
-			continue
-		var out := n.slide(Vector3.UP).normalized()
-		var inward := -wish.dot(out)
-		var approach := -incoming.dot(_swing_face if i==contacts and slow else out)
-		var along := absf(incoming.dot(Vector3.UP.cross(out)))
-		if approach<-.2 or (not slow and along>2. and approach<along*.42 and inward<.2):
+		var out := _approach(hit,incoming,wish,slow,i==contacts)
+		if out==Vector3.ZERO:
 			continue
 		if p.hooked:
 			_swing_face = out
 			_contact_time = SPRING_WINDOW
 			return
+		var inward := -wish.dot(out)
 		if inward<-.2:
 			continue
 		if p.grounded:
-			if absf(n.y)>.55 or hit.get_collider_shape_index()!=0:
+			if absf(hit.get_normal().y)>.55 or hit.get_collider_shape_index()!=0:
 				continue
+			var approach := -incoming.dot(out)
 			var forward := climb.y>SHIMMY_INPUT and inward>.6*wish.length()
 			var bump := slow and approach>.2 and (forward or climb.length()<=SHIMMY_INPUT)
 			var running := forward and climb.y>LEDGE_TILT and speed<=p.run_speed+.1
@@ -211,7 +230,25 @@ func _stand(p: Actor):
 	p.velocity = Vector3.ZERO
 
 
-func _climb(p: Actor, dt: float):
+func _around_rim(p: Actor, center: Vector3) -> Dictionary:
+	var best := INF
+	var choice := {}
+	for height: float in [.0,-.32,.38]:
+		var origin := center+Vector3.UP*height
+		for angle: float in [.49,-.49,.84,-.84,1.2,-1.2]:
+			var ray := normal.rotated(Vector3.UP,angle)
+			var side := _ray(p,origin,origin-ray*1.04)
+			if not side or side.shape!=0 or absf(side.normal.y)>.82 or side.normal.dot(normal)<-.12:
+				continue
+			var distance := center.distance_to(side.position)
+			var cost := distance+.13*(1.-normal.dot(side.normal))
+			if distance<.96 and cost<best:
+				choice = side
+				best = cost
+	return choice
+
+
+func _climb(p: Actor, dt: float, curved: bool):
 	if motion.is_zero_approx():
 		return
 	var right := Vector3.UP.cross(normal)
@@ -222,6 +259,12 @@ func _climb(p: Actor, dt: float):
 		side = _face(p,center-Vector3.UP*.53)
 	if not side:
 		side = _face(p,center+Vector3.UP*.48)
+	var corner := curved and side.is_empty()
+	if corner:
+		side = _around_rim(p,center)
+		if not side:
+			_push_off(p,normal,false)
+			return
 	if not side or side.shape!=0:
 		return
 	var out: Vector3 = side.normal.slide(Vector3.UP).normalized()
@@ -229,8 +272,21 @@ func _climb(p: Actor, dt: float):
 	if motion.y>=.0 and _ledge(p,side.position,normal):
 		return
 	var surface: Vector3 = side.normal
-	step -= normal*step.dot(surface)/maxf(.3,normal.dot(surface))
+	if corner:
+		var lateral: float = (side.position-center).dot(right)
+		step = step.slide(surface)+right*clampf(lateral,-1.8*dt,1.8*dt)*absf(motion.y)
+	else:
+		step -= normal*step.dot(surface)/maxf(.3,normal.dot(surface))
+	var start := p.position
 	var contact := _travel(p,step)
+	if curved and motion.length_squared()>.0025:
+		blocked = contact.y<-.65
+		if blocked and absf(motion.x)>SHIMMY_INPUT:
+			var tangent := surface.cross(contact).normalized()
+			var across := tangent.dot(right)
+			var rest := (start+step-p.position).dot(right)
+			if absf(across)>.4 and rest*motion.x>.0:
+				p.move_and_collide((tangent*rest/across).limit_length(2.6*dt))
 	if motion.y<-.1 and contact.y>=cos(p.floor_max_angle):
 		_stand(p)
 		return
@@ -314,7 +370,7 @@ func jumps_away(input: Vector2) -> bool:
 			and (_drop_requested or blocked or (moving and input.y<=LEDGE_TILT)))
 
 
-func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> bool:
+func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float, curved := false) -> bool:
 	_age += dt
 	if mode==Mode.FREE:
 		return false
@@ -342,7 +398,7 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float) -> 
 		var stride := dt/count
 		for i in count:
 			if mode==Mode.WALL:
-				_climb(p,stride*speed)
+				_climb(p,stride*speed,curved)
 			elif mode==Mode.LEDGE:
 				var ready := _age>(.024 if _running else .18)
 				_hang(p,stride,speed,jump or (input.y>LEDGE_TILT and ready))

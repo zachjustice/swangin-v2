@@ -188,6 +188,9 @@ func _queue_reload(after: float, sound: String, i: int):
 
 
 func _contacts(previous: Array[Vector3]):
+	if _grove.solo:
+		_events.clear()
+		return
 	_before = previous
 	for i in actors.size():
 		var a := actors[i] as Climber

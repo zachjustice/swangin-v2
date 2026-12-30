@@ -106,8 +106,11 @@ func _physics_process(dt: float) -> void:
 	if actor.dead:
 		_fall += dt
 	elif actor.grounded:
-		if _air_time>.08 and _old_velocity.y < -2.5:
-			_impact_load = smoothstep(2.5,17.,-_old_velocity.y)
+		var closing := -_old_velocity.y
+		if _primary and (actor as Climber).solo and actor.is_on_floor():
+			closing = maxf(closing,-_old_velocity.dot(actor.get_floor_normal()))
+		if _air_time>.08 and closing>2.5:
+			_impact_load = smoothstep(2.5,17.,closing)
 			_land_rate = -lerpf(2.46,7.7,_impact_load)
 			_lead = _run_jump.landing_lead(_lead)
 			_gait.phase = .5*_lead
@@ -203,12 +206,13 @@ func _swing(dt: float):
 	var catch := 0.
 	var taken := 0.
 	if actor.hooked:
+		var grip: Vector3 = actor.bends.grip(actor.anchor) if actor is Climber else actor.anchor
 		if not _held:
 			_handoff = 1.
-		elif _catch_point!=actor.anchor:
+		elif _catch_point!=grip:
 			_reach_from = actor.chest().direction_to(_last_hook)
 			_handoff = .0
-		_catch_point = actor.anchor
+		_catch_point = grip
 		_last_hook = actor.anchor
 		if _handoff<1.:
 			_handoff = minf(1.,_handoff+dt/.145)
@@ -267,9 +271,11 @@ func _prepare_landing(dt: float) -> float:
 	var amount := 0.0
 	var approach := .0
 	_floor_time = INF
-	if not actor.grounded and actor.velocity.y < (1. if actor.hooked else -1.) and not actor.dead:
+	var falling := actor.velocity.y < (1. if actor.hooked else -1.)
+	var uphill := _primary and (actor as Climber).solo and not actor.hooked and not falling
+	if not actor.grounded and (falling or uphill) and not actor.dead:
 		var arrival := 1.
-		var horizon := .32
+		var horizon := .21 if uphill else .32
 		var normal := Vector3.ZERO
 		var rim := .0
 		if _primary and not actor.hooked:
@@ -281,7 +287,7 @@ func _prepare_landing(dt: float) -> float:
 			if not contact and player.diving:
 				travel = player.drift()
 				contact = player.test_move(player.global_transform,travel*horizon,_arrival)
-			if contact:
+			if contact and (not uphill or (_arrival.get_normal().y>.55 and travel.dot(_arrival.get_normal())< -2.5)):
 				arrival = _arrival.get_travel().length()/travel.length()
 				normal = _arrival.get_normal()
 		else:

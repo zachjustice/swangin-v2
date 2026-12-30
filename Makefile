@@ -20,6 +20,34 @@ animations: import
 canyon: import
 	"$(GODOT)" --path game -- --canyon --no-save
 
+SUNREACH_SHEET = build/evidence/sunreach-model
+SUNREACH_SVG = XDG_CACHE_HOME="$(TOOL_HOME)/.cache" HOME="$(TOOL_HOME)" rsvg-convert
+SUNREACH_PASS = $(CAPTURE) --windowed --resolution 1280x720 --script ../tools/sunreach_pair.gd -- --sunreach --no-save --raw-render
+
+.PHONY: sunreach sunreach-assets sunreach-silhouettes sunreach-sheet sunreach-plate sunreach-pair
+sunreach: import
+	"$(GODOT)" --path game -- --sunreach --no-save $(ARGS)
+
+sunreach-assets: | build/home
+	$(GENERATE) blender/sunreach.py
+
+sunreach-silhouettes: | build/home
+	$(GENERATE) blender/sunreach_silhouettes.py -- $(ARGS)
+
+sunreach-pair: import
+	$(SUNREACH_PASS) $(ARGS)
+	$(SUNREACH_PASS) --clay $(ARGS)
+
+sunreach-sheet: | build/home
+	$(GENERATE) blender/sunreach_sheet.py -- --out $(SUNREACH_SHEET) $(ARGS)
+	$(MAKE) sunreach-plate
+
+sunreach-plate: | build/home
+	"$(PYTHON)" tools/sunreach_plate.py $(SUNREACH_SHEET)
+	$(SUNREACH_SVG) -f pdf -o $(SUNREACH_SHEET)/Sunreach.pdf $(SUNREACH_SHEET)/Sunreach.svg
+	$(SUNREACH_SVG) -d 254 -p 254 -o $(SUNREACH_SHEET)/Sunreach.png $(SUNREACH_SHEET)/Sunreach.svg
+	$(SUNREACH_SVG) -w 1812 -o $(SUNREACH_SHEET)/preview.png $(SUNREACH_SHEET)/Sunreach.svg
+
 violet: import
 	"$(GODOT)" --path game -- --violet --no-save
 
@@ -161,7 +189,7 @@ armory: | build/home
 combat-sounds:
 	"$(PYTHON)" tools/combat_sounds.py
 
-assets: sky violet-assets armory | build/home
+assets: sky violet-assets sunreach-assets armory | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py

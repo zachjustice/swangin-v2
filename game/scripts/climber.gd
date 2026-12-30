@@ -1,7 +1,9 @@
 extends "res://scripts/climber_contact.gd"
 
 const Arsenal := preload("res://scripts/arsenal.gd")
+const RopeContact := preload("res://scripts/rope_contact.gd")
 var kit := Arsenal.new()
+var bends := RopeContact.new()
 
 const LANDING_SPEED := 4.
 const CAST_TAP := .20
@@ -28,6 +30,7 @@ func spawn(at: Vector3) -> void:
 	if player_controlled:
 		basis = Basis.IDENTITY
 	super(at)
+	bends.clear()
 	var armed := kit.enabled
 	kit = Arsenal.new()
 	kit.enabled = armed
@@ -112,9 +115,20 @@ func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Laun
 	return cast
 
 
+func holds(point: Vector3, radius: float) -> bool:
+	return hooked and (anchor.distance_to(point)<radius or bends.grip(anchor).distance_to(point)<radius)
+
+
+func let_go(pull_up := false) -> void:
+	if hooked:
+		super(pull_up)
+		bends.clear()
+
+
 func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
 	if dead:
 		return
+	bends.clear()
 	kit.cancel_reload()
 	var switching := pull!=Pull.NORMAL and hooked
 	var cast := plan_launch(point,release_velocity() if switching else velocity,pull)
@@ -150,7 +164,7 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		if dash!=Vector3.ZERO and not (jump and grip.jumps_away(climb)):
 			grip.release()
-		elif grip.traverse(self,climb,jump,dt,tuning.climb_speed):
+		elif grip.traverse(self,climb,jump,dt,tuning.climb_speed,solo):
 			_sweep_velocity = Vector3.ZERO
 			_steer = wish
 			_pull_cooldown = maxf(.0,_pull_cooldown-dt)
@@ -276,6 +290,8 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 					if speed>=run_speed*.75 and not hooked:
 						_landing_run = _running_landing(flat,wish)
 						_landing_left = LANDING_TIME*(2. if _landing_run!=Vector3.ZERO else 1.)
+						if solo and _landing_run!=Vector3.ZERO:
+							_landing_left = .0
 					elif speed<=LANDING_SPEED and wish==Vector3.ZERO and get_floor_normal().y<STEEP_LANDING:
 						var stopped := (_jump_buffer<=dt and stagger<=.0 and dash==Vector3.ZERO and velocity.y<=.0
 								and incoming.slide(Vector3.UP).length()<=LANDING_SPEED and _stop_at_rim(before,dt))

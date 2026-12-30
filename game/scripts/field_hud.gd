@@ -105,6 +105,28 @@ static func _headshot(c: Vector2, occupied: Array[Rect2], last: Vector2) -> Vect
 	return Vector2(0,-94)
 
 
+static func _cast_marker(ui: Canvas, c: Vector2, camera: Camera3D, hero: Duel.Climber):
+	var point := ui.session.next_grip
+	if not point.is_finite() or camera.is_position_behind(point):
+		return
+	var place := camera.unproject_position(point)
+	var delta := place-c
+	var limit := c-Vector2(28.,40.)
+	var fraction := maxf(absf(delta.x)/limit.x,absf(delta.y)/limit.y)
+	var ink := EMBER if hero.in_window() else MINT
+	if fraction>1.:
+		var p := c+delta/fraction
+		var toward := delta.normalized()
+		var side := toward.orthogonal()
+		var arrow := PackedVector2Array([p-toward*6.+side*7.,p+toward*2.,p-toward*6.-side*7.])
+		ui.draw_polyline(arrow,Color(INK,.81),5.,true)
+		ui.draw_polyline(arrow,ink,2.3,true)
+	else:
+		ui._grip_marker(place,16. if hero.in_window() else 13.)
+		ui.draw_circle(place,5.,INK,true,-1.,true)
+		ui.draw_circle(place,3.,ink,true,-1.,true)
+
+
 static func reticle(ui: Canvas, c: Vector2):
 	var hero := ui.session.player as Duel.Climber
 	var camera := ui.session.get_viewport().get_camera_3d()
@@ -118,7 +140,9 @@ static func reticle(ui: Canvas, c: Vector2):
 		pixel = camera.unproject_position(face)
 		margin = pixel.distance_to(camera.unproject_position(face+camera.global_basis.x*.21))
 	_air_brake(ui,hero,pixel,margin)
-	if ui.session.grip_available() and not camera.is_position_behind(ui.session.aim_point):
+	if ui.session._grove.solo and ui.session.quick_hook and hero.hooked and not ui.session.free_look:
+		_cast_marker(ui,c,camera,hero)
+	elif ui.session.grip_available() and not camera.is_position_behind(ui.session.aim_point):
 		var marker := camera.unproject_position(ui.session.aim_point)
 		var close := marker.distance_to(c)<35.
 		if feedback:
@@ -130,6 +154,10 @@ static func reticle(ui: Canvas, c: Vector2):
 		if (not hero.hooked and ui._recover_time>.0 and ui._recover_time<3.8
 				and not ui.session.finding_grip() and ui.session.quick_miss<=.0):
 			ui._text(ui._grip_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
+	if ui.session._grove.solo:
+		ui.draw_circle(c,3.,INK,true,-1.,true)
+		ui.draw_circle(c,1.6,EMBER if hero.hooked and hero.in_window() else IVORY,true,-1.,true)
+		return
 	if hero.hooked and not hero.kit.aiming and not hero.kit.wants_fire():
 		var reel := maxi(0,roundi(hero.rope_length))
 		var line := EMBER if hero.in_window() else IVORY
@@ -223,7 +251,10 @@ static func _air_jump(ui: Canvas, at: Vector2):
 	var pulse := sin(PI*sqrt(ui._jump_flash/.36))
 	var alpha := smoothstep(.0,1.,ui._jump_visible)
 	var tint := Color(MINT.lerp(IVORY,pulse),alpha) if ui._jump_ready else Color(PALE,alpha*.55)
-	ui._text("AIR JUMP",at+Vector2(15,6),18,tint,false,true)
+	var label := "AIR JUMP"
+	if ui.session._grove.solo and ui._jump_ready:
+		label = ui._key("jump",ui._using_pad())+"  "+label
+	ui._text(label,at+Vector2(15,6),18,tint,false,true)
 	var leaf := PackedVector2Array()
 	for p: Vector2 in [Vector2(-7,6),Vector2(-6,-2),Vector2(-1,-6),Vector2(8,-9),
 			Vector2(6,0),Vector2(2,5),Vector2(-7,6)]:
@@ -341,16 +372,18 @@ static func draw(ui: Canvas):
 	if ui._flash>0.:
 		ui.draw_rect(Rect2(Vector2.ZERO,ui.size),Color(.55,.08,.013,ui._flash*.72))
 	var pad := ui._using_pad()
-	if ui._show_scores or (ui.controller and ui.controller.scores and (ui.controller.score_age>=.15 or p.dead)):
+	var solo := ui.session._grove.solo
+	var scores: bool = ui._show_scores or (ui.controller and ui.controller.scores and (ui.controller.score_age>=.15 or p.dead))
+	if not solo and scores:
 		ui._shade()
 		ui._text(ui.session._grove.title,c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
 		ui._ranking(c+Vector2(-Canvas.BOARD_HALF,-58))
 		return
-	if ui.session._grove.practice:
-		ui._text("HIGH CANYON",Vector2(right-55,45),21,IVORY,true,true)
+	if ui.session._grove.practice and (not solo or not ui.session.started or scores):
+		ui._text(ui.session._grove.title.to_upper(),Vector2(right-55,45),21,IVORY,true,true)
 		var reset := "HOLD VIEW + Y   RESET" if pad else ui._key("recall")+"   RESET"
 		ui._text(reset,Vector2(right-68,68),17,MINT,true,true)
-	else:
+	elif not solo:
 		_scoreboard(ui,c)
 		_feed(ui,right)
 	if p.dead:
@@ -367,13 +400,16 @@ static func draw(ui: Canvas):
 		ui._text(result,spot-Vector2(0,30),26,Color(IVORY,opacity),true,true)
 		ui._text("RESPAWN IN  %.1f s"%maxf(.0,p.death_left),spot,19,Color(PALE,opacity),true,true)
 		return
-	Kit.draw(ui,p)
+	if not solo:
+		Kit.draw(ui,p)
 	_air_jump(ui,Vector2(199,bottom-75))
 	if ui.session.state==Duel.ACTIVE:
-		_view_hint(ui,pad)
+		if not solo or ui._view_held or not ui.session.started:
+			_view_hint(ui,pad)
 		reticle(ui,c)
 		if ui.session.free_look:
-			ui._text("FREE LOOK",c+Vector2(0,57),17,MINT,true,true)
+			var label := Vector2(c.x,46.) if solo else c+Vector2(0,57)
+			ui._text("FREE LOOK",label,17,MINT,true,true)
 	if ui.controller and ui.controller.reset_fraction>.0:
 		ui._text("HOLD VIEW + Y TO "+ui._reset_action().to_upper(),c+Vector2(0,104),18,IVORY,true,true)
 		ui.draw_line(c+Vector2(-66,115),c+Vector2(66,115),INK,5.,true)

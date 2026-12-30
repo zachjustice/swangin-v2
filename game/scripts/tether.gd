@@ -5,6 +5,7 @@ const Explorer := preload("res://scripts/explorer.gd")
 const LINE := preload("res://shaders/line.gdshader")
 const GLINT := preload("res://shaders/glint.gdshader")
 const SHOT := .105
+const INTERVALS := 17
 var actor: Climber
 var rig: Explorer
 var rope := MeshInstance3D.new()
@@ -17,6 +18,7 @@ var _windup := .0
 var _priming := false
 var _fade := 0.
 var _probe := PhysicsRayQueryParameters3D.new()
+var _spans: Array[MeshInstance3D] = []
 
 
 static func glint(parent: Node3D, size: float) -> MeshInstance3D:
@@ -39,7 +41,7 @@ func setup(subject: Climber, puppet: Explorer):
 	process_physics_priority = 18
 	var cable := CylinderMesh.new()
 	cable.radial_segments = 9
-	cable.rings = 16
+	cable.rings = INTERVALS-1
 	var local := actor.name==&"Player"
 	cable.top_radius = .021 if local else .016
 	cable.bottom_radius = .025 if local else .019
@@ -84,6 +86,7 @@ func _prime():
 	_priming = true
 	rope.position = actor.chest()
 	rope.set_instance_shader_parameter("spool",1.)
+	rope.set_instance_shader_parameter("slack",.0)
 	rope.set_instance_shader_parameter("occlusion",1.)
 	rope.show()
 	spark.position = rope.position
@@ -106,13 +109,14 @@ func _physics_process(dt: float):
 	if _priming:
 		return
 	if actor.hooked:
-		if actor.anchor!=_tip:
+		var grip := actor.bends.grip(actor.anchor)
+		if grip!=_tip:
 			_time = 0.
 			_windup = .0
 			if _tip==Vector3.INF and not rig.armed.enabled:
 				var reach := (rig.hand-actor.chest()).dot(actor.chest().direction_to(actor.anchor))
 				_windup = 1.-smoothstep(-.05,.23,reach)
-			_tip = actor.anchor
+			_tip = grip
 		_time += dt
 	else:
 		_tip = Vector3.INF
@@ -122,21 +126,59 @@ func _physics_process(dt: float):
 		return
 	_contact()
 	rope.visible = actor.hooked
+	if not actor.hooked:
+		for segment in _spans:
+			segment.hide()
 	spark.visible = actor.hooked and _time < SHOT+.18
+
+
+func _fixed_spans(points: PackedVector3Array, distance: float) -> Vector3:
+	while _spans.size()<points.size()-1:
+		var span := MeshInstance3D.new()
+		span.mesh = rope.mesh
+		span.material_override = rope.material_override
+		span.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		span.set_instance_shader_parameter("local_hero",true)
+		add_child(span)
+		_spans.append(span)
+	var end := points[-1]
+	for i in _spans.size():
+		var span := _spans[i]
+		span.visible = i<points.size()-1 and distance>.0001
+		if not span.visible:
+			continue
+		var point := points[points.size()-2-i]
+		var length := minf(distance,end.distance_to(point))
+		var axis := end.direction_to(point)
+		var frame := Basis(Quaternion(Vector3.UP,axis))
+		span.transform = Transform3D(frame.scaled_local(Vector3(1,length,1)),end+axis*length*.5)
+		span.set_instance_shader_parameter("spool",length)
+		span.set_instance_shader_parameter("occlusion",_fade)
+		end = point if length>=end.distance_to(point) else end+axis*length
+		distance -= length
+	return end
 
 
 func _process(_dt: float):
 	if _priming or not visible or not actor.hooked:
 		return
 	var hand := rig.armed.gear.outlet() if rig.armed.enabled else rig.interpolated_hand()
+	var points := actor.bends.to_hand(actor,hand)
+	var fixed := .0
+	for i in range(1,points.size()):
+		fixed += points[i-1].distance_to(points[i])
+	var reach := hand.distance_to(points[-1])
 	var travel := minf(1.,_time/SHOT)
 	if travel<1. and _windup>.0:
-		var grip := .15/maxf(.15,hand.distance_to(actor.anchor))
+		var grip := .15/maxf(.15,reach+fixed)
 		travel = lerpf(travel,maxf(grip,travel*travel*travel),_windup)
-	var line := (actor.anchor-hand)*travel
+	var paid := (reach+fixed)*travel
+	var line := (points[-1]-hand).limit_length(paid)
 	var extent := maxf(.001,line.length())
 	var span := actor.anchor.distance_to(actor.chest())*travel
 	var sag := clampf((actor.rope_length-span)*.23,0.,1.5)*travel
+	if actor.solo:
+		sag = actor.bends.slack(hand,line,sag,INTERVALS)
 	var axis := line/extent
 	if axis.length_squared()<.99:
 		axis = Vector3.UP
@@ -144,7 +186,8 @@ func _process(_dt: float):
 	rope.set_instance_shader_parameter("spool",extent)
 	rope.set_instance_shader_parameter("slack",sag)
 	rope.set_instance_shader_parameter("lift",1. if actor.in_window() else 0.)
-	spark.position = hand+line
+	var tip := _fixed_spans(points,paid-reach)
+	spark.position = tip if paid>reach else hand+line
 	spark.set_instance_shader_parameter("flare",(1.-smoothstep(SHOT,SHOT+.18,_time))*(1.-_fade))
 	spark.set_instance_shader_parameter("radius",.14+smoothstep(.04,.118,_time)*.68)
 
