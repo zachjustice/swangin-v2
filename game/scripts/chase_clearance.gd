@@ -411,6 +411,10 @@ func _clear_arc(origin: Vector3,prev: Vector3,choice: Vector3,adjusted: Vector3)
 	return room
 
 
+func _aiming_up() -> bool:
+	return _manual and session._grove.solo and session.player.grounded and not _on_line and pitch>.0
+
+
 func _manual_drop() -> bool:
 	if not _manual or _on_line or _arc!=Vector3.ZERO or _overhead>=.01:
 		return false
