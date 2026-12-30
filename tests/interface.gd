@@ -166,6 +166,30 @@ func sunreach():
 	await shot("sunreach-guide",Page.GUIDE)
 	pad.press(KEY_ESCAPE)
 	await process_frame
+	click(game.hud._items.find("options"))
+	await shot("sunreach-settings",Page.OPTIONS)
+	var index := game.hud._items.find("ranger_size")
+	check(index>=0,"show the ranger slider")
+	var center := game.hud.size.x*.5-game.hud._boxes[index].get_center().x
+	settings("ranger_size",center+(game.hud.SLIDER_START+game.hud.SLIDER_END)*.5)
+	check(game.book.ranger_size==75,"select 75% with the slider")
+	pad.press(KEY_LEFT)
+	check(game.book.ranger_size==70,"adjust ranger size with the keyboard")
+	await shot("sunreach-ranger-size",Page.OPTIONS)
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	click(game.hud._items.find("resume"))
+	await shot("sunreach-smaller-ranger",Page.PLAY,38)
+	check(is_equal_approx(game.session.player.body_scale,.70),"resume with a smaller ranger")
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	click(game.hud._items.find("options"))
+	await process_frame
+	await process_frame
+	settings("ranger_size",center+game.hud.SLIDER_END)
+	check(game.book.ranger_size==100,"restore the ranger size")
+	pad.press(KEY_ESCAPE)
+	await process_frame
 	click(game.hud._items.find("home"))
 	await shot("sunreach-return",Page.TITLE,28)
 	check(not game.arena.solo and not paused,"return from Sunreach")

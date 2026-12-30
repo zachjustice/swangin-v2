@@ -167,7 +167,7 @@ func jump_from_rope(wish := Vector3.ZERO):
 	velocity.y = maxf(velocity.y,JUMP_SPEED+GRAVITY*BRAKE_HOLD)
 	var push := lerpf(SPRING_SPEED,8.,maxf(.0,-wish.dot(out)))
 	velocity += out*maxf(.0,push-velocity.dot(out))
-	if out!=Vector3.ZERO and get_slide_collision_count()==0 and test_move(global_transform,CHEST_OFFSET):
+	if out!=Vector3.ZERO and get_slide_collision_count()==0 and test_move(global_transform,chest_offset()):
 		_spring_face = out
 	launched.emit(Jump.ROPE)
 

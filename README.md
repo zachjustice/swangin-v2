@@ -13,6 +13,8 @@ Choose **Sunreach · Solo** or run `make sunreach` to start on the south limb wi
 - **On a controller**, hold **LB** to grapple. For a quick cast, hold **View** and press **RB**. Keep RB down, let the left stick centre and tilt it again on the rise to transfer.
 - **Over the clouds**, tap **C** to look back or hold **Left Ctrl** for free look. Aim at wood and hold **F** to take your own grip. Try **Alt+T** for height, reel in with the wheel, or use **Alt+F** to recover from a low swing. Release Alt and press **Backspace** to start again.
 
+Set **Ranger Size** in Settings to choose 50–100% height. The chase camera moves in for a smaller ranger to keep its screen size comparable. Changing height during Sunreach restarts at the south limb when you resume. The setting applies to Sunreach Solo. Run `make sunreach ARGS=--half-ranger` to try 50% height for one session. [Compare 50% and 100% height in gameplay.](docs/review/sunreach-ranger-scale.mp4)
+
 Run `make sunreach ARGS=--clay` for the same meshes and lighting in clay. Add `--bare` to hide the crown foliage or use `--blockout` to see the earlier foliage volumes. `tools/check.sh sunreach` tests the crossing, hollow, camera, predicted catches, rope bends and uphill touchdown. `tools/evidence.py profile NAME --sunreach` times two live circuits.
 
 ## Combat

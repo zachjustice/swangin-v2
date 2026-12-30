@@ -14,6 +14,7 @@ const Controller := preload("res://scripts/controller.gd")
 const Display := preload("res://scripts/display.gd")
 const Logbook := preload("res://scripts/logbook.gd")
 const Audio := preload("res://scripts/soundscape.gd")
+const HALF_RANGER := "--half-ranger"
 const OPEN_VIEW := [7.,15.,26.,39.,72.,Chase.HORIZON]
 const Impacts := preload("res://scripts/impacts.gd")
 
@@ -83,6 +84,8 @@ func _ready():
 		add_child(fx)
 		fx.setup(actor,rig)
 	session.rigs = rigs
+	if arena is Sunreach and HALF_RANGER in OS.get_cmdline_user_args():
+		book.ranger_size = Logbook.MIN_RANGER_SIZE
 	_dress_cast()
 	trace.rope = lines[0].rope
 	add_child(trace)
@@ -105,6 +108,7 @@ func _ready():
 	hud.recenter.connect(camera.recenter)
 	hud.view_selected.connect(_select_view)
 	hud.tuning_changed.connect(_tune)
+	hud.ranger_size_changed.connect(_change_ranger_size)
 	hud.hover.connect(_rollover)
 	session.finished.connect(_finish)
 	session.restored.connect(_return)
@@ -136,7 +140,29 @@ func _mount_arena():
 	hud.book = book
 
 
+func _set_ranger_scale(value: float):
+	session.player.set_body_scale(value)
+	rigs[0].scale = Vector3.ONE*value
+	rigs[0]._first = true
+	if arena is Sunreach:
+		get_window().title = "Canopy Adventure  ·  Sunreach"
+		if book.ranger_size<Logbook.MAX_RANGER_SIZE:
+			get_window().title += "  ·  %d%% ranger"%book.ranger_size
+
+
+func _change_ranger_size(percent: int):
+	book.ranger_size = clampi(percent,Logbook.MIN_RANGER_SIZE,Logbook.MAX_RANGER_SIZE)
+	_main_book.ranger_size = book.ranger_size
+	_main_book.save()
+
+
+func _ranger_scale() -> float:
+	return book.ranger_size/100. if arena is Sunreach else 1.
+
+
 func _switch_arena(next: Grove):
+	if session.player.body_scale!=1.:
+		_set_ranger_scale(1.)
 	remove_child(arena)
 	arena.queue_free()
 	arena = next
@@ -265,6 +291,9 @@ func _action(id: String):
 
 func start(animate := true):
 	display.camera_cut()
+	var size := _ranger_scale()
+	if session.player.body_scale!=size:
+		_set_ranger_scale(size)
 	get_tree().paused = false
 	impacts.reset()
 	if combat_effects:
@@ -299,6 +328,9 @@ func _process(dt: float):
 
 func pause(value: bool):
 	if session.state not in [Duel.ACTIVE,Duel.SETTLE]:
+		return
+	if not value and session.player.body_scale!=_ranger_scale():
+		start(false)
 		return
 	display.camera_cut()
 	get_tree().paused = value
@@ -340,7 +372,7 @@ func _scored(winner: int, victim: int, _at: Vector3):
 func _clear_foreground():
 	if (arena is Violet or arena.solo) and not get_tree().paused:
 		var hero := session.player
-		var point := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
+		var point := hero.get_global_transform_interpolated().origin+hero.chest_offset()
 		arena.forest.clear_player_view(camera.get_camera_transform().affine_inverse()*point)
 
 

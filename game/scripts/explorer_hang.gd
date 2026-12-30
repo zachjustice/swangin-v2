@@ -93,16 +93,16 @@ func _footing(actor: Actor, yaw: float, heading: float, caught: bool, dt: float)
 	if caught and can_reach and _next<=0 and not _toe.is_finite():
 		var across := clampf((.233*side+.633*sin(turn))/cos(turn),-.42,.42)
 		var step := UP.cross(normal)*across
-		_query.from = actor.global_position+step+UP*.715
-		_query.to = _query.from-normal*.81
+		_query.from = actor.global_position+(step+UP*.715)*actor.body_scale
+		_query.to = _query.from-normal*.81*actor.body_scale
 		_query.collision_mask = actor.collision_mask
 		var hit := actor.get_world_3d().direct_space_state.intersect_ray(_query)
 		if not hit.is_empty() and absf(hit.normal.y)<.68 and hit.normal.dot(normal)>.57:
-			_toe = hit.position+.035*normal
+			_toe = hit.position+.035*normal*actor.body_scale
 		_next = .18
 	var planted := false
 	if _toe.is_finite():
-		var point := (_toe-actor.global_position).rotated(UP,-yaw)
+		var point := (_toe-actor.global_position).rotated(UP,-yaw)/actor.body_scale
 		_boot = Vector3(.92,turn,-.12*side)
 		_ankle = point-Basis.from_euler(_boot)*TOE
 		planted = can_reach and point.y>.42 and point.y<.985

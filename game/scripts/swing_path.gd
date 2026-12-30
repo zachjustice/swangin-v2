@@ -129,7 +129,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			if not launch:
 				bends.inherit_path(hero.bends)
 	for tick in path.steps*TICKS:
-		var offset := feet+Climber.CHEST_OFFSET-anchor
+		var offset := feet+hero.chest_offset()-anchor
 		if attached and is_finite(climb_to):
 			if feet.y>=climb_to or rope<3.5:
 				climb_to = -INF
@@ -196,23 +196,23 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			break
 		if attached:
 			if bends:
-				bends.advance(from.origin+Climber.CHEST_OFFSET,feet+Climber.CHEST_OFFSET,anchor,rope,slack)
+				bends.advance(from.origin+hero.chest_offset(),feet+hero.chest_offset(),anchor,rope,slack)
 				anchor = bends.anchor
 				rope = bends.length
 				slack = bends.take_up
-			path._swing.append(feet+Climber.CHEST_OFFSET)
+			path._swing.append(feet+hero.chest_offset())
 		if impact:
 			path.contact_tick = tick+1
 			path.normal = hit.get_normal()
 			if hero.solo and not attached and path.normal.y<cos(hero.floor_max_angle):
 				path.climbable = hero.grip.can_catch_at(hero,hit,v,steer,path.contact_tick*DT)
-			path.points.append(feet+Climber.CHEST_OFFSET)
+			path.points.append(feet+hero.chest_offset())
 			break
 		if launch and not path.rose:
 			descended = descended or v.y<-.45
 			path.rose = Climber.rising(descended,hang,v)
 		if (tick+1)%TICKS==0:
-			path.points.append(feet+Climber.CHEST_OFFSET)
+			path.points.append(feet+hero.chest_offset())
 		if follow:
 			wait = maxf(.0,wait-DT)
 			if wait==.0:

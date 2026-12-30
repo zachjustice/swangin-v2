@@ -56,7 +56,7 @@ func reset():
 	_brake = .0
 
 
-func follow(frame: Basis, travel: Vector3, grounded: bool, locked: bool, flight: float, dt: float):
+func follow(frame: Basis, travel: Vector3, grounded: bool, locked: bool, flight: float, dt: float, body_scale := 1.):
 	travel.y = .0
 	var speed := travel.length()
 	var check := smoothstep(.51,5.2,_speed-speed)*smoothstep(2.1,8.,_speed)
@@ -82,7 +82,7 @@ func follow(frame: Basis, travel: Vector3, grounded: bool, locked: bool, flight:
 	var cadence := minf(3.,.94+.227*minf(_speed,3.)+.118*maxf(.0,_speed-3.))
 	cadence = lerpf(cadence,minf(2.35,cadence),power)
 	_distance = maxf(.56,_speed/cadence)
-	phase = fposmod(phase+dt*cadence*pace*(1.-flight),1.)
+	phase = fposmod(phase+dt*cadence*pace*(1.-flight)/body_scale,1.)
 	if grounded:
 		_stride = phase
 		var accelerating := maxf(.0,speed-_speed)

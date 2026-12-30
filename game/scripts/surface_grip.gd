@@ -96,19 +96,20 @@ func _ray(p: Actor, from: Vector3, to: Vector3) -> Dictionary:
 
 
 func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
-	var high := edge-out*.78
-	high.y = p.position.y+REACH+1.
-	var floor_hit := _ray(p,high,high-Vector3.UP*(REACH+.92))
+	var size := p.body_scale
+	var high := edge-out*.78*size
+	high.y = p.position.y+(REACH+1.)*size
+	var floor_hit := _ray(p,high,high-Vector3.UP*(REACH+.92)*size)
 	if not floor_hit or floor_hit.normal.y<cos(p.floor_max_angle):
 		return false
 	var stand: Vector3 = floor_hit.position
-	var rim := stand+out*.66
-	var hold := _ray(p,rim+Vector3.UP*.25,rim-Vector3.UP*.76)
+	var rim := stand+out*.66*size
+	var hold := _ray(p,rim+Vector3.UP*.25*size,rim-Vector3.UP*.76*size)
 	if not hold or hold.collider!=floor_hit.collider:
 		return false
-	var point: Vector3 = hold.position+out*.12
+	var point: Vector3 = hold.position+out*.12*size
 	var rise := point.y-p.position.y
-	if rise<.08 or rise>2.05 or absf(stand.y-point.y)>.65:
+	if rise<.08*size or rise>2.05*size or absf(stand.y-point.y)>.65*size:
 		return false
 	if mode==Mode.LEDGE and point.distance_to(lip)>.31:
 		return false
@@ -116,7 +117,7 @@ func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
 	top = stand
 	normal = out
 	if mode!=Mode.LEDGE:
-		_running = mode==Mode.WALL and motion.y>.7 and p.velocity.y>2. and rise>=REACH
+		_running = mode==Mode.WALL and motion.y>.7 and p.velocity.y>2. and rise>=REACH*size
 		blocked = false
 		_age = .0
 		mode = Mode.LEDGE
@@ -202,7 +203,7 @@ func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, d
 
 
 func _face(p: Actor, at: Vector3) -> Dictionary:
-	var side := _ray(p,at+normal*.24,at-normal*1.14)
+	var side := _ray(p,at+normal*.24*p.body_scale,at-normal*1.14*p.body_scale)
 	if not side or absf(side.normal.y)>.82 or side.normal.dot(normal)<.38:
 		return {}
 	return side
@@ -256,9 +257,9 @@ func _climb(p: Actor, dt: float, curved: bool):
 	var center := p.chest()+step
 	var side := _face(p,center)
 	if not side:
-		side = _face(p,center-Vector3.UP*.53)
+		side = _face(p,center-Vector3.UP*.53*p.body_scale)
 	if not side:
-		side = _face(p,center+Vector3.UP*.48)
+		side = _face(p,center+Vector3.UP*.48*p.body_scale)
 	var corner := curved and side.is_empty()
 	if corner:
 		side = _around_rim(p,center)
@@ -291,8 +292,9 @@ func _climb(p: Actor, dt: float, curved: bool):
 		_stand(p)
 		return
 	var gap := normal.dot(p.chest()-side.position)
-	if absf(GAP-gap)>.001:
-		p.move_and_collide(normal*clampf(GAP-gap,-3.*dt,3.*dt))
+	var correction := GAP*p.body_scale-gap
+	if absf(correction)>.001:
+		p.move_and_collide(normal*clampf(correction,-3.*dt,3.*dt))
 
 
 func _hang(p: Actor, dt: float, speed: float, pull: bool):
@@ -301,15 +303,15 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool):
 		blocked = false
 		var tangent := Vector3.UP.cross(normal)
 		var along := tangent*(tangent.dot(p.position-lip)+motion.x*shimmy*dt)
-		var side := _face(p,lip+normal*GAP+along-Vector3.UP*.27)
+		var side := _face(p,lip+along+(normal*GAP-Vector3.UP*.27)*p.body_scale)
 		if side:
 			var out: Vector3 = side.normal.slide(Vector3.UP).normalized()
 			_ledge(p,side.position,normal.lerp(out,.24).normalized())
-	var rest := lip+normal*GAP-Vector3.UP*REACH
+	var rest := lip+(normal*GAP-Vector3.UP*REACH)*p.body_scale
 	_travel(p,(rest-p.position).limit_length(maxf(6.7,shimmy+.5)*dt))
 	if pull:
 		var above := p.global_transform
-		var lift := maxf(top.y,lip.y)+.16-p.position.y
+		var lift := maxf(top.y,lip.y)+.16*p.body_scale-p.position.y
 		var hit := KinematicCollision3D.new()
 		_lean = Vector3.ZERO
 		if p.test_move(above,Vector3.UP*lift,hit):
@@ -318,7 +320,7 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool):
 				return
 			if hit.get_normal().dot(normal)<.75:
 				return
-			_lean = normal*RIM_CLEARANCE
+			_lean = normal*RIM_CLEARANCE*p.body_scale
 			if p.test_move(above,_lean):
 				return
 			above.origin += _lean
@@ -350,7 +352,7 @@ func _mantle(p: Actor, dt: float, speed: float):
 		var across := maxf(.0,(progress-.45)/.55)
 		reach -= stride*across*across*(1.-across)
 	var target := start.lerp(top,reach)
-	var peak := maxf(top.y,lip.y)+.16
+	var peak := maxf(top.y,lip.y)+.16*p.body_scale
 	target.y = lerpf(_start.y,peak,lift)
 	target.y = lerpf(target.y,top.y+.035,smoothstep(.81,1.,progress))
 	_travel(p,target-p.position)

@@ -44,6 +44,8 @@ var _blend := .0
 var _script := false
 var _priming := false
 var _door := 0.
+var _unscaled_eye := Vector3.INF
+var _unscaled_fov := LENS
 
 
 func setup(run: Duel):
@@ -125,6 +127,7 @@ func _zoom(dt: float) -> float:
 
 
 func title():
+	_restore_eye()
 	_look = Vector2.ZERO
 	_look_time = 0.
 	hero_visible = true
@@ -159,6 +162,7 @@ func _portrait():
 
 
 func start(animate := true):
+	_restore_eye()
 	_pan_left = .0
 	_overhang = .0
 	_shoulder = .0
@@ -198,6 +202,7 @@ func start(animate := true):
 		rotation = Vector3(pitch,yaw,0.)
 		position = _focus+Vector3.UP*EYE+basis.x*SHOULDER+basis.z*ARM
 		fov = LENS
+		_fit_ranger(session.player)
 		reset_physics_interpolation()
 
 
@@ -307,6 +312,8 @@ func _swing_framing(p: Duel.Climber, turn: float, dt: float):
 func _physics_process(dt: float):
 	if not session:
 		return
+	var previous := position
+	_restore_eye()
 	_clock += dt
 	if session.state in [Duel.READY,Duel.WON]:
 		_portrait()
@@ -491,7 +498,6 @@ func _physics_process(dt: float):
 			fov = target_fov
 	target_fov = lerpf(target_fov,46.,zoom)
 	pose *= Basis.from_euler(Vector3(kit.recoil.y,kit.recoil.x,.0))
-	var previous := position
 	if _intro > 0.:
 		var mix_in := 1.-smoothstep(.0,.76,_intro)
 		_lens.dof_blur_amount = .077*(1.-mix_in)
@@ -511,13 +517,41 @@ func _physics_process(dt: float):
 		var reach := Duel.Arsenal.REACH*.73
 		var across := (position-runner.chest()).slide(kit.aim_dir).limit_length(reach*.75)
 		kit.aim_dir = (across+kit.aim_dir*sqrt(reach*reach-across.length_squared())).normalized()
-	if _reset or (_manual and previous.distance_squared_to(position)>.25
+	_fit_ranger(runner)
+	var guard_motion := _manual or runner.body_scale<1.
+	if _reset or (guard_motion and previous.distance_squared_to(position)>.25
 			and _crosses_timber(previous,position-previous)):
 		reset_physics_interpolation()
 		_reset = false
 
 
+func _restore_eye():
+	if _unscaled_eye.is_finite():
+		position = _unscaled_eye
+		fov = _unscaled_fov
+		_unscaled_eye = Vector3.INF
+
+
+func _fit_ranger(runner: Duel.Actor):
+	var size := runner.body_scale
+	if size==1. or not hero_visible:
+		return
+	_unscaled_eye = position
+	_unscaled_fov = fov
+	var step := (runner.chest()-position)*(1.-size)
+	var safe := _sweep(position,step) if step.length_squared()>.00001 else 0.
+	position += step*safe
+	if safe<1.:
+		var fraction := 1.-safe*(1.-size)
+		var lens := tan(deg_to_rad(fov*.5))
+		var local := to_local(runner.chest())
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		var margin := maxf(absf(local.x)/aspect,absf(local.y))/maxf(.1,-local.z*.65)
+		fov = rad_to_deg(2.*atan(maxf(lens*size/fraction,minf(lens,margin))))
+
+
 func _fall(runner: Duel.Actor,dt: float):
+	_restore_eye()
 	var t := Duel.Arsenal.RESPAWN-runner.death_left
 	var drift := (1.-exp(-4.8*t))*.194
 	var dest := _fall_start+_fall_axis*drift+Vector3.UP*smoothstep(.1,1.11,t)*1.88
@@ -540,6 +574,7 @@ func _fall(runner: Duel.Actor,dt: float):
 	fov = lerpf(fov,66.,1.-exp(-3.4*dt))
 	hero_occlusion = 1.-smoothstep(1.26,2.37,behind.length())
 	hero_visible = hero_occlusion<.999
+	_fit_ranger(runner)
 	_look = Vector2.ZERO
 	_ride = .0
 	_strike = .0

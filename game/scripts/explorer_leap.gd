@@ -93,15 +93,15 @@ func stop_fist(body: Transform3D, shoulder: Vector3, arm: Basis, fore: Basis,
 	var normal := _normal
 	var offset := -arm.y*upper-fore.y*lower
 	var wrist := body*(shoulder+offset)
-	var depth := normal.dot(_point-wrist)+.113 if shock>.0 else .0
+	var depth := normal.dot(_point-wrist)/actor.body_scale+.113 if shock>.0 else .0
 	if depth<=.0 and actor.test_move(actor.global_transform,actor.velocity*ahead,_sweep):
 		normal = _sweep.get_normal()
 		if normal.y<.707:
 			var arrival := _sweep.get_travel().length()/maxf(.01,actor.velocity.length())
-			depth = (1.-smoothstep(.0,ahead,arrival))*(normal.dot(_sweep.get_position()-wrist-_sweep.get_travel())+.09)
+			depth = (1.-smoothstep(.0,ahead,arrival))*(normal.dot(_sweep.get_position()-wrist-_sweep.get_travel())/actor.body_scale+.09)
 	if depth<=.0:
 		return [arm,fore]
-	var face := body.basis.inverse()*normal
+	var face := body.basis.inverse()*normal*actor.body_scale
 	offset += face*depth
 	var give := smoothstep(.0,.21,depth)
 	var outer := Vector3.RIGHT.slide(face)

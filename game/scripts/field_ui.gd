@@ -5,6 +5,7 @@ const Hud := preload("res://scripts/field_hud.gd")
 
 signal view_selected(index: int)
 signal tuning_changed(key: String, delta: int)
+signal ranger_size_changed(percent: int)
 signal hover
 var age := 0.
 var fade := 1.
@@ -91,6 +92,8 @@ func change(to: Page):
 			if session._grove.practice:
 				_items.erase("goal")
 				_items.erase("difficulty")
+			if session._grove.solo or _caller==Page.TITLE:
+				_items.insert(_items.find("sensitivity")+1,"ranger_size")
 			if from==Page.MOVEMENT:
 				_selected = _items.find("movement")
 			elif from==Page.BINDINGS:
@@ -265,6 +268,12 @@ func _input(event: InputEvent):
 				_point(_items.find("back" if delta<0 else "reset"))
 			get_viewport().set_input_as_handled()
 			return
+		if page==Page.OPTIONS and _items[_selected]=="ranger_size" and event.pressed and (
+				event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_A,KEY_D]):
+			var delta := -1 if event.keycode in [KEY_LEFT,KEY_A] else 1
+			_adjust_slider("ranger_size",delta)
+			get_viewport().set_input_as_handled()
+			return
 		if event.echo:
 			return
 		if page==Page.BINDINGS and event.pressed and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_A,KEY_D]:
@@ -337,8 +346,9 @@ func _input(event: InputEvent):
 			var index := _hit(event.position)
 			var animal := Menu.animal_hit(self,event.position)
 			var x: float = event.position.x-size.x*.5
-			var slider := (page==Page.MOVEMENT and index>=0 and _items[index] in Tuning.KNOBS
-					and not book.tuning.get(_items[index]) is bool)
+			var key := _items[index] if index>=0 else ""
+			var slider := key=="ranger_size" or (page==Page.MOVEMENT and key in Tuning.KNOBS
+					and not book.tuning.get(key) is bool)
 			if event.pressed:
 				_animal_pressed = animal
 				_choice = index
@@ -356,19 +366,34 @@ func _input(event: InputEvent):
 					if not slider:
 						_choose(_choice)
 					elif absf(x-(SLIDER_START-STEP_GAP))<=17.:
-						tuning_changed.emit(_items[index],-1)
+						_adjust_slider(_items[index],-1)
 					elif absf(x-(SLIDER_END+STEP_GAP))<=17.:
-						tuning_changed.emit(_items[index],1)
+						_adjust_slider(_items[index],1)
 				_dragging = false
 				_choice = -1
 				_animal_pressed = 0
 			get_viewport().set_input_as_handled()
 
 
+func _adjust_slider(key: String, delta: int):
+	if key=="ranger_size":
+		var value := clampi(book.ranger_size+delta*Logbook.RANGER_SIZE_STEP,
+				Logbook.MIN_RANGER_SIZE,Logbook.MAX_RANGER_SIZE)
+		if value!=book.ranger_size:
+			ranger_size_changed.emit(value)
+	else:
+		tuning_changed.emit(key,delta)
+
+
 func _slide(x: float):
 	var key := _items[_choice]
-	var spec: Array = Tuning.KNOBS[key]
 	var fraction := clampf(inverse_lerp(SLIDER_START,SLIDER_END,x-size.x*.5),.0,1.)
+	if key=="ranger_size":
+		var target := roundi(lerpf(Logbook.MIN_RANGER_SIZE,Logbook.MAX_RANGER_SIZE,fraction))
+		if target!=book.ranger_size:
+			ranger_size_changed.emit(target)
+		return
+	var spec: Array = Tuning.KNOBS[key]
 	var target := lerpf(spec[Tuning.LOW],spec[Tuning.HIGH],fraction)
 	var steps := roundi((target-book.tuning.get(key))/spec[Tuning.STEP])
 	if steps!=0:
@@ -408,6 +433,8 @@ func _choose(i: int):
 		view_selected.emit((book.swing_view+1)%Chase.VIEW_NAMES.size())
 	elif dest=="back":
 		_back()
+	elif dest=="ranger_size":
+		return
 	elif page==Page.BINDINGS:
 		if dest=="reset":
 			book.bindings.reset()

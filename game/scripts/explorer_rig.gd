@@ -271,9 +271,13 @@ func interpolated_face() -> Vector3:
 	return get_global_transform_interpolated()*(head*Vector3(0.,.16,-.04))
 
 
+func pose_basis() -> Basis:
+	return global_basis.scaled(Vector3.ONE/actor.body_scale)
+
+
 func interpolated_hand() -> Vector3:
 	var palm := get_global_transform_interpolated()*_grasp
-	return palm+actor.anchor.direction_to(palm)*(.059+.132*smoothstep(.75,1.,_assist))
+	return palm+actor.anchor.direction_to(palm)*(.059+.132*smoothstep(.75,1.,_assist))*actor.body_scale
 
 
 func _skin(key: StringName, basis: Basis, shift := Vector3.ZERO) -> Transform3D:
@@ -631,7 +635,7 @@ func _belt(local: Transform3D, tilt: float, step: float, dt: float, travel := .0
 
 
 func _ragdoll(dt: float) -> void:
-	var to_actor := global_basis.inverse()
+	var to_actor := pose_basis().inverse()
 	var hip := _set_pose("Hip",to_actor*_ko.orientation("Hip"))
 	var waist := _set_pose("Waist",hip.basis.inverse()*to_actor*_ko.orientation("Waist"))
 	var spine := _ko.initial("Waist","Chest")

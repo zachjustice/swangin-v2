@@ -89,6 +89,7 @@ suite() {
     check arena tests/gameplay 'Canopy Adventure  '
     check canyon tests/canyon 'High Canyon  ' -- --canyon --no-save
     check sunreach tests/sunreach 'Sunreach 0 failures' -- --sunreach --bare --no-save
+    check sunreach-scale tests/sunreach_scale 'Sunreach scale 0 failures' -- --sunreach --half-ranger --no-save
     check violet tests/violet 'Violet Reach  ' -- --violet --no-save
     check violet-bout tests/bout 'RESULT Regular' -- --regular --arena=violet --seed=16 --no-save
     check shared tests/classic_gameplay 'Gameplay passed'

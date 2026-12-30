@@ -11,6 +11,10 @@ const DEATH_TIME := 1.65
 const PROTECT_TIME := 1.5
 const CHEST_OFFSET := Vector3.UP * 1.02
 
+var body_scale := 1.
+var _capsule := CapsuleShape3D.new()
+var _hitbox := CollisionShape3D.new()
+
 var tint: Color
 var protection := 0.0
 var dash_cooldown := 0.0
@@ -34,13 +38,16 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	floor_snap_length = 0.13
-	var capsule := CapsuleShape3D.new()
-	capsule.height = 1.85
-	capsule.radius = 0.49
-	var hitbox := CollisionShape3D.new()
-	hitbox.shape = capsule
-	hitbox.position.y = capsule.height * 0.5
-	add_child(hitbox)
+	_hitbox.shape = _capsule
+	set_body_scale(1.)
+	add_child(_hitbox)
+
+
+func set_body_scale(value: float) -> void:
+	body_scale = value
+	_capsule.radius = .49*value
+	_capsule.height = 1.85*value
+	_hitbox.position.y = _capsule.height*.5
 
 
 func spawn(at: Vector3) -> void:
@@ -60,7 +67,11 @@ func spawn(at: Vector3) -> void:
 
 
 func chest() -> Vector3:
-	return global_position + CHEST_OFFSET
+	return global_position+chest_offset()
+
+
+func chest_offset() -> Vector3:
+	return CHEST_OFFSET*body_scale
 
 
 class Launch:

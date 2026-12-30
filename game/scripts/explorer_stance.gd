@@ -211,7 +211,7 @@ func _track(actor: Actor, facing: float, goal: float, line: Vector3,
 	var stride := smoothstep(.16,1.2,absf(angle_difference(facing,travel)))
 	_cross = move_toward(_cross,maxf(stride,wind),dt*7.8)
 	_spot = gap
-	_height = clampf(atan2(line.y-Actor.CHEST_OFFSET.y,Vector2(line.x,line.z).length()),-.33,.46)
+	_height = clampf(atan2(line.y-actor.chest_offset().y,Vector2(line.x,line.z).length()),-.33,.46)
 	if launch:
 		_strafe = .0
 		var arc := angle_difference(facing,travel)

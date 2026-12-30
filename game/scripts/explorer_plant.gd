@@ -21,7 +21,7 @@ func reset():
 	_mark = Vector3.INF
 
 
-func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
+func place(body: Transform3D, body_scale: float, ankle: Vector3, angles: Vector3, speed: float,
 		other: RefCounted, rest: Vector3, elapsed: float, dt: float, power: float) -> Vector3:
 	yaw = angles.y
 	var heading := atan2(body.basis.z.x,body.basis.z.z)
@@ -49,7 +49,7 @@ func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
 		var twist := clampf(angle_difference(heading+yaw,_heading),-.50,.50)
 		yaw += twist*hold
 		var old := sole.rotated(Vector3.RIGHT,_pitch-pitch).rotated(Vector3.UP,_heading)
-		var fixed := body.inverse()*(_mark+old)-sole.rotated(Vector3.UP,yaw)
+		var fixed := body.affine_inverse()*(_mark+old*body_scale)-sole.rotated(Vector3.UP,yaw)
 		fixed.y = ankle.y
 		var distance := fixed.distance_to(ankle)
 		if _step==0 and hold>.7 and speed<.56 and distance>.083 and other._weight>.7 and other._step==0:
@@ -74,7 +74,7 @@ func place(body: Transform3D, ankle: Vector3, angles: Vector3, speed: float,
 	else:
 		_step = .0
 	if _mark.is_finite():
-		var prior := body.inverse()*_mark
+		var prior := body.affine_inverse()*_mark
 		prior.y = ankle.y
 		var rate := lerpf(.173,.288,smoothstep(2.,11.,speed))
 		rate += .09*smoothstep(.044,.19,gap)*power

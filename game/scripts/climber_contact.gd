@@ -249,7 +249,7 @@ func _free_reel(dt: float) -> void:
 
 
 func _line_clear(at: Vector3, dt: float) -> bool:
-	return rope_length>(at+CHEST_OFFSET).distance_to(anchor)+SPEED_LIMIT*dt
+	return rope_length>(at+chest_offset()).distance_to(anchor)+SPEED_LIMIT*dt
 
 
 func _supported(hit: KinematicCollision3D, tree: Object = null) -> bool:

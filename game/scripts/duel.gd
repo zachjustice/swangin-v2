@@ -556,7 +556,7 @@ func _control(delta: float) -> void:
 	reel_input = wind
 	if hero.recovering:
 		var landed := hero.grounded and hero.position.y>=-hero.floor_snap_length
-		var clear := hero.position.y>=.0 and hero.anchor.y-hero.rope_length>=Actor.CHEST_OFFSET.y
+		var clear := hero.position.y>=.0 and hero.anchor.y-hero.rope_length>=hero.chest_offset().y
 		if not quick_hook or landed or clear or wind>.0 or _wheel>.0:
 			hero.recovering = false
 	if hero.position.y>=_climb_to or hero.rope_length<3.5 or wind!=.0 or _wheel!=.0:

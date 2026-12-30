@@ -150,7 +150,7 @@ func _physics_process(dt: float) -> void:
 	var drive := (1.-smoothstep(.405,.624,elapsed))*smoothstep(11.,22.,speed)
 	var dash := maxf(thrust,drive*(1.-_preplant))*(1.-_stagger)
 	if _primary:
-		_leap.follow(actor,global_basis,_lead,_preplant,dt)
+		_leap.follow(actor,pose_basis(),_lead,_preplant,dt)
 		dash *= _leap.attack
 	_burst = move_toward(_burst,dash,dt*(10.5 if dash>_burst else 7.9))
 	if _primary:
@@ -165,13 +165,13 @@ func _physics_process(dt: float) -> void:
 			stride = _frames[_bones.BootL].origin.z-_frames[_bones.BootR].origin.z
 		_vertical.follow(actor,_air_time,_floor_time,_impact_time,_impact_load,occupied,stride,dt)
 		var busy := maxf(maxf(landing,_burst),maxf(_leap.weight,_leap.shock))
-		_air.follow(actor,global_basis,_lead,_release_time>.0,maxf(busy,_arc.brace),dt)
-	_gait.follow(global_basis,velocity,actor.grounded,tracking,_flight,dt)
+		_air.follow(actor,pose_basis(),_lead,_release_time>.0,maxf(busy,_arc.brace),dt)
+	_gait.follow(pose_basis(),velocity,actor.grounded,tracking,_flight,dt,actor.body_scale)
 	_land_rate += (-_land*286-_land_rate*18)*dt
 	_land = clampf(_land+_land_rate*dt,-.185,.055)
 	var impact := minf(.0,_land)*(1.-maxf(_run_jump.weight,_vertical.weight))
 	_shoulder_drop = lerpf(_shoulder_drop,.36*impact,1.-exp(-25.*dt))
-	var target_accel := global_basis.inverse()*((velocity-_old_velocity)/dt)
+	var target_accel := pose_basis().inverse()*((velocity-_old_velocity)/dt)
 	var turn := clampf(_pivot.turn,-8.,8.)
 	_turned = lerpf(_turned,turn,1-exp(-13*dt))
 	_inertia = _inertia.lerp(target_accel.limit_length(110),1-exp(-11*dt))
@@ -232,7 +232,7 @@ func _swing(dt: float):
 		var line := actor.anchor-actor.chest()
 		var radius := maxf(Actor.MIN_ROPE,line.length())
 		var direction := Vector3.UP if line.is_zero_approx() else line.normalized()
-		var toward := global_basis.inverse()*direction
+		var toward := pose_basis().inverse()*direction
 		if not _held:
 			_overhead = smoothstep(-.37,.69,toward.z)
 		var tangential := actor.velocity.slide(direction)
@@ -255,7 +255,7 @@ func _swing(dt: float):
 			_missed = actor is Climber and actor.released and not actor.good_release
 		_release_time += dt
 	_held = actor.hooked
-	_arc.follow(actor,global_basis,_handoff,_hold_time,_release_time,2.*_lead-1.,dt)
+	_arc.follow(actor,pose_basis(),_handoff,_hold_time,_release_time,2.*_lead-1.,dt)
 	catch = maxf(smoothstep(.26,.74,catch),_wall.load)
 	_tension = lerpf(_tension,tension,1.-exp(-15.*dt))
 	_support_load = move_toward(_support_load,catch,dt*(5.6 if catch>_support_load else 5.0))
@@ -294,7 +294,7 @@ func _prepare_landing(dt: float) -> float:
 			var feet := actor.global_position
 			var lead := Vector3(actor.velocity.x,0,actor.velocity.z)*.07
 			if actor.hooked:
-				var travel := global_basis.inverse()*lead
+				var travel := pose_basis().inverse()*lead
 				if absf(travel.x)>maxf(.3,absf(travel.z)):
 					rim = signf(travel.z)
 					lead += global_basis.z*.44*rim
@@ -406,15 +406,15 @@ func _reset_motion():
 
 func _locomotion(speed: float, dt: float):
 	var settled := (1.-_gait.pace)*(1.-_grip)*(1.-_flight) if actor.grounded else .0
-	_ground.follow(actor,global_basis,settled,dt)
-	_arc.settle(actor,global_basis,speed,dt)
+	_ground.follow(actor,pose_basis(),settled,dt)
+	_arc.settle(actor,pose_basis(),speed,dt)
 	var incline := _ground.incline
 	var cycle := _gait.phase*TAU
 	var run := _gait.pace*(1.0-_flight)
 	var lift := smoothstep(0,14,speed)
 	var step := sin(cycle)*run
 	var breath := sin(_clock*2.61)
-	var tug := global_basis.inverse()*actor.chest().direction_to(_last_hook)
+	var tug := pose_basis().inverse()*actor.chest().direction_to(_last_hook)
 	var hang := smoothstep(0,1,_grip)
 	var over := cos(_clock*1.34)
 	var settle := (1-_gait.pace)*(1-_flight)
@@ -428,7 +428,7 @@ func _locomotion(speed: float, dt: float):
 	var brake := _gait.stop*(1.-_flight)
 	var free := (1.-_burst)*(1.-_strike.weight)*(1.-_climb.weight)*(1.-_wall.weight)
 	free *= (1.-_warning)*(1.-_stagger)*(1.-_leap.shock)*(1.-_preplant)
-	var aim := global_basis.inverse()*actor.chest().direction_to(focus) if focus.is_finite() else Vector3.ZERO
+	var aim := pose_basis().inverse()*actor.chest().direction_to(focus) if focus.is_finite() else Vector3.ZERO
 	_gait.bound(_air_time,_hold_time,free*smoothstep(.17,.31,_impact_time),aim)
 	var float_step := _leap.stride*(1.-_burst)*(1.-_leap.drive)
 	var cast := _arc.cast*(1.-_burst)*(1.-_wall.weight)

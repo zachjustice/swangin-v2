@@ -43,11 +43,12 @@ func place(i: int, ankle: Vector3, rig: Node3D, grounded: bool, dt: float, snap:
 	return ankle
 
 
-func _sample(rig: Node3D, at: Vector3, plant: float) -> Vector3:
+func _sample(rig, at: Vector3, plant: float) -> Vector3:
 	_ray.collision_mask = 1
-	_ray.from = at+UP*.34
-	_ray.to = at-UP*(.33+maxf(plant,_bank.length())*.49)
-	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_ray)
+	var size: float = rig.actor.body_scale
+	_ray.from = at+UP*.34*size
+	_ray.to = at-UP*(.33+maxf(plant,_bank.length())*.49)*size
+	var hit: Dictionary = rig.get_world_3d().direct_space_state.intersect_ray(_ray)
 	if hit and _bank.length_squared()>.014 and hit.collider.has_meta(&"bark"):
 		var wood: TriangleMesh = hit.collider.get_meta(&"bark")
 		var origin: Vector3 = hit.collider.global_position
@@ -59,8 +60,8 @@ func _sample(rig: Node3D, at: Vector3, plant: float) -> Vector3:
 		return Vector3(-.29,-.092,0.)*_weight
 	if hit.normal.y<.515:
 		return Vector3.ZERO
-	var n: Vector3 = rig.global_basis.inverse()*hit.normal
-	var height: float = hit.position.y-at.y
+	var n: Vector3 = rig.pose_basis().inverse()*hit.normal
+	var height: float = (hit.position.y-at.y)/size
 	var step := Vector3(n.z,height,-n.x).limit_length(.48)
 	var tilt := Vector2(n.z,-n.x).limit_length(.666+.11*plant)
 	var pressure := maxf(_weight,plant)

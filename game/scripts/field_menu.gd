@@ -12,6 +12,7 @@ const EMBER := Canvas.EMBER
 const HEADLINE := Canvas.HEADLINE
 const IVORY := Canvas.IVORY
 const MINT := Canvas.MINT
+const Logbook := Canvas.Logbook
 const OXBLOOD := Canvas.OXBLOOD
 const PALE := Canvas.PALE
 const PICKER_HALF := Canvas.PICKER_HALF
@@ -268,8 +269,17 @@ static func settings(ui: Canvas):
 	if ui.session._grove.practice:
 		options = options.slice(2)
 		spacing = 42.
+	var ranger := ui._items.find("ranger_size")
+	if ranger>=0:
+		options.insert(ranger,["RANGER SIZE",""])
+		spacing = minf(spacing,380./(options.size()-1))
 	for i in options.size():
-		_row(ui,options[i][0],c+Vector2(-222,-210+i*spacing),462,options[i][1],22,spacing)
+		var p := c+Vector2(0,-210+i*spacing)
+		_row(ui,options[i][0],p+Vector2(-222,0),462,options[i][1],22,spacing)
+		if i==ranger:
+			var progress := inverse_lerp(Logbook.MIN_RANGER_SIZE,Logbook.MAX_RANGER_SIZE,ui.book.ranger_size)
+			_slider(ui,p,progress,i==ui._selected)
+			ui._text("%d%%"%ui.book.ranger_size,p+Vector2(210,7),20,IVORY,true,false,TYPE)
 	var tip := ""
 	if ui._items[ui._selected]=="assist":
 		tip = "Guide grapple casts and ease the right stick near visible rivals."
@@ -286,6 +296,9 @@ static func settings(ui: Canvas):
 		tip = "Follow your path when you stop moving the camera."
 	elif ui._items[ui._selected]=="bindings":
 		tip = "Change keyboard, mouse and controller bindings."
+	elif ui._items[ui._selected]=="ranger_size":
+		tip = "Changing size restarts Sunreach when you resume." if ui.session._grove.solo else (
+			"Set the ranger’s height for your next Sunreach run. Camera framing follows the change.")
 	elif ui.session._grove.practice:
 		tip = "Changes last until you leave "+ui.session._grove.title+"."
 	elif ui._caller==Page.PAUSE:
@@ -329,6 +342,22 @@ static func bindings(ui: Canvas):
 	_row(ui,"RESET DEFAULTS",c+Vector2(42,301),201,"",23)
 
 
+static func _slider(ui: Canvas, p: Vector2, progress: float, selected: bool):
+	var left := p+Vector2.RIGHT*SLIDER_START
+	var right := p+Vector2.RIGHT*SLIDER_END
+	var handle := left.lerp(right,progress)
+	var color := IVORY if selected else MINT
+	ui.draw_line(left,right,Color(IVORY,.24),3.,true)
+	ui.draw_line(left,handle,color,3.,true)
+	ui.draw_circle(handle,7. if selected else 5.,color,true,-1.,true)
+	for side: float in [-1.,1.]:
+		var at := (left if side<0. else right)+Vector2.RIGHT*side*STEP_GAP
+		var ink := Color(IVORY,.36) if (progress==.0 and side<0.) or (progress==1. and side>0.) else IVORY
+		ui.draw_line(at+Vector2.LEFT*6.,at+Vector2.RIGHT*6.,ink,2.,true)
+		if side>0.:
+			ui.draw_line(at+Vector2.UP*6.,at+Vector2.DOWN*6.,ink,2.,true)
+
+
 static func movement(ui: Canvas):
 	ui._shade()
 	var c := ui.size*.5
@@ -353,19 +382,7 @@ static func movement(ui: Canvas):
 			ui.draw_circle(p+Vector2(150 if value else 128,0),7.,DARK if value else IVORY,true,-1.,true)
 		else:
 			var progress := inverse_lerp(spec[Tuning.LOW],spec[Tuning.HIGH],value)
-			var left := p+Vector2.RIGHT*SLIDER_START
-			var right := p+Vector2.RIGHT*SLIDER_END
-			var handle := left.lerp(right,progress)
-			var color := IVORY if selected else MINT
-			ui.draw_line(left,right,Color(IVORY,.24),3.,true)
-			ui.draw_line(left,handle,color,3.,true)
-			ui.draw_circle(handle,7. if selected else 5.,color,true,-1.,true)
-			for side: float in [-1.,1.]:
-				var at := (left if side<0. else right)+Vector2.RIGHT*side*STEP_GAP
-				var ink := Color(IVORY,.36) if (progress==.0 and side<0.) or (progress==1. and side>0.) else IVORY
-				ui.draw_line(at+Vector2.LEFT*6.,at+Vector2.RIGHT*6.,ink,2.,true)
-				if side>0.:
-					ui.draw_line(at+Vector2.UP*6.,at+Vector2.DOWN*6.,ink,2.,true)
+			_slider(ui,p,progress,selected)
 		ui._text(ui.book.tuning.label(key),p+Vector2(221,7),20,IVORY,true,false,TYPE)
 		y += 36.
 	var item := ui._items[ui._selected]

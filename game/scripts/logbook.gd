@@ -4,6 +4,9 @@ const Duel := preload("res://scripts/duel.gd")
 const Explorer := preload("res://scripts/explorer.gd")
 const FlightSettings := preload("res://scripts/flight_settings.gd")
 const PATH := "user://canopy.cfg"
+const MIN_RANGER_SIZE := 50
+const MAX_RANGER_SIZE := 100
+const RANGER_SIZE_STEP := 5
 const SWITCHES := ["muted","music","tracking","fullscreen","assist"]
 const CHOICES := ["challenge","quality","swing_view"]
 const TOTALS := ["knockouts","matches","wins","best"]
@@ -13,6 +16,7 @@ var music := true
 var tracking := true
 var swing_view := 0
 var sensitivity := 1.
+var ranger_size := MAX_RANGER_SIZE
 var fullscreen := false
 var quality := 0
 var species := "raccoon"
@@ -54,6 +58,9 @@ func restore(config: ConfigFile):
 	var speed: Variant = config.get_value("options","sensitivity",sensitivity)
 	if (speed is int or speed is float) and is_finite(float(speed)):
 		sensitivity = clampf(float(speed),.5,2.)
+	var height: Variant = config.get_value("options","ranger_size",ranger_size)
+	if height is int:
+		ranger_size = clampi(height,MIN_RANGER_SIZE,MAX_RANGER_SIZE)
 	for key in CHOICES:
 		var value: Variant = config.get_value("options",key,get(key))
 		if value is int:
@@ -78,7 +85,7 @@ func restore(config: ConfigFile):
 
 func snapshot() -> ConfigFile:
 	var config := ConfigFile.new()
-	for key in SWITCHES+CHOICES+["sensitivity","species"]:
+	for key in SWITCHES+CHOICES+["sensitivity","species","ranger_size"]:
 		config.set_value("options",key,get(key))
 	config.set_value("options","round_target",Duel.ROUND_TARGETS[goal])
 	config.set_value("bindings","version",2)

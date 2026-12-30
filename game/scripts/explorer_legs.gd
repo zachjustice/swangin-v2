@@ -117,7 +117,7 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 		angles = angles.lerp(Vector3(bound.w,yaw,.0),jump)
 	if rig.actor.grounded and not rig.actor.hooked and rig._warning<.01 and rig._preplant<.01 and rig._wall.weight<.01:
 		var rest := Vector3(s*rig._stance.x,0.,-s*rig._stance.y)
-		ankle = foot.place(rig.global_transform,ankle,angles,speed,rig._plant[1-i],rest,rig._impact_time,dt,rig._gait.power)
+		ankle = foot.place(rig.global_transform,rig.actor.body_scale,ankle,angles,speed,rig._plant[1-i],rest,rig._impact_time,dt,rig._gait.power)
 		angles.y = foot.yaw
 	else:
 		foot.reset()

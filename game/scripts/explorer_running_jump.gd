@@ -106,7 +106,7 @@ func launch(rig: Node3D, kind: int) -> bool:
 	_cut = true
 	if kind!=Climber.Jump.GROUND or actor.hooked or actor.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return false
-	var speed := -rig.global_basis.z.dot(actor.velocity.slide(Vector3.UP))
+	var speed: float = -rig.pose_basis().z.dot(actor.velocity.slide(Vector3.UP))
 	if speed<.89*actor.run_speed or rig._gait.sprint<.86 or rig._burst>.05:
 		return false
 	reset()
@@ -232,7 +232,7 @@ func boot(i: int, joint: Vector3, body: Transform3D) -> Vector4:
 	var ankle := joint-thigh.y*_upper_leg-shin.y*_lower_leg
 	if i!=drive and _toe.is_finite() and _frame<1. and not _cut:
 		leg.z = lerpf(deg_to_rad(-31.-32.*_roll),leg.z,_frame)
-		var roll := body.inverse()*_toe-TOE.rotated(Vector3.RIGHT,leg.z)
+		var roll := body.affine_inverse()*_toe-TOE.rotated(Vector3.RIGHT,leg.z)
 		ankle = roll.lerp(ankle,_frame)
 	if i!=drive and _frame>=CONTACT and _frame<=CONTACT+4.:
 		ankle.x = .156*s
