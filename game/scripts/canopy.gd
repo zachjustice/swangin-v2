@@ -2,6 +2,7 @@ extends Node3D
 
 const Grove := preload("res://scripts/grove.gd")
 const Canyon := preload("res://scripts/canyon.gd")
+const Sunreach := preload("res://scripts/sunreach.gd")
 const Violet := preload("res://scripts/violet.gd")
 const Duel := preload("res://scripts/duel.gd")
 const Chase := preload("res://scripts/chase.gd")
@@ -44,6 +45,8 @@ var _aura := [0.,0.,0.,0.]
 
 func _initial_arena() -> Grove:
 	var args := OS.get_cmdline_user_args()
+	if "--sunreach" in args:
+		return Sunreach.new()
 	if "--violet" in args:
 		return Violet.new()
 	return Canyon.new() if "--canyon" in args else Grove.new()
@@ -147,8 +150,10 @@ func _light_changed(_haze: Color,_energy: float,phase: Vector3):
 	var sun := arena.valley.sun.transform.basis.z
 	for line in lines:
 		line.rope.set_instance_shader_parameter("moonlit",arena is Violet)
+		(line.rope.material_override as ShaderMaterial).set_shader_parameter("sunreach",arena.solo)
 	for rig in rigs:
 		for part: MeshInstance3D in rig.skeleton.get_children():
+			part.set_instance_shader_parameter("sunreach",arena.solo)
 			part.set_instance_shader_parameter("moon",phase.y)
 			part.set_instance_shader_parameter("sun",sun)
 
@@ -168,6 +173,8 @@ func _capture(on: bool):
 
 func _apply_settings():
 	var hero := session.player as Duel.Climber
+	if arena is Sunreach and not headless:
+		arena.rope = lines[0].rope
 	hero.tuning = book.tuning
 	hero.sync_brake_capacity()
 	camera.auto_pan = book.tracking
@@ -204,6 +211,9 @@ func _action(id: String):
 	match id:
 		"play","retry":
 			start(id=="play")
+		"sunreach":
+			_switch_arena(Sunreach.new())
+			start(false)
 		"canyon":
 			_switch_arena(Canyon.new())
 			start(false)
@@ -328,7 +338,7 @@ func _scored(winner: int, victim: int, _at: Vector3):
 
 
 func _clear_foreground():
-	if arena is Violet and not get_tree().paused:
+	if (arena is Violet or arena.solo) and not get_tree().paused:
 		var hero := session.player
 		var point := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
 		arena.forest.clear_player_view(camera.get_camera_transform().affine_inverse()*point)
@@ -345,11 +355,13 @@ func _physics_process(dt: float):
 	arena.outposts.track_player(camera.position,hero.chest(),flight)
 	if session.state==Duel.ACTIVE and session.intro<=.0:
 		session._update_aim()
+		if arena.solo and hud.visible:
+			session.preview_cast()
 	trace.update_path(session)
 	arena.outposts.stir(session.actors,dt)
 	var view := camera.to_local(hero.chest())
 	arena.outposts.finish.set_shader_parameter("climber",view)
-	if not arena is Violet:
+	if not arena is Violet and not arena.solo:
 		arena.forest.groundcover.set_shader_parameter("climber",view)
 	arena.valley.portrait(1. if session.state in [Duel.READY,Duel.WON] else smoothstep(.0,.71,session.intro))
 	for i in rigs.size():

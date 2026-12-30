@@ -6,12 +6,14 @@ var incline := Vector3.ZERO
 var slope := [Vector3.ZERO,Vector3.ZERO]
 var effort := .0
 var _weight := .0
+var _contact := [0.,0.]
 var _bank := Vector3.ZERO
 var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func reset():
 	_bank = Vector3.ZERO
+	_contact.fill(.0)
 	slope.fill(Vector3.ZERO)
 
 
@@ -26,24 +28,25 @@ func follow(actor: CharacterBody3D, frame: Basis, settled: float, dt: float):
 	_weight = smoothstep(.10,.49,incline.length())
 
 
-func place(i: int, ankle: Vector3, rig: Node3D, grounded: bool, dt: float, snap: bool) -> Vector3:
+func place(i: int, ankle: Vector3, rig: Node3D, grounded: bool, dt: float, snap: bool, plant := .0) -> Vector3:
 	var stance := 1.-_weight*lerpf(.145,.25,smoothstep(.39,.57,absf(incline.x)))
 	ankle.x *= stance
 	ankle.z *= stance
 	ankle -= incline*.194
 	var sample := Vector3.ZERO
+	_contact[i] = maxf(_weight,plant)
 	if grounded:
 		var at := rig.to_global(Vector3(ankle.x,0,ankle.z))
-		sample = _sample(rig,at)
-	slope[i] = sample if snap else slope[i].lerp(sample,1.-exp(-18.*dt))
+		sample = _sample(rig,at,plant)
+	slope[i] = sample if snap else slope[i].lerp(sample,1.-(1.-plant)*exp(-18.*dt))
 	ankle.y += slope[i].y
 	return ankle
 
 
-func _sample(rig: Node3D, at: Vector3) -> Vector3:
+func _sample(rig: Node3D, at: Vector3, plant: float) -> Vector3:
 	_ray.collision_mask = 1
 	_ray.from = at+UP*.34
-	_ray.to = at-UP*(.33+_bank.length()*.49)
+	_ray.to = at-UP*(.33+maxf(plant,_bank.length())*.49)
 	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_ray)
 	if hit and _bank.length_squared()>.014 and hit.collider.has_meta(&"bark"):
 		var wood: TriangleMesh = hit.collider.get_meta(&"bark")
@@ -59,15 +62,17 @@ func _sample(rig: Node3D, at: Vector3) -> Vector3:
 	var n: Vector3 = rig.global_basis.inverse()*hit.normal
 	var height: float = hit.position.y-at.y
 	var step := Vector3(n.z,height,-n.x).limit_length(.48)
-	var tilt := Vector2(n.z,-n.x).limit_length(.666)
-	height += (SOLE/n.y-SOLE-.002)*_weight
-	return step.lerp(Vector3(tilt.x,height,tilt.y),_weight)
+	var tilt := Vector2(n.z,-n.x).limit_length(.666+.11*plant)
+	var pressure := maxf(_weight,plant)
+	height += (SOLE/n.y-SOLE-.002)*pressure
+	return step.lerp(Vector3(tilt.x,height,tilt.y),pressure)
 
 
 func orient(i: int, angles: Vector3) -> Basis:
 	var s: Vector3 = slope[i]
-	var boot := Basis.from_euler(angles+Vector3(s.x,0,s.z)*(1.-_weight))
-	if _weight==.0:
+	var pressure: float = _contact[i]
+	var boot := Basis.from_euler(angles+Vector3(s.x,0,s.z)*(1.-pressure))
+	if pressure==.0:
 		return boot
 	var normal := Vector3(-s.z,sqrt(1.-s.x*s.x-s.z*s.z),s.x)
-	return Basis(Quaternion.IDENTITY.slerp(Quaternion(UP,normal),_weight))*boot
+	return Basis(Quaternion.IDENTITY.slerp(Quaternion(UP,normal),pressure))*boot

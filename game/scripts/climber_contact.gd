@@ -13,19 +13,22 @@ var _impact_wait := .0
 var _brake_left := 0.
 var _bark_normal := Vector3.ZERO
 var recovering := false
+var solo := false
 var _reel_mark := Vector3.ZERO
 var _reel_block := .0
 
 
 func _running_landing(flat: Vector3, wish: Vector3) -> Vector3:
 	var forward := flat.normalized()
-	var pace := 1.-smoothstep(run_speed,run_speed*1.4,flat.length())
+	var pace := 1. if solo else 1.-smoothstep(run_speed,run_speed*1.4,flat.length())
 	if pace<=.0 or forward.dot(wish)<.65 or get_floor_normal().y<STEEP_LANDING:
 		return Vector3.ZERO
 	var start := global_position+Vector3.UP*.4
 	var target := wish.normalized()
 	for direction: Vector3 in [forward,target]:
 		var stride := direction*run_speed*LANDING_TIME*2.
+		if solo:
+			stride = stride.slide(get_floor_normal())
 		if not _floor_below(start+stride*.5) or not _floor_below(start+stride):
 			return Vector3.ZERO
 	return target*pace

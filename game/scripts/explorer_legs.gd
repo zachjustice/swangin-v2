@@ -122,7 +122,10 @@ static func pose(rig: Rig, i: int, pelvis: Transform3D, speed: float, hang: floa
 	else:
 		foot.reset()
 	var supporting := leading and rig._run_jump.weight==1. and rig._impact_time<.075
-	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,supporting or rig._first or rig._impact_time<.002)
+	var pressure := .0
+	if leading and rig._primary and (rig.actor as Rig.Climber).solo and rig.actor.is_on_floor():
+		pressure = (1.-smoothstep(.018,.046,rig._impact_time))*(1.-smoothstep(.82,.96,rig.actor.get_floor_normal().y))
+	ankle = rig._ground.place(i,ankle,rig,rig.actor.grounded,dt,supporting or rig._first or rig._impact_time<.002,pressure)
 	var offset := ankle-hip
 	var pole := (FORWARD+RIGHT*s*.24).rotated(UP,rig._pivot.foot[i]*.66)
 	pole = pole.lerp(RIGHT.cross(offset).normalized(),maxf(rig._gait.power,rig._run_jump.weight))

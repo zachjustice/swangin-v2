@@ -18,6 +18,9 @@ var _look := Vector2.ZERO
 var _shoulder := .0
 var _clock := 0.
 var _look_time := 0.
+var _pan := Vector2.ZERO
+var _pan_span := .0
+var _pan_left := .0
 var _speed := 0.
 var _intro := 0.
 var _strike := .0
@@ -155,6 +158,8 @@ func _portrait():
 
 
 func start(animate := true):
+	_pan_left = .0
+	_overhang = .0
 	_shoulder = .0
 	_look = Vector2.ZERO
 	_manual = false
@@ -204,6 +209,7 @@ func _restore(who: int):
 
 
 func recenter():
+	_pan_left = .0
 	_pulse = .0
 	_pulse_rate = .0
 	_manual = false
@@ -232,8 +238,16 @@ func recenter():
 	_look_time = .24 if pitch>.61 else 1.22
 	_air_turn = .0
 	_clear_detour()
-	distance = 5.75
-	_reset = true
+	if session._grove.solo and not session.finding_grip():
+		_pan = Vector2(angle_difference(rotation.y,yaw),pitch-rotation.x)
+		_pan_span = .14+.119*_pan.length()
+		_pan_left = _pan_span
+		_look_time = maxf(_look_time,_pan_span+.24)
+		yaw = rotation.y
+		pitch = rotation.x
+	else:
+		distance = 5.75
+		_reset = true
 
 
 func _input(event: InputEvent):
@@ -256,7 +270,7 @@ func held_look(dt: float) -> Vector2:
 
 func control_heading() -> float:
 	var detour := _offset!=Vector2.ZERO or _grip_bias!=Vector2.ZERO
-	var base := rotation.y-_lead_angle if detour and _look.length_squared()>.01 else yaw
+	var base := rotation.y-_lead_angle if detour and not _deflected and _look.length_squared()>.01 else yaw
 	return base+look_turn()
 
 
@@ -324,19 +338,23 @@ func _physics_process(dt: float):
 		if auto_pan and pitch>.38:
 			_look_time = minf(_look_time,.16)
 	_on_line = runner.hooked
+	if not _on_line or session.free_look or (_arc==Vector3.ZERO and _offset==Vector2.ZERO):
+		_deflected = false
 	if looking:
+		_pan_left = .0
 		session.cancel_grip()
 		yaw = wrapf(control_heading(),-PI,PI)
-		if _offset!=Vector2.ZERO or _grip_bias!=Vector2.ZERO:
-			pitch = rotation.x
-		elif not _manual and _look.y>0. and pitch>.30:
-			pitch = minf(pitch,rotation.x)
-		if not _manual:
-			var displaced := _offset!=Vector2.ZERO
-			_clear_detour()
-			if displaced:
-				_arc = (position-runner.chest()).normalized()
-		_manual = true
+		if not _deflected:
+			if _offset!=Vector2.ZERO or _grip_bias!=Vector2.ZERO:
+				pitch = rotation.x
+			elif not _manual and _look.y>0. and pitch>.30:
+				pitch = minf(pitch,rotation.x)
+			if not _manual:
+				var displaced := _offset!=Vector2.ZERO
+				_clear_detour()
+				if displaced:
+					_arc = (position-runner.chest()).normalized()
+			_manual = true
 		_look_time = 2.6
 		pitch = clampf(pitch-_look.y*.00244*sensitivity,-1.32,MAX_PITCH)
 		if session.started:
@@ -348,6 +366,10 @@ func _physics_process(dt: float):
 	_focus = _focus.lerp(feet,1.-exp(-13.4*dt))
 	_focus = feet+(_focus-feet).limit_length(.87)
 	_focus.y = clampf(_focus.y,feet.y-.44,feet.y+.42)
+	var grip := (runner as Duel.Climber).grip
+	var overhang := session._grove.solo and grip.blocked and grip.mode==Duel.Climber.SurfaceGrip.Mode.WALL
+	var assisted := overhang and auto_pan and _look_time==.0 and not session.free_look
+	_overhang = move_toward(_overhang,float(assisted),dt*3.6)
 	_track(dt)
 	_swing_framing(runner as Duel.Climber,turn_input.x,dt)
 	var motion := smoothstep(3.,24.,_speed)
@@ -381,7 +403,7 @@ func _physics_process(dt: float):
 		if _look_time>.0:
 			falling *= 1.-smoothstep(.22,.48,absf(pitch))
 	_fall_room = lerpf(_fall_room,falling,1.-exp(-dt*8.))
-	height -= 1.78*_fall_room+1.03*_backswing
+	height -= 1.78*_fall_room+1.03*_backswing+.70*_overhang
 	camera_arm += .94*_fall_room+1.45*_backswing
 	var threshold := session.doorway()
 	_door = move_toward(_door,threshold,dt*6.)
@@ -433,7 +455,8 @@ func _physics_process(dt: float):
 				var lip := _framing_ledge() and _look_time>0. and _frame_limit(local,true)==local
 				if not hero_visible or lip or (absf(local.x)<.48*local.z and absf(local.y)<.52*local.z):
 					pose = eased
-	var sight := smoothstep(.30,1.19,pitch)*(1.-zoom) if _manual else .0
+	var high := .85 if session._grove.solo else .30
+	var sight := smoothstep(high,1.19,pitch)*(1.-zoom) if _manual else .0
 	_overhead = move_toward(_overhead,sight,dt*4.8)
 	if _overhead>0.:
 		destination = destination.lerp(origin,_overhead)
@@ -444,6 +467,11 @@ func _physics_process(dt: float):
 	var clear := smoothstep(2.72,4.9,distance)
 	var target_fov := lerpf(61.9+motion*8.3-clear*(2.23+motion*2.05),LENS,tight)+impulse*1.9
 	target_fov += 5.3*_swing_zoom
+	if session._grove.solo and _on_line and not session.free_look:
+		var local := pose.transposed()*(destination-origin)
+		var below := atan2(local.y,maxf(.1,local.z))
+		var legs := asin(minf(.9,1.26/maxf(1.,distance)))
+		target_fov = maxf(target_fov,minf(69.,2.*rad_to_deg(below+legs)/.92))
 	if _manual and _arc!=Vector3.ZERO and _framing_ledge():
 		target_fov = maxf(target_fov,minf(88.,100.+2.*rad_to_deg(pitch)))
 	if session.finding_grip():
@@ -527,14 +555,22 @@ func _track(dt: float):
 	var kit := session._kit(0)
 	if session.free_look or kit.aiming or kit.wants_fire():
 		return
+	if _pan_left>.0:
+		var t := smoothstep(.0,_pan_span,_pan_left)
+		_pan_left = maxf(.0,_pan_left-dt)
+		var change := _pan*(t-smoothstep(.0,_pan_span,_pan_left))
+		yaw = wrapf(yaw+change.x,-PI,PI)
+		pitch += change.y
+		return
 	if auto_pan and _look_time==0. and session.started and not session.player.dead:
 		var grip := (session.player as Duel.Climber).grip
 		if grip.mode!=Duel.Climber.SurfaceGrip.Mode.FREE:
-			var face := atan2(grip.normal.x,grip.normal.z)
+			var face := atan2(grip.normal.x,grip.normal.z)-.84*_overhang
 			yaw += clampf(angle_difference(yaw,face)*5.,-3.8,3.8)*dt
 			var rise := .0
 			if grip.mode==Duel.Climber.SurfaceGrip.Mode.WALL:
 				rise = smoothstep(1.2,6.,session.player.velocity.y)
+				rise = lerpf(rise,.52,_overhang)
 			pitch = lerpf(pitch,lerpf(-.16,.39,rise),1.-exp(-4.*dt))
 			return
 		var v := session.player.velocity

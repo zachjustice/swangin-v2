@@ -253,6 +253,8 @@ func running_sole() -> Vector3:
 
 
 func landing_sole() -> Vector3:
+	if _primary and (actor as Climber).solo and actor.grounded and _impact_time<.075 and _swing_toe.is_finite():
+		return _swing_toe
 	if _vertical.weight<1.:
 		return running_sole()
 	var left := _frames[_bones.BootL]*_vertical.TOE

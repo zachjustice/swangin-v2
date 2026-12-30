@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/surface.gdshaderinc"
 
+uniform bool sunreach = false;
 instance uniform float spool;
 instance uniform float slack;
 instance uniform float lift;
@@ -67,6 +68,10 @@ void fragment() {
 	if (local_hero) {
 		EMISSION += vec3(.071,.042,.018) * (.51+lengthwise*.39+lift*.2);
 		EMISSION += vec3(.23,.152,.068) * smoothstep(.41,.93,rim);
+	}
+	if (sunreach && local_hero) {
+		float gold = .52+.48*mix(.59,smoothstep(.21,.69,braid),wick);
+		EMISSION += vec3(.42,.184,.022)*gold*smoothstep(.04,.68,rim+.11);
 	}
 	if (moonlit) {
 		float fiber_light = .41+.59*mix(.72,smoothstep(.19,.77,braid),wick);

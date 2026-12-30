@@ -1,6 +1,7 @@
 extends Node
 
 const Controls := preload("res://scripts/playback.gd")
+const SunreachPass := preload("res://scripts/sunreach_pass.gd")
 const VioletPass := preload("res://scripts/violet_pass.gd")
 const Duel := preload("res://scripts/duel.gd")
 const DEV_OUTPUT := "res://../build/gauntlet/"
@@ -192,6 +193,22 @@ func crossing() -> bool:
 	return landed and home and session.peak_speed>19. and session.scores[0]>0
 
 
+func circuit() -> bool:
+	var pad := SunreachPass.new(get_tree().root,world)
+	world.start(false)
+	phase = "perch"
+	for i in 60:
+		await get_tree().physics_frame
+	var hero := session.player
+	var outside := false
+	for f in SunreachPass.FRAMES:
+		ticks += 1
+		phase = pad.circuit(f)
+		await get_tree().physics_frame
+		outside = outside or (hero.position.x>20. and hero.position.z< -28.)
+	return outside and hero.grounded and hero.position.distance_to(world.arena.spawn_points[0])<10.
+
+
 func launch():
 	if not "--no-save" in OS.get_cmdline_user_args():
 		push_error("Launch timing requires --no-save")
@@ -251,7 +268,8 @@ func profile():
 		" scale ",root.scaling_3d_scale," samples ",1<<root.msaa_3d," TAA ",root.use_taa,
 		" quality ",world.Display.LABELS[world.display.profile],
 		" sync ",DisplayServer.window_get_vsync_mode()," device ",RenderingServer.get_video_adapter_name())
-	phase = "overlook" if violet else "title"
+	var sunreach := "--sunreach" in args
+	phase = "overlook" if violet or sunreach else "title"
 	sample = true
 	wall_start = Time.get_ticks_usec()
 	for i in 90:
@@ -266,10 +284,10 @@ func profile():
 	session.restored.connect(func(i): total_returns+=int(i==0))
 	var full_match := "--match" in args
 	var crossed := true
-	if violet:
+	if violet or sunreach:
 		for j in passes:
 			loop = j
-			var success := await crossing()
+			var success := await circuit() if sunreach else await crossing()
 			crossed = crossed and success
 	elif full_match:
 		await showcase(pad)
@@ -303,7 +321,9 @@ func profile():
 		file.store_csv_line(PackedStringArray(row))
 	file.close()
 	var complete := total_hits>=passes and total_hooks>=3*passes and total_returns>=passes
-	if violet:
+	if sunreach:
+		complete = total_hooks>=6*passes and crossed
+	elif violet:
 		complete = total_hooks>=4*passes and total_hits>=passes and crossed
 	elif full_match:
 		complete = session.state==Duel.WON and session.winner==0 and total_hits==5 and overlap>=30

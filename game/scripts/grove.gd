@@ -12,6 +12,7 @@ const RADIUS := 120.
 
 var spawn_points: Array[Vector3] = []
 var anchors: Array[Vector3] = []
+var rope_surface: TriangleMesh
 var valley := Valley.new()
 var forest := Forest.new()
 var outposts := Outposts.new()
@@ -19,12 +20,19 @@ var ridge := Ridge.new()
 var air := Thermal.new()
 var phase := 0
 var practice := false
+var solo := false
 var title := "Three Oaks"
 var changes_sky := true
 
 
-static func out_of_bounds(point: Vector3) -> bool:
+static func out_of_bounds(point: Vector3, free_roam := false) -> bool:
+	if free_roam:
+		return point.y< -61. or Vector2(point.x+21.,point.z).length_squared()>158.*158.
 	return point.y<FALL_LIMIT or point.x*point.x+point.z*point.z>RADIUS*RADIUS
+
+
+func needs_reset(_point: Vector3) -> bool:
+	return false
 
 
 func start_count() -> int:

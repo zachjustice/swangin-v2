@@ -315,12 +315,12 @@ def frames(args, folder):
     print(path)
 
 
-def profile(folder, violet=False):
+def profile(folder, scene=None):
     folder.mkdir(parents=True)
     data = {}
     if shutil.which("pmset"):
         data["power"] = subprocess.check_output(["pmset", "-g", "batt"], text=True).splitlines()[0]
-    for test in (("violet",) if violet else ("stress", "match")):
+    for test in ((scene,) if scene else ("stress", "match")):
         target = folder / test
         flags = f"--no-save --profile-dir=res://../{target}"
         if test != "stress":
@@ -382,7 +382,9 @@ def main():
     strip.add_argument("tick", type=int)
     timing = sub.add_parser("profile", help="Time a live stress test and match at 1080p")
     timing.add_argument("name")
-    timing.add_argument("--violet", action="store_true", help="Time two live crossings of Violet Reach")
+    location = timing.add_mutually_exclusive_group()
+    location.add_argument("--violet", dest="scene", action="store_const", const="violet", help="Time two live crossings of Violet Reach")
+    location.add_argument("--sunreach", dest="scene", action="store_const", const="sunreach", help="Time two circuits of the Sunreach tree")
     args = parser.parse_args()
     if hasattr(args, "handler"):
         return args.handler(args)
@@ -394,7 +396,7 @@ def main():
     if args.action == "frames":
         frames(args, folder)
     elif args.action == "profile":
-        profile(folder, args.violet)
+        profile(folder, args.scene)
     else:
         data = summary(folder) if args.action == "report" else {}
         before = args.before or data.get("before")

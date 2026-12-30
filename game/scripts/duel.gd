@@ -96,7 +96,7 @@ func begin(goal: int, mode: int, assist: bool, animate: bool):
 	intro = .71 if animate else .0
 	state = ACTIVE
 	for i in actors.size():
-		_kit(i).enabled = true
+		_kit(i).enabled = not _grove.solo
 		_kit(i).aim_dir = -actors[i].basis.z
 	if animate:
 		if walk_on:
@@ -148,8 +148,10 @@ func _clear_round():
 		var runner := actors[i]
 		runner.spawn(_grove.spawn_points[i]+Vector3.UP*.07)
 		runner.protection = 0.
+		(runner as Climber).solo = _grove.solo
+		(runner as Climber).bends.surface = _grove.rope_surface
 		_kit(i).enabled = false
-		runner.show()
+		runner.visible = i==0 or not _grove.solo
 		runner.run_speed = 12. if i==0 else [7.35,8.65,10.0][difficulty]
 
 
@@ -222,6 +224,8 @@ func _release_quick() -> void:
 
 
 func _disarm_quick() -> void:
+	next_grip = Vector3.INF
+	_next_update = .0
 	_quick_armed = false
 	quick_hook = false
 	quick_key = KEY_NONE
@@ -272,6 +276,8 @@ func pad_cast(direction: Vector3):
 
 
 func command(action: String, down: bool, pad := false):
+	if _grove.solo and action not in ["quick_cast","free_look","recall"]:
+		return
 	var kit := (player as Climber).kit
 	var bit := 2 if pad else 1
 	match action:
@@ -385,7 +391,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _out_of_bounds(point: Vector3) -> bool:
-	return Grove.out_of_bounds(point)
+	return not _grove.solo and Grove.out_of_bounds(point)
 
 
 func _physics_process(dt: float) -> void:
@@ -395,7 +401,7 @@ func _physics_process(dt: float) -> void:
 		var index := winner if state==WON else 0
 		actors[index].step(dt,Vector3.ZERO,false,Vector3.ZERO,0.)
 		return
-	if _grove.practice and _reset:
+	if _grove.practice and (_reset or _grove.needs_reset(player.position)):
 		begin(target,difficulty,aim_help,false)
 		practice_reset.emit()
 		restored.emit(0)
@@ -419,8 +425,10 @@ func _physics_process(dt: float) -> void:
 	started = _active
 	if _active:
 		intro = 0.
-		_anticipate()
-	_sightlines()
+		if not _grove.solo:
+			_anticipate()
+	if not _grove.solo:
+		_sightlines()
 	if not player.dead:
 		peak_speed = maxf(peak_speed,player.velocity.length())
 		nearest_pad = _nearest(player.position)
@@ -437,6 +445,25 @@ func finish_blend(duration: float) -> float:
 
 func doorway() -> float:
 	return _grove.outposts.doorway(player.position)
+
+
+func preview_cast():
+	if not aim_help or not quick_hook or not player.hooked or free_look:
+		next_grip = Vector3.INF
+		_next_update = .0
+		return
+	if elapsed<_next_update:
+		return
+	_next_update = elapsed+.08
+	var hero := player as Climber
+	var view := Basis(Vector3.UP,_heading())
+	var pull := Climber.Pull.WINCH if _low_handoff(hero,KEY_W,view) else Climber.Pull.TRANSFER
+	var steer := Vector3.ZERO if _local_move==KEYS[KEY_W] else view*_local_move
+	next_grip = _high.directed(self,KEY_W,view,pull,steer)
+	if next_grip.is_finite() and _camera.is_position_in_frustum(next_grip):
+		var obstacle := _view_ray(_camera.global_position,next_grip)
+		if obstacle and obstacle.position.distance_to(next_grip)>.16:
+			next_grip = Vector3.INF
 
 
 func _heading() -> float:
@@ -551,7 +578,10 @@ func _control(delta: float) -> void:
 		climb.x = _jump_side
 	_jump_side = .0
 	hero.dive_held = _dive_held or (controller and controller.dive_held)
+	var start := hero.chest()
 	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
+	if hero.bends.surface and hero.hooked:
+		hero.bends.guide(hero,start)
 	dash_direction = Vector3.ZERO
 	if intro<=.0 and hero.grip.mode==Climber.SurfaceGrip.Mode.FREE:
 		hero.rotation.y = heading
@@ -682,6 +712,8 @@ func _podium():
 
 
 func _pilot(i: int, dt: float) -> void:
+	if _grove.solo:
+		return
 	var shooter := _shooters[i]
 	shooter.update(self,i,dt)
 	_kit(i).aim_dir = shooter.sight

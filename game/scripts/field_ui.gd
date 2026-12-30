@@ -57,7 +57,7 @@ func change(to: Page):
 	_boxes.clear()
 	_show_scores = false
 	match page:
-		Page.TITLE: _items.assign(["play","canyon","violet","guide","options","quit"])
+		Page.TITLE: _items.assign(["play","canyon","violet","sunreach","guide","options","quit"])
 		Page.PLAY:
 			_items.clear()
 			if from!=Page.PAUSE or not session.started:
@@ -142,7 +142,7 @@ func _grappled(_at: Vector3):
 
 func _recovery(dt: float):
 	var p := session.player as Duel.Climber
-	if p.dead or session.state!=Duel.ACTIVE or p.grip.mode!=Grip.FREE:
+	if p.dead or session.state!=Duel.ACTIVE or p.grip.mode!=Grip.FREE or (session._grove.solo and (p.hooked or p.grounded)):
 		_recover_time = .0
 		_fall_time = .0
 		_return_pad = -1

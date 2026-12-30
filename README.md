@@ -2,7 +2,18 @@
 
 [![Three Oaks match](docs/swing.jpg)](docs/review/explorer-match.mp4)
 
-Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. Fight three bots in Three Oaks or Violet Reach. Everyone starts with 100 HP, an automatic rifle, a laser and a sword. The default round ends at 20 KOs. You can also choose 5, 10, 100 or unlimited.
+Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. [Explore Sunreach solo](#sunreach) or fight three bots in Three Oaks or Violet Reach. In the arenas everyone starts with 100 HP, an automatic rifle, a laser and a sword. The default round ends at 20 KOs. You can also choose 5, 10, 100 or unlimited.
+
+## Sunreach
+
+Choose **Sunreach · Solo** or run `make sunreach` to start on the south limb without saving. Explore as long as you like. The broad limbs support running, climbing and grappling. Fine shoots and leaves part around the camera.
+
+- **To cross the fork**, hold **Left Alt** (Mac **Left Option**) and tap **W**. Keep Alt down. Tap W again as you rise, roughly 1.6 seconds later. On the next rise, release Alt and hold W to land running.
+- **To fly through the hollow**, start from the same spot, hold Alt and tap **Z** to swing diagonally left. Tap **W** on the rise and again in the opening. Mint brackets mark the next forward grip. Watch its centre dot or the offscreen arrow turn gold on the rise.
+- **On a controller**, hold **LB** to grapple. For a quick cast, hold **View** and press **RB**. Keep RB down, let the left stick centre and tilt it again on the rise to transfer.
+- **Over the clouds**, tap **C** to look back or hold **Left Ctrl** for free look. Aim at wood and hold **F** to take your own grip. Try **Alt+T** for height, reel in with the wheel, or use **Alt+F** to recover from a low swing. Release Alt and press **Backspace** to start again.
+
+Run `make sunreach ARGS=--clay` for the same meshes and lighting in clay. Add `--bare` to hide the crown foliage or use `--blockout` to see the earlier foliage volumes. `tools/check.sh sunreach` tests the crossing, hollow, camera, predicted catches, rope bends and uphill touchdown. `tools/evidence.py profile NAME --sunreach` times two live circuits.
 
 ## Combat
 
@@ -102,6 +113,8 @@ Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare
 - `make armory` rebuilds the three weapons, moving parts and harness from `blender/armory.py`. `make combat-sounds` uses NumPy and imageio-ffmpeg to generate the spatial effects. Run `make import` after rebuilding.
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
 - `make violet-assets` rebuilds the Violet Reach plants, leaf and mist maps and distant trees from `blender/violet.py`. Run `make import` afterward. Four giant trunks carry ten climbable stems. The arena builds the solid wood and collision surfaces together in Godot. The 14 landings and 24 main grips are specified in `game/scripts/violet.gd`.
+- `make sunreach-assets` builds the tree, study curves, distant crowns and material maps with Blender. Run `make import` afterward. The 191.69 × 175.97 × 181.91 m timber envelope includes the roots and fine shoots. The exported Heartwood triangles provide the playable surface. The 16 reference footholds and 82 assisted grips in `game/scripts/sunreach.gd` project onto that surface. The branching and root forms draw on [SCATTER](https://www.woodlandtrust.org.uk/about-us/what-we-do/research-and-evidence/scatter-project/), including [laser scans](https://zenodo.org/records/11658042) and [field footage](https://zenodo.org/records/12537511).
+- `make sunreach-pair` replays identical inputs in cel and clay and verifies the flight, chase camera, wind, sun, tether and ranger pose before saving the second frame. The 4K files go in `build/evidence/sunreach-pair/`. To change the output size or sample another swing frame use `ARGS="--size=1920x1080 --frame=399"`. `make sunreach-sheet` uses Blender and `rsvg-convert` to create an A1 production sheet under `build/evidence/sunreach-model/`. `make sunreach-silhouettes` renders eight bare views at 45° intervals.
 - The scan assets in `game/assets/forest/reach/` are adapted from [Poly Haven under CC0](https://polyhaven.com/license). `sections.tres` stores 72 radial samples across each of 64 cross sections of [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) in the red and green channels. The four surfaces in `reach_forks.res` are a leader from [Tree Small 02](https://polyhaven.com/a/tree_small_02), a broken stub from Dead Tree Trunk 02 and two reductions of [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01). Long spurs keep the denser mesh. Each surface has a matching list of bud positions for foliage. [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) supplies the color, normal and packed surface maps. These assets ship locally and are independent of the plant generator.
 - Use `make sky` for EXRs, `make surfaces` for the atlas or `make lighting` for both. `make explorers` generates wear before packing surfaces. Run `make import` after asset changes. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
 - `make soundtrack` needs NumPy and `imageio-ffmpeg`.

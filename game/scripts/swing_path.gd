@@ -15,6 +15,7 @@ class Forecast:
 
 	var points := PackedVector3Array()
 	var normal := Vector3.ZERO
+	var climbable := false
 	var contact_tick := 0
 	var steps := 0
 	var rose := false
@@ -118,9 +119,15 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 	var wait: float = chase._look_time if chase else .0
 	var hit := KinematicCollision3D.new()
 	var descended := false
+	var bends: Climber.RopeContact
 	path.points.append(hero.chest())
 	if attached:
 		path._swing.append(hero.chest())
+		if hero.bends.surface:
+			bends = Climber.RopeContact.new()
+			bends.surface = hero.bends.surface
+			if not launch:
+				bends.inherit_path(hero.bends)
 	for tick in path.steps*TICKS:
 		var offset := feet+Climber.CHEST_OFFSET-anchor
 		if attached and is_finite(climb_to):
@@ -185,13 +192,20 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			if travel.distance_to(along)<=hero.safe_margin+.00001:
 				travel = along
 		feet = from.origin+travel
-		if Grove.out_of_bounds(feet):
+		if Grove.out_of_bounds(feet,hero.solo):
 			break
 		if attached:
+			if bends:
+				bends.advance(from.origin+Climber.CHEST_OFFSET,feet+Climber.CHEST_OFFSET,anchor,rope,slack)
+				anchor = bends.anchor
+				rope = bends.length
+				slack = bends.take_up
 			path._swing.append(feet+Climber.CHEST_OFFSET)
 		if impact:
 			path.contact_tick = tick+1
 			path.normal = hit.get_normal()
+			if hero.solo and not attached and path.normal.y<cos(hero.floor_max_angle):
+				path.climbable = hero.grip.can_catch_at(hero,hit,v,steer,path.contact_tick*DT)
 			path.points.append(feet+Climber.CHEST_OFFSET)
 			break
 		if launch and not path.rose:
