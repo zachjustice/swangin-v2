@@ -4,7 +4,7 @@ This game is about buttery smooth momentum-based movement in a visually engaging
 
 Arena only, one player vs three bots. Keep faces expressive, materials weathered and action readable in each arena's own light. No code comments or docstrings (`make lint`).
 
-Follow the [delivery guide](docs/agents/delivery.md) to plan, review and test changes. See [capture and comparison](docs/agents/evidence.md) for recordings, renders and publication.
+For changes to the game itself, follow the [delivery guide](docs/agents/delivery.md) to plan, review and test the work. Use [capture and comparison](docs/agents/evidence.md) when recording, comparing or publishing game evidence. Skip both guides for docs-only or tests-only changes.
 
 - $deliver-issue coordinates GitHub scope and integration.
 - $deliver-animation handles motion, timing and contact. Check [approved movement](README.md#development) and use [project measurements and replay](docs/agents/evidence.md#motion).

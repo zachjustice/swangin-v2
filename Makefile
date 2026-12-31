@@ -62,14 +62,17 @@ import: | build/home
 	@if grep -Em 1 -A 6 'ERROR:|SCRIPT ERROR|Warning treated as error' build/import.log; then \
 		echo "Import failed. See build/import.log"; exit 1; fi
 
-.PHONY: clean clean-preview check-tools lint
+.PHONY: clean clean-preview check-tools lint avoid
 clean:
 	@"$(PYTHON)" tools/clean.py
 
 clean-preview:
 	@"$(PYTHON)" tools/clean.py --preview
 
-lint:
+avoid:
+	"$(PYTHON)" tools/avoid.py
+
+lint: avoid
 	"$(PYTHON)" tools/no_comments.py
 
 check-tools: lint
