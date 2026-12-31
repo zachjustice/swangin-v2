@@ -18,11 +18,11 @@ Run `make animations`, choose **Standing jump** or **Fall**, and press **Side**.
 | Fall | 048 | The near glove clears the eyes. The boots stay apart as the arms balance the body. |
 | Fall | 068–075 | Both toes plant on 069. The hips reach their lowest point six ticks later. |
 
-The first viewer frame is tick 0. The movie and sheet show the interpolated game one frame later. The movie finishes with a run off the edge of the porch.
+Viewer frame 0001 shows physics tick 0. The movie and sheet show the interpolated game one frame later. The movie finishes with a run off the edge of the porch.
 
 ## Reproduce the motion
 
-The [standing pose](../../../game/scripts/explorer_vertical.gd) starts on a grounded jump below 0.8 m/s of horizontal speed. The `single` drill presses Space on tick 12 and releases it on tick 17. The `fall` drill starts 14 m over the porch with no input. Run `make playtest ARGS=--drill=single` or `make playtest ARGS=--drill=fall` to check the [poses and foot contact](../../../tests/motion_poses.gd).
+The [standing pose](../../../game/scripts/explorer_vertical.gd) starts on a grounded jump below 0.8 m/s of horizontal speed. The `single` scripted action presses Space on tick 12 and releases it on tick 17. The `fall` scripted action starts 14 m over the porch with no input. Run `make playtest ARGS=--drill=single` or `make playtest ARGS=--drill=fall` to check the [poses and foot contact](../../../tests/motion_poses.gd).
 
 Run `make playtest ARGS=--drill=drift` to start moving forward just before the apex and fall past the porch. The tuck eases out as the ranger gains speed. Pressing Jump and Dash together gives the dash the first pose.
 
