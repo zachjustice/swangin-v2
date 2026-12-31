@@ -66,7 +66,7 @@ See [AGENTS.md](AGENTS.md) for code pointers and checks. `make check-tools` runs
 
 Select **Standing jump** or **Fall** and choose **Side** to see the [two-foot jump and 14 m drop](docs/art/standing-jump/decisions.md). **Jumping** and **Falling** pause at the apex and during descent.
 
-Select **Running swing** and **Side** for the running catch, low pass and rising release. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
+Select **Running swing** and **Side** for the rope going taut after a running cast, the low pass and the rising release. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
 
 Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. **Apex** pauses at frame 37. Step forward to frame 60 for the first plant on the downslope.
 
@@ -98,11 +98,11 @@ Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to rec
 
 In Violet Reach, `turn.avi` follows a held swing through reversal and release. Use `return.avi` to check the same cable connection from the swivel side.
 
-The transfer movie follows a backward volley, running landing, interrupted reload and second grapple in one take. Use `regrip.avi` to see the magazine and support hand from the side. The separate `recast-fire` check fires on the first tick after the new cast.
+The **Landing and second cast** movie (`transfer.avi`) follows a backward volley, a running landing and a reload that the second cast interrupts. Use `regrip.avi` to see the magazine and support hand from the side. The separate `recast-fire` check fires on the first tick after the new cast.
 
-Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and heavy finish. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO match against three live bots.
+Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and heavy finish. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO round against three live bots.
 
-Measure live play with `tools/evidence.py profile NAME`. The match log counts physics ticks with at least two simultaneous attacks. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
+Measure live play with `tools/evidence.py profile NAME`. The `Match overlap` line counts physics ticks with at least two simultaneous attacks during the round. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
 
 ### Asset contracts
 
