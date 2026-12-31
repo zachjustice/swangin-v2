@@ -13,6 +13,9 @@ var grip_load := .0
 var brace := .0
 var _leave := .0
 var _along_edge := false
+var _replant := .0
+var _short_step := .0
+var _perch := .0
 var shift := Vector3.ZERO
 var balance := .0
 var hip := Vector3.ZERO
@@ -48,6 +51,9 @@ var _contact := KinematicCollision3D.new()
 
 
 func reset():
+	_replant = .0
+	_short_step = .0
+	_perch = .0
 	_wood = null
 	weight = .0
 	grip_load = .0
@@ -135,6 +141,7 @@ func _anticipate(actor: Actor, rig: Node3D) -> bool:
 
 func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vector3, clock: float, dt: float):
 	_leave = .0
+	_replant = move_toward(_replant,.0,dt*4.)
 	if not actor is Climber or actor.grip.mode==Mode.FREE or actor.dead:
 		if weight>.0 and _ledge>.0:
 			_hang.reset()
@@ -168,14 +175,19 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		else:
 			brace = move_toward(brace,.0,dt*9.)
 		return
-	var grip := (actor as Climber).grip
+	var climber := actor as Climber
+	var grip := climber.grip
 	_along_edge = false
 	_push = -1
 	var gap := angle_difference(yaw,atan2(grip.normal.x,grip.normal.z))
 	var turn := clampf(gap,-15.*dt,15.*dt)
 	rig.rotation.y = angle_difference(actor.rotation.y,yaw+turn)
-	var rim := grip.mode!=Mode.WALL
-	if weight==.0:
+	var rim := grip.mode!=Mode.WALL and (not grip.braced or grip.progress>.0)
+	if mantle>.0 and grip.low_step(actor):
+		var load := weight
+		reset()
+		_replant = load
+	elif weight==.0:
 		if grip_load==.0 or _ledge!=float(rim):
 			reset()
 		_ledge = float(rim)
@@ -184,7 +196,10 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 	elif mantle==.0:
 		_find_bough(rig,grip)
 	mantle = grip.progress if grip.mode==Mode.MANTLE else .0
-	_ledge = move_toward(_ledge,float(rim),dt*7.)
+	if grip.braced:
+		_ledge = smoothstep(.0,.25,mantle)
+	else:
+		_ledge = move_toward(_ledge,float(rim),dt*7.)
 	var facing := smoothstep(-.18,.84,rig.global_basis.z.dot(grip.normal))
 	weight = move_toward(weight,facing,dt*8.)
 	grip_load = move_toward(grip_load,facing,dt*10.)
@@ -222,9 +237,11 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		var slope := clampf(-depth-.54,-.22,.875)
 		var steepen := smoothstep(.02,.24,_slope-slope)
 		_slope = lerpf(_slope,slope,1.-exp(-(23.+37.*steepen)*dt))
-	var incline := (1.-_ledge)*minf(.454,_slope)
+	var incline := (1.-_ledge)*minf(.57 if climber.solo else .454,_slope)
 	shift.y += .059*_ledge*(1.-fold)
 	shift.z -= .415*incline+.17*(1.-_ledge)*maxf(.0,_slope-.36)
+	if climber.solo:
+		shift.z -= (1.-_ledge)*.165*smoothstep(.49,.87,_slope)
 	hip.x -= .61*incline
 	lean -= (.35+.70*smoothstep(.46,.72,_slope))*incline
 	for i in 2:
@@ -265,6 +282,7 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		look.y -= .18*_travel.x*_suspended
 	var lip := rig.to_local(grip.lip) if rim else Vector3(0,1.80,-.54)
 	var crown := lip
+	var press := .0
 	if mantle>0.:
 		if _wood:
 			_frame = Transform3D(rig.global_basis,_bark_lip-rig.global_basis*lip)
@@ -272,10 +290,36 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		var height := lerpf(-.875,.275,smoothstep(.0,.51,mantle))
 		height += .644*smoothstep(.47,1.,mantle)
 		var load := smoothstep(.0,.27,mantle)
+		if climber.solo:
+			var rise := grip.pull_height()
+			_short_step = 1.-smoothstep(.38,1.1,rise)
+			var push := rise*(1.-smoothstep(.17,.97,mantle))
+			height = maxf(height,.84-.04*fold-push)
+			lean += .26*fold*_short_step
+			load = lerpf(load,1.,_short_step)
+			press = (1.-smoothstep(.45,.87,rise))*(1.-smoothstep(.44,.65,mantle))
+			if grip.braced:
+				var reach := maxf(.0,-lip.z-Climber.SurfaceGrip.GAP)
+				var transfer := smoothstep(.22,.52,mantle)*smoothstep(1.1,1.65,rise)
+				shift.z -= .7*reach*_ledge*(1.-transfer)
 		shift.y = lerpf(shift.y,crown.y+height-.953,load)
 		if _wood:
 			shift += Vector3(0,-.136,-.086)*fold
 			lean -= .109*fold
+	var underfoot := grip.low_step(actor)
+	var step_load := smoothstep(.54,.8,_slope)*(1.-smoothstep(.26,.51,grip.lip.y-actor.position.y)) if underfoot else .0
+	_perch = move_toward(_perch,step_load,dt*6.)
+	if _perch>.0:
+		shift = shift.lerp(Vector3(balance,-.18+.03*lift,-.235),_perch)
+		hip.x = lerpf(hip.x,-.24,_perch)
+		lean = lerpf(lean,-.54,_perch)
+	var roof := .0
+	if climber.solo and grip.mode==Mode.WALL:
+		var plane := _overhead(rig,.0)
+		roof = smoothstep(1.62,1.84,plane.y)*smoothstep(.38,.68,-plane.w)
+		shift = shift.lerp(Vector3(balance,.01,-.14),roof)
+		hip = hip.lerp(Vector3(-.09,.0,-.071*gait),roof)
+		lean = lerpf(lean,-.12,roof)
 	var step_height := .715+.175*maxf(.0,_travel.y)
 	for i in 2:
 		var s := float(2*i-1)
@@ -283,8 +327,53 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		if _suspended>.0:
 			var load := 1.-smoothstep(.0,.194,mantle) if _wood else _suspended
 			reach = reach.lerp(_hang.hand(i),load)
-		_hand(rig,i,s,lip,reach,dt)
-		_foot(rig,i,s,crown,_step(.5*(1-i)-.218,step_height),breath,dt)
+		var hold := _wrists[i].origin
+		_hand(rig,i,s,lip,reach,dt,roof)
+		if grip.braced and grip.mode!=Mode.WALL and mantle<.17 and weight==1.:
+			var load := (1.-smoothstep(.0,.17,mantle))*exp(-36.*dt)
+			hold -= rig.global_basis.inverse()*delta
+			_wrists[i].origin = _wrists[i].origin.lerp(hold,load)
+		var stride_step := _step(.5*(1-i)-.218,step_height)
+		var back := _ankles[i]
+		var tilt := _boots[i]
+		_foot(rig,i,s,crown,stride_step,breath,dt)
+		if not underfoot and (press==.0 or not _wood):
+			continue
+		if underfoot and _brace[i]<1.:
+			_plant_foot(rig,i,Vector3.ZERO,1.-_brace[i],stride_step)
+		elif not underfoot and i==1:
+			_plant_foot(rig,i,rig.to_local(grip.pull_start),press,Vector3.ZERO)
+		if mantle<.29 and weight==1.:
+			var load := (1.-smoothstep(.0,.29,mantle))*exp((-54. if underfoot else -12.)*dt)
+			back -= rig.global_basis.inverse()*delta
+			_ankles[i] = _ankles[i].lerp(back,load)
+			_boots[i] = _boots[i].lerp(tilt,load)
+	if underfoot:
+		var spread := maxf(.0,.19-(_ankles[1].x-_ankles[0].x))*.5
+		_ankles[0].x -= spread
+		_ankles[1].x += spread
+
+
+func _plant_foot(rig: Node3D, i: int, start: Vector3, press: float, step: Vector3):
+	var s := float(2*i-1)
+	var x := s*clampf(.18+s*step.x,.09,.4)
+	for depth: float in [.21,.30,.39,.48,.57,.66,.75]:
+		var narrow := smoothstep(.51,.75,depth)
+		var mark := rig.to_global(start+Vector3(x*(1.-narrow),0,-depth))
+		_probe.from = mark+Vector3.UP*maxf(.46,depth)
+		_probe.to = mark-Vector3.UP*.46
+		_probe.collision_mask = 1
+		var support := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
+		if not support or support.normal.y<.38 or support.position.y<mark.y-.024 or not support.collider.has_meta(&"bark"):
+			continue
+		var n: Vector3 = rig.global_basis.inverse()*support.normal
+		var pitch := clampf(atan2(n.z,n.y),-.5,.32)-.43*smoothstep(.22,.51,mantle)
+		var angles := Vector3(pitch,-.13*s,-asin(n.x))
+		var contact := rig.to_local(support.position)+n*(.012+.34*step.z)
+		var ankle := contact-Basis.from_euler(angles)*TOE
+		_ankles[i] = _ankles[i].lerp(ankle,press)
+		_boots[i] = _boots[i].lerp(angles,press)
+		return
 
 
 func _step(offset: float, length: float) -> Vector3:
@@ -368,7 +457,18 @@ func _palm_turn(i: int) -> float:
 	return smoothstep(.264,.499,mantle) if _wood and i==1 else .0
 
 
-func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, dt := .0):
+func _overhead(rig: Node3D, x: float) -> Vector4:
+	_probe.from = rig.to_global(Vector3(x,1.15,-.1))
+	_probe.to = rig.to_global(Vector3(x,2.18,-.53))
+	_probe.collision_mask = 1
+	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
+	if not hit or not hit.collider.has_meta(&"bark") or hit.normal.y>=.0:
+		return Vector4.ZERO
+	var point := rig.to_local(hit.position+hit.normal*.012)
+	return Vector4(point.x,point.y,point.z,hit.normal.y)
+
+
+func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, dt := .0, roof := .0):
 	var rest := 1.-minf(1.,_travel.length())
 	var spread := .217+.054*absf(_travel.x)
 	var wall := Vector3(spread*s,1.54+(.026+.142*rest)*s+.102*rest*i,0)+step
@@ -396,6 +496,15 @@ func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, dt := .0)
 		var clearance := .054*(1.-smoothstep(.0,.36,_wall_normal.z))
 		wall += diff.slide(_wall_normal)+_wall_normal*clearance
 	var angle := PI*.5
+	if _perch>.0:
+		var poised := Vector3(.46*s,.86+.064*s,-.72+.11*s)+.45*step
+		wall = wall.lerp(poised,_perch)
+		angle = lerpf(angle,.44,_perch)
+	if roof>.0:
+		var hold := _overhead(rig,.24*s+step.x)
+		if hold.w<.0:
+			wall = wall.lerp(Vector3(hold.x,hold.y-step.z,hold.z),roof)
+			angle = lerpf(angle,acos(hold.w),roof)
 	if _ledge>.0:
 		var rim := _rim(rig,s,lip,step)
 		wall = wall.lerp(Vector3(rim.x,rim.y,rim.z),_ledge)
@@ -406,8 +515,8 @@ func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, dt := .0)
 	if passing:
 		minimum = .03*(1.-smoothstep(.64,.755,-palm.z))
 	palm.x = s*clampf(s*palm.x,minimum,.566)
-	if _ledge==1. and weight==1. and mantle<.1:
-		if mantle==.0:
+	if weight==1. and mantle<.1 and (_ledge==1. or _perch>.0):
+		if _ledge==1. and mantle==.0:
 			var axis := _wrists[i].basis.y
 			var old := atan2(-axis.y,axis.z)
 			angle = old if _drift[i]!=Vector3.ZERO else move_toward(old,angle,26.*dt)
@@ -481,7 +590,7 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 		release = smoothstep(.31,.60,mantle) if i==0 else smoothstep(.5,.83,mantle)
 	if release>.0:
 		var reach := 1.-smoothstep(.53,1.,mantle)
-		var lift := PI if _wood else 1.76
+		var lift := lerpf(PI,2.45,_short_step) if _wood else 1.76
 		var swing := Vector3(-.19+reach*(lift if i==0 else -.31),.07*s,s*(.31+.37*reach))
 		start = start.slerp(Basis.from_euler(swing),weight)
 		elbow = elbow.slerp(Basis.from_euler(Vector3(.48+.48*reach,0,-.18*s)),weight)
@@ -513,11 +622,15 @@ func arm(i: int, shoulder: Vector3, clavicle: Basis, start: Basis, elbow: Basis,
 	var arm := IK.along(mid,axis)
 	var lower := IK.along(target-mid,axis)
 	var upper_pose := start.slerp(clavicle.inverse()*arm,load)
+	var elbow_pose := elbow.slerp(arm.inverse()*lower,load)
+	if _wood and i==0 and release>.0:
+		var sweep := sin(PI*release)
+		elbow_pose = elbow_pose.rotated(Vector3.RIGHT,1.1*sweep*_short_step)
+		upper_pose = upper_pose.rotated(clavicle.inverse()*Vector3.RIGHT,.31*sweep*(1.-_short_step))
 	if _wood and i==1 and release>.0:
 		var outward := (clavicle.inverse()*Vector3(1,3,3)).normalized()
 		upper_pose = upper_pose.rotated(outward,.932*sin(PI*release))
-	return [upper_pose,elbow.slerp(arm.inverse()*lower,load),
-			palm.slerp(lower.inverse()*wrist.basis,load)]
+	return [upper_pose,elbow_pose,palm.slerp(lower.inverse()*wrist.basis,load)]
 
 
 func on_wall() -> bool:
@@ -624,8 +737,8 @@ func _support(i: int) -> float:
 		return smoothstep(.08,.86,weight)
 	var support := maxf(weight,smoothstep(.0,.95,dangle))
 	if i==1:
-		return minf(1.,support+brace*_brace[i])
-	return support
+		support += brace*_brace[i]
+	return minf(1.,support+_replant)
 
 
 func foot(i: int, ankle: Vector3) -> Vector3:

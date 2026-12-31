@@ -2,7 +2,10 @@ extends SceneTree
 
 const Canopy := preload("res://scripts/canopy.gd")
 const Playback := preload("res://scripts/playback.gd")
+const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
+const RopeContact := Canopy.Duel.Climber.RopeContact
 const SwingPath := preload("res://scripts/swing_path.gd")
+const SunreachPass := preload("res://scripts/sunreach_pass.gd")
 var world: Canopy
 var arena: Canopy.Sunreach
 var hero: Canopy.Duel.Climber
@@ -81,6 +84,29 @@ func crossing(reverse: bool):
 			"running landing "+str(hero.position))
 
 
+func check_wrap(point: Vector3, anchor: Vector3, bends: RopeContact):
+	var paid := .0
+	for j in range(bends.points.size(),-1,-1):
+		var target := anchor if j==bends.points.size() else bends.points[j]
+		var hit := world.session._ray(point,target)
+		expect(not hit or hit.position.distance_to(target)<RopeContact.WIDTH+.001,"rope cuts through limb")
+		if j<bends.points.size():
+			paid += point.distance_to(target)
+		point = target
+	expect(is_equal_approx(paid,bends.fixed),"incorrect paid length")
+
+
+func graze_high_limb():
+	var chest := Vector3(17.64,31.51,-2.19)+hero.CHEST_OFFSET
+	var next := chest+Vector3(-.08,.32,-.19)
+	var grip: Vector3 = arena.anchors[43]
+	var bends := RopeContact.new()
+	bends.surface = arena.bark
+	bends.advance(chest,next,grip,chest.distance_to(grip),.0)
+	expect(bends.fixed>.0 and bends.grip(bends.anchor)==grip,"lost grip at glancing contact")
+	check_wrap(next,bends.anchor,bends)
+
+
 func swing_around_limb():
 	world.start(false)
 	for i in 24:
@@ -94,21 +120,12 @@ func swing_around_limb():
 		if i==0:
 			first = hero.anchor
 		expect(hero.hooked and hero.bends.grip(hero.anchor)==first,"high grip moved")
-		var point := hero.chest()
-		var paid := .0
-		for j in range(hero.bends.points.size(),-1,-1):
-			var target := hero.anchor if j==hero.bends.points.size() else hero.bends.points[j]
-			var hit := world.session._ray(point,target)
-			expect(not hit or hit.position.distance_to(target)<.12,"rope cuts through limb")
-			if j<hero.bends.points.size():
-				paid += point.distance_to(target)
-			point = target
-		expect(is_equal_approx(paid,hero.bends.fixed),"incorrect paid length")
-		if paid>.0:
+		check_wrap(hero.chest(),hero.anchor,hero.bends)
+		if hero.bends.fixed>.0:
 			bent += 1
 			expect(hero.holds(first,.8),"lost original grip on wrap")
 			expect(world.rigs[0]._handoff==1.,"changed hands on wrap")
-			expect(hero.rope_length+paid<=hero.MAX_ROPE+.001,"overextended rope")
+			expect(hero.rope_length+hero.bends.fixed<=hero.MAX_ROPE+.001,"overextended rope")
 	expect(bent>15,"missing wrap")
 	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 	await physics_frame
@@ -156,8 +173,8 @@ func climb_prediction():
 				var path := SwingPath.predict(hero,.0,-INF,Vector3.ZERO,world.camera)
 				expect(path.climbable and not world.trace.blocked,"catchable wall reported as a miss")
 				expected = i+path.contact_tick
-		if hero.grip.mode!=hero.SurfaceGrip.Mode.FREE:
-			expect(hero.grip.mode==hero.SurfaceGrip.Mode.WALL and absi(i-expected)<=1,"wall catch timing")
+		if hero.grip.mode!=Mode.FREE:
+			expect(hero.grip.mode==Mode.WALL and absi(i-expected)<=1,"wall catch timing")
 			return
 		await physics_frame
 	expect(false,"missed predicted wall")
@@ -230,14 +247,14 @@ func uphill_landing():
 func hollow_rim():
 	world.start(false)
 	hero.spawn(Vector3(-19.46414,1.760843,-8.855464))
-	hero.grip.mode = hero.SurfaceGrip.Mode.WALL
+	hero.grip.mode = Mode.WALL
 	hero.grip.normal = Vector3(-.109135,0,-.994027).normalized()
 	pad.key(KEY_W,true)
 	for i in 35:
 		await physics_frame
-	expect(hero.position.y>4. and hero.grip.mode==hero.SurfaceGrip.Mode.WALL,"lost the curved rim")
+	expect(hero.position.y>4. and hero.grip.mode==Mode.WALL,"lost the curved rim")
 	hero.spawn(Vector3(-25.92177,10.14065,-3.623492))
-	hero.grip.mode = hero.SurfaceGrip.Mode.WALL
+	hero.grip.mode = Mode.WALL
 	hero.grip.normal = Vector3(.90262,0,-.430439).normalized()
 	for i in 12:
 		await physics_frame
@@ -248,7 +265,318 @@ func hollow_rim():
 	for i in 30:
 		await physics_frame
 	pad.key(KEY_A,false)
-	expect(hero.grip.mode==hero.SurfaceGrip.Mode.WALL and hero.position.z-start.z>1.5,"stuck under the arch")
+	expect(hero.grip.mode==Mode.WALL and hero.position.z-start.z>1.5,"stuck under the arch")
+
+
+func ticks(count: int):
+	for i in count:
+		await physics_frame
+
+
+func return_swing():
+	world.start(false)
+	await ticks(60)
+	var flight := SunreachPass.new(root,world)
+	var outside := false
+	var landed := false
+	var restored := func(_index: int): expect(false,"reset during the return swing")
+	world.session.restored.connect(restored)
+	for i in SunreachPass.FRAMES:
+		flight.circuit(i)
+		await physics_frame
+		if hero.dead:
+			expect(false,"fell during the return swing")
+			break
+		outside = outside or (hero.position.x>20. and hero.position.z< -28.)
+		if outside and hero.grounded and not landed:
+			landed = true
+			expect(hero.position.distance_to(arena.spawn_points[0])<10. and hero.velocity.length()>9.,
+					"missed the running landing on the starting limb")
+	world.session.restored.disconnect(restored)
+	expect(landed and hero.grounded and hero.position.distance_to(arena.spawn_points[0])<10.,
+			"missed the return swing from open sky")
+
+
+func run_both_ways(a: Vector3, b: Vector3, label: String):
+	for from: Vector3 in [a,b]:
+		world.start(false)
+		var floor_hit := world.session._ray(from,from-Vector3.UP*12.)
+		if not floor_hit:
+			expect(false,"missing wood at "+str(from))
+			return
+		var span := (b-a).slide(Vector3.UP)
+		var heading := span.normalized()*(1. if from==a else -1.)
+		hero.spawn(floor_hit.position)
+		world.camera.start(false)
+		world.camera.yaw = atan2(-heading.x,-heading.z)
+		await ticks(16)
+		var start := hero.position
+		var crossed := false
+		pad.key(KEY_W,true)
+		for i in 80:
+			await physics_frame
+			if not hero.grounded or hero.grip.mode!=Mode.FREE:
+				break
+			if (hero.position-start).dot(heading)>=span.length()-.18:
+				crossed = hero.velocity.length()>9.
+				break
+		pad.key(KEY_W,false)
+		expect(crossed,"broken stride along %s from %s at %s"%[label,from,hero.position])
+
+
+func running_surfaces():
+	await run_both_ways(Vector3(-16.55,4.,14.5),Vector3(-12.96,6.,21.47),"the hollow")
+	var fork := Vector3(-13,38,4)
+	await run_both_ways(fork,Vector3(-10.8,38,-5.5),"Arch")
+	await run_both_ways(fork,Vector3(-11,38,10),"Window")
+	await run_both_ways(fork,Vector3(-5,38,5),"Spindle")
+
+
+func start_climb(at: Vector3, out: Vector3, yaw: float):
+	world.start(false)
+	hero.spawn(at-Vector3.UP*.03)
+	hero.grip.mode = Mode.WALL
+	hero.grip.normal = out.normalized()
+	world.camera.start(false)
+	world.camera.yaw = deg_to_rad(yaw)
+	await ticks(12)
+
+
+func climb_fork(at: Vector3, out: Vector3, yaw: float, height: float, label: String):
+	await start_climb(at,out,yaw)
+	pad.key(KEY_W,true)
+	var stopped := 0
+	var reached := false
+	var rig := world.rigs[0]
+	for i in 200:
+		var start := hero.position
+		var walking := hero.grounded
+		var shoulder := rig.to_global(rig._frames[rig._bones.ArmR].origin)
+		var wrist := rig.to_global(rig._frames[rig._bones.HandR].origin)
+		var left := rig.to_global(rig._frames[rig._bones.HandL].origin)
+		await physics_frame
+		if walking and hero.grip.low_step(hero):
+			expect(shoulder.distance_to(rig.to_global(rig._frames[rig._bones.ArmR].origin))<.25,"shoulder jumped at "+label)
+			expect(wrist.distance_to(rig.to_global(rig._frames[rig._bones.HandR].origin))<.38,"hand jumped at "+label)
+		if hero.grip.mode==Mode.MANTLE and hero.grip.progress>.0:
+			expect(left.distance_to(rig.to_global(rig._frames[rig._bones.HandL].origin))<.48,"arm flipped at "+label)
+		stopped = stopped+1 if hero.position.distance_to(start)<.004 else 0
+		if stopped>10 or hero.grip.blocked or (hero.grip.mode==Mode.FREE and not hero.grounded):
+			break
+		if hero.grounded and hero.position.y>height:
+			reached = true
+			break
+	pad.key(KEY_W,false)
+	expect(reached,"%s stopped at %s"%[label,hero.position])
+
+
+func pull_up():
+	var rig := world.rigs[0]
+	var started := false
+	pad.key(KEY_W,true)
+	for i in 24:
+		var left := rig.to_global(rig._frames[rig._bones.HandL].origin)
+		var right := rig.to_global(rig._frames[rig._bones.HandR].origin)
+		await physics_frame
+		if hero.grip.mode==Mode.MANTLE and not started:
+			started = true
+			expect(left.distance_to(rig.to_global(rig._frames[rig._bones.HandL].origin))<.12,"left hand jumped on pull")
+			expect(right.distance_to(rig.to_global(rig._frames[rig._bones.HandR].origin))<.12,"right hand jumped on pull")
+	pad.key(KEY_W,false)
+	expect(started,"no pull after moving sideways")
+
+
+func stick_axis(axis: JoyAxis, amount: float):
+	var stick := InputEventJoypadMotion.new()
+	stick.device = 7
+	stick.axis = axis
+	stick.axis_value = amount
+	root.push_input(stick)
+
+
+func sidestep(move: Vector2, low: bool):
+	var label := ("low step " if low else "main fork ")+str(move)
+	var start := hero.position
+	var along := Vector3.UP.cross(hero.grip.normal)*signf(move.x)
+	var key := KEY_A if move.x<0 else KEY_D
+	if move.y!=.0:
+		stick_axis(JOY_AXIS_LEFT_X,move.x)
+		stick_axis(JOY_AXIS_LEFT_Y,-move.y)
+	else:
+		pad.key(key,true)
+	await ticks(16 if low else 35)
+	if move.y!=.0:
+		stick_axis(JOY_AXIS_LEFT_X,.0)
+		stick_axis(JOY_AXIS_LEFT_Y,.0)
+	else:
+		pad.key(key,false)
+	var stop := hero.position
+	expect((stop-start).dot(along)>(.35 if low else .8),"stuck on the "+label)
+	await ticks(12)
+	expect(hero.grip.mode!=Mode.FREE,"lost the hold on the "+label)
+	expect(hero.position.distance_to(stop)<(.2 if low else .3),"drift at the "+label)
+	await pull_up()
+	await ticks(30)
+	expect(hero.grounded and hero.position.y>start.y+(.3 if low else 1.),"pull after sidestep on the "+label)
+
+
+func upper_forks():
+	await climb_fork(Vector3(-8.01819,28.98,-6.),Vector3(.892,0,.453),63.,29.5,"low shoulder")
+	await climb_fork(Vector3(-9.,25.98,-12.72551),Vector3(-.178,0,-.984),-170.,29.8,"Arch shoulder")
+	await climb_fork(Vector3(-9.51827,28.98,7.43356),Vector3(.705,0,-.709),135.,35.,"Window shoulder")
+	await climb_fork(Vector3(-18.25972,44.98,.63865),Vector3(.949,0,.315),105.,57.,"upper bend")
+	await climb_fork(Vector3(-25.5,48.98,6.39358),Vector3(-.1254,0,.9921),49.25,60.4,"main fork")
+	await climb_fork(Vector3(-24.26122,48.98,6.40352),Vector3(.16684,0,.98598),48.,61.6,"double fork")
+	await climb_fork(Vector3(-35.8603,67.98,-5.76464),Vector3(.812,0,.584),64.,70.35,"crown fork")
+	await climb_fork(Vector3(-21.81244,78.01,12.06375),Vector3(.40761,0,.91315),10.,80.85,"high shoulder")
+	await climb_fork(Vector3(-7.9136,75.01,-3.),Vector3(.95624,0,.29258),90.,77.1,"narrow crown limb")
+	await climb_fork(Vector3(-9.20317,75.01,-4.15224),Vector3(-.6712,0,-.74128),-170.,77.1,"far side of the narrow limb")
+	for move: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2(.95,.25)]:
+		await start_climb(Vector3(-25.5,48.98,6.39358),Vector3(-.1254,0,.9921),49.25)
+		pad.key(KEY_W,true)
+		for i in 120:
+			await physics_frame
+			if hero.grip.mode==Mode.LEDGE:
+				break
+		pad.key(KEY_W,false)
+		await ticks(22)
+		await sidestep(move,false)
+
+
+func stay_attached(count: int):
+	for i in count:
+		await physics_frame
+		if hero.grip.mode==Mode.FREE:
+			expect(false,"lost grip by the hollow at "+str(hero.position))
+			break
+
+
+func turn_under_limb():
+	await start_climb(Vector3(-30.4021,11.41,-3.77361),Vector3(-.82278,0,-.56835),-120.)
+	pad.key(KEY_W,true)
+	await stay_attached(65)
+	pad.key(KEY_W,false)
+	pad.key(KEY_D,true)
+	await stay_attached(65)
+	pad.key(KEY_D,false)
+	await stay_attached(12)
+	expect(hero.grip.mode==Mode.WALL and hero.position.x< -34.,"lost the underside at the hollow")
+	var rig := world.rigs[0]
+	for side in ["L","R"]:
+		var hand := rig._frames[rig._bones["Hand"+side]]
+		var point := rig.to_global(hand*Vector3(.024 if side=="L" else -.024,-.08,0))
+		var wood := world.session._ray(point-Vector3.UP*.1,point+Vector3.UP*.1)
+		expect(wood and wood.position.distance_to(point)<.09,"hand below the overhead hold")
+	pad.key(KEY_A,true)
+	await stay_attached(83)
+	pad.key(KEY_A,false)
+	await stay_attached(2)
+	pad.key(KEY_W,true)
+	for i in 120:
+		await physics_frame
+		if hero.grounded or hero.grip.mode==Mode.FREE:
+			break
+	pad.key(KEY_W,false)
+	expect(hero.grounded and hero.position.y>18.,"could not climb out of the hollow")
+
+
+func rising_fork(heading: float, pause := false):
+	world.start(false)
+	var at := Vector3(-31.15,66.,-2.89)
+	var floor_hit := world.session._ray(at,at-Vector3.UP*12.)
+	hero.spawn(floor_hit.position)
+	world.camera.start(false)
+	world.camera.yaw = deg_to_rad(heading)
+	await ticks(30)
+	pad.key(KEY_W,true)
+	var approach := hero.position.y
+	var drop := .0
+	var catch_tick := -1
+	var shoulders := .0
+	var crouch := .0
+	var knee := Vector3.INF
+	var rig := world.rigs[0]
+	var reached := false
+	for i in 205:
+		await physics_frame
+		if hero.grip.mode==Mode.LEDGE:
+			drop = maxf(drop,approach-hero.position.y)
+		else:
+			approach = hero.position.y
+		if hero.grip.mode in [Mode.LEDGE,Mode.MANTLE]:
+			var left := rig._frames[rig._bones.ArmL].origin
+			var right := rig._frames[rig._bones.ArmR].origin
+			var height := rig.to_global((left+right)*.5).y
+			if catch_tick<0 and hero.grip.mode==Mode.LEDGE and hero.grip.lip.y-hero.position.y<.5:
+				catch_tick = i
+				shoulders = height
+				if pause:
+					pad.key(KEY_W,false)
+			if catch_tick>=0:
+				crouch = maxf(crouch,shoulders-height)
+				if pause and i>=catch_tick+24 and hero.grip.progress<.22:
+					var joint := rig.to_global(rig._frames[rig._bones.KneeR].origin)
+					if knee.is_finite():
+						expect(joint.distance_to(knee)<.25,"knee snapped on the short step")
+					knee = joint
+		if pause and catch_tick>=0 and i==catch_tick+24:
+			expect(hero.grip.mode==Mode.LEDGE,"lost the short hold")
+			pad.key(KEY_W,true)
+		if hero.grounded and hero.position.y>73.:
+			reached = true
+			break
+	pad.key(KEY_W,false)
+	expect(reached,"missed the upper fork at "+str(heading))
+	expect(drop<.1,"lost height on the upper fork "+str(drop))
+	expect(catch_tick>=0 and crouch<.5,"sank into the short step "+str(crouch))
+
+
+func low_transfer():
+	for move: Vector2 in [Vector2.LEFT,Vector2.RIGHT]:
+		await start_climb(Vector3(-35.8603,67.98,-5.76464),Vector3(.812,0,.584),64.)
+		pad.key(KEY_W,true)
+		for i in 80:
+			await physics_frame
+			if hero.grip.mode==Mode.LEDGE and hero.grip.lip.y-hero.position.y<.5:
+				break
+		pad.key(KEY_W,false)
+		expect(hero.grip.low_step(hero),"missed the low step")
+		await sidestep(move,true)
+
+
+func narrow_transfer():
+	await start_climb(Vector3(-9.20317,74.98,-4.15224),Vector3(-.6712,0,-.74128),-170.)
+	pad.key(KEY_W,true)
+	await ticks(20)
+	pad.key(KEY_W,false)
+	await ticks(14)
+	expect(hero.grip.low_step(hero),"missed the narrow step")
+	var start := hero.position
+	pad.key(KEY_A,true)
+	await ticks(28)
+	pad.key(KEY_A,false)
+	await ticks(10)
+	expect(hero.grip.low_step(hero) and hero.position.distance_to(start)>.6,"lost the narrow side hold")
+	var rig := world.rigs[0]
+	var palm := rig.to_global(rig._frames[rig._bones.HandL]*Vector3(.024,-.08,0))
+	var out := (hero.grip.normal+Vector3.UP).normalized()
+	var hit := world.session._ray(palm+out*.45,palm-out*.16)
+	expect(hit and absf((hit.position-palm).dot(hit.normal))<.06,"missed the palm contact on the narrow limb")
+	await pull_up()
+	await ticks(12)
+	expect(hero.grounded and hero.position.y>start.y+.3,"lost the narrow landing")
+
+
+func gentle_climb():
+	await start_climb(Vector3(-35.8603,67.98,-5.76464),Vector3(.812,0,.584),64.)
+	stick_axis(JOY_AXIS_LEFT_Y,-.49)
+	await ticks(65)
+	expect(hero.grip.mode==Mode.LEDGE and hero.position.y>68.3,"hold the curved lip at a gentle tilt")
+	stick_axis(JOY_AXIS_LEFT_Y,-1.)
+	await ticks(19)
+	stick_axis(JOY_AXIS_LEFT_Y,.0)
+	await ticks(28)
+	expect(hero.grounded and hero.position.y>70.35,"finish the pull with the stick")
 
 
 func wrapped_view():
@@ -394,7 +722,9 @@ func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
-	root.add_child(preload("./capture_input.gd").new())
+	var capture := preload("./capture_input.gd").new()
+	capture.pad_device = 7
+	root.add_child(capture)
 	pad = Playback.new(root,world)
 	arena = world.arena
 	hero = world.session.player
@@ -411,16 +741,27 @@ func play():
 		await overhead_cast(pan)
 	await crossing(false)
 	await crossing(true)
+	graze_high_limb()
 	await swing_around_limb()
 	await wrapped_prediction()
 	await climb_prediction()
 	await thread_hollow()
 	await uphill_landing()
+	await return_swing()
 	await hollow_rim()
+	await running_surfaces()
+	await upper_forks()
+	await turn_under_limb()
+	await rising_fork(47.5)
+	await rising_fork(47.5,true)
+	await rising_fork(52.)
+	await low_transfer()
+	await narrow_transfer()
 	await wrapped_view()
 	await rising_impact()
 	await manual_turn(false)
 	await manual_turn(true)
+	await gentle_climb()
 	world._action("home")
 	world._action("play")
 	for i in 10:

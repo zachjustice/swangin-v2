@@ -19,7 +19,7 @@ const GRIPS := [
 	Vector3(-43, 49, -7), Vector3(-34, 45, -5), Vector3(-38, 25, -11), Vector3(-33, 28, -18),
 	Vector3(-48, 37, -39), Vector3(-55, 32, -40), Vector3(-59, 34, -47), Vector3(-25, 45, -21),
 	Vector3(-20, 43, -16), Vector3(-13, 48, 10), Vector3(-5, 49, 10), Vector3(-26, 53, 15),
-	Vector3(-6, 35, 5), Vector3(8, 32.6, 2.5), Vector3(15, 39, 4), Vector3(28, 42, 5),
+	Vector3(-6, 35, 5), Vector3(8, 32.6, 1.7), Vector3(15, 39, 4), Vector3(28, 42, 5),
 	Vector3(0, 0.72, 34), Vector3(-16, -6, 19), Vector3(0.4, 1.8, 45), Vector3(6, 8, 56),
 	Vector3(16, 15, 57), Vector3(11, 2, 26), Vector3(20, 9, 30), Vector3(0.16, 0.4, -33),
 	Vector3(-13, -4.6, -18), Vector3(-0.4, -3.4, -45), Vector3(7, -9, -56), Vector3(13, -12, -58),

@@ -5,6 +5,7 @@ const GAP := .54
 const REACH := 1.8
 const PULL_TIME := .6
 const RIM_CLEARANCE := .16
+const RIM_INSET := .12
 const SPRING_WINDOW := .26
 const CATCH_WINDOW := .12
 const RELEASE_TIME := .32
@@ -22,14 +23,17 @@ var top := Vector3.ZERO
 var motion := Vector2.ZERO
 var progress := .0
 var blocked := false
+var braced := false
+var pull_start := Vector3.ZERO
 var _cooldown := .0
 var _drop_requested := false
 var _shimmy_left := .0
 var _drop_face := Vector3.ZERO
 var _swing_face := Vector3.ZERO
 var _contact_time := .0
-var _start := Vector3.ZERO
 var _lean := Vector3.ZERO
+var _landing := Vector3.ZERO
+var _hold_depth := .0
 var _running := false
 var _age := .0
 var _query := PhysicsRayQueryParameters3D.new()
@@ -43,6 +47,7 @@ func reset():
 	motion = Vector2.ZERO
 	progress = .0
 	blocked = false
+	braced = false
 	_age = .0
 	_cooldown = .0
 	_shimmy_left = .0
@@ -95,37 +100,43 @@ func _ray(p: Actor, from: Vector3, to: Vector3) -> Dictionary:
 	return {}
 
 
-func _ledge(p: Actor, edge: Vector3, out: Vector3) -> bool:
-	var high := edge-out*.78
+func _ledge(p: Actor, edge: Vector3, out: Vector3, curved: bool, depth := .66) -> bool:
+	var high := edge-out*(depth+RIM_INSET)
 	high.y = p.position.y+REACH+1.
 	var floor_hit := _ray(p,high,high-Vector3.UP*(REACH+.92))
 	if not floor_hit or floor_hit.normal.y<cos(p.floor_max_angle):
 		return false
 	var stand: Vector3 = floor_hit.position
-	var rim := stand+out*.66
+	var rim := stand+out*depth
 	var hold := _ray(p,rim+Vector3.UP*.25,rim-Vector3.UP*.76)
 	if not hold or hold.collider!=floor_hit.collider:
 		return false
-	var point: Vector3 = hold.position+out*.12
+	var point: Vector3 = hold.position+out*RIM_INSET
 	var rise := point.y-p.position.y
 	if rise<.08 or rise>2.05 or absf(stand.y-point.y)>.65:
 		return false
+	if curved and mode==Mode.WALL:
+		var landing := _landing_point(p,stand,out)
+		if not landing.is_finite() or not _pull_clearance(p,landing,point).is_finite():
+			return false
 	if mode==Mode.LEDGE and point.distance_to(lip)>.31:
 		return false
 	lip = point
 	top = stand
+	_hold_depth = depth
 	normal = out
 	if mode!=Mode.LEDGE:
-		_running = mode==Mode.WALL and motion.y>.7 and p.velocity.y>2. and rise>=REACH
+		braced = curved and mode==Mode.WALL and (stand.y-point.y>.25 or rise<REACH-.25)
+		_running = mode==Mode.WALL and motion.y>.7 and p.velocity.y>2. and (curved or rise>=REACH)
 		blocked = false
 		_age = .0
 		mode = Mode.LEDGE
 	return true
 
 
-func _approach(hit: KinematicCollision3D, incoming: Vector3, wish: Vector3, slow: bool, retry: bool) -> Vector3:
-	var n := hit.get_normal()
-	if absf(n.y)>.72 or not hit.get_collider().has_meta(&"bark"):
+func _approach(hit: KinematicCollision3D, incoming: Vector3, wish: Vector3, slow: bool, retry: bool, index := 0) -> Vector3:
+	var n := hit.get_normal(index)
+	if absf(n.y)>.72 or not hit.get_collider(index).has_meta(&"bark"):
 		return Vector3.ZERO
 	var out := n.slide(Vector3.UP).normalized()
 	var approach := -incoming.dot(_swing_face if retry and slow else out)
@@ -145,7 +156,17 @@ func can_catch_at(p: Actor, hit: KinematicCollision3D, incoming: Vector3, wish: 
 	return out!=Vector3.ZERO and -wish.dot(out)>=-.2
 
 
-func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, dt: float):
+func _wall_contact(p: Actor, hit: KinematicCollision3D, curved: bool) -> int:
+	var count := hit.get_collision_count() if curved else 1
+	for i in count:
+		var slope := hit.get_normal(i).y
+		var floor_hit := slope>=cos(p.floor_max_angle) if curved else slope>.55
+		if not floor_hit and slope>=-.55 and hit.get_collider_shape_index(i)==0:
+			return i
+	return -1
+
+
+func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, dt: float, curved: bool):
 	_cooldown = maxf(.0,_cooldown-dt)
 	if p.hooked or p.grounded or p.dead or p.dash_cooldown==Actor.DASH_PERIOD:
 		_drop_face = Vector3.ZERO
@@ -169,7 +190,10 @@ func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, d
 				return
 		else:
 			hit = p.get_slide_collision(i)
-		var out := _approach(hit,incoming,wish,slow,i==contacts)
+		var index := _wall_contact(p,hit,curved) if p.grounded else 0
+		if index<0:
+			continue
+		var out := _approach(hit,incoming,wish,slow,i==contacts,index)
 		if out==Vector3.ZERO:
 			continue
 		if p.hooked:
@@ -179,23 +203,25 @@ func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, d
 		var inward := -wish.dot(out)
 		if inward<-.2:
 			continue
+		var running := false
 		if p.grounded:
-			if absf(hit.get_normal().y)>.55 or hit.get_collider_shape_index()!=0:
-				continue
 			var approach := -incoming.dot(out)
 			var forward := climb.y>SHIMMY_INPUT and inward>.6*wish.length()
 			var bump := slow and approach>.2 and (forward or climb.length()<=SHIMMY_INPUT)
-			var running := forward and climb.y>LEDGE_TILT and speed<=p.run_speed+.1
+			running = forward and climb.y>LEDGE_TILT and speed<=p.run_speed+.1
 			if not (bump or running):
 				continue
 			p.grounded = false
 			if running:
 				motion.y = clampf(approach/p.run_speed,.0,climb.y)
-		if not _ledge(p,hit.get_position(),out):
-			if hit.get_collider_shape_index()!=0:
+		if not _ledge(p,hit.get_position(index),out,curved):
+			if hit.get_collider_shape_index(index)!=0:
 				continue
 			mode = Mode.WALL
 			normal = out
+		elif curved and (running or (climb.y>LEDGE_TILT and p._coyote_time>.0)):
+			_running = true
+			braced = lip.y-p.position.y<REACH-.25
 		p.velocity = Vector3.ZERO
 		_contact_time = .0
 		return
@@ -216,7 +242,8 @@ func _travel(p: Actor, step: Vector3) -> Vector3:
 		if not hit:
 			break
 		var n := hit.get_normal()
-		if mode==Mode.WALL and (n.y<-.65 or n.y>=cos(p.floor_max_angle)):
+		var sideways := braced and absf(motion.x)>absf(motion.y)
+		if mode==Mode.WALL and ((n.y<-.65 and not sideways) or n.y>=cos(p.floor_max_angle)):
 			return n
 		step = hit.get_remainder().slide(n)
 	return Vector3.ZERO
@@ -245,31 +272,63 @@ func _around_rim(p: Actor, center: Vector3) -> Dictionary:
 			if distance<.96 and cost<best:
 				choice = side
 				best = cost
+	if not choice:
+		var reach := center+Vector3.UP*(REACH-Actor.CHEST_OFFSET.y)
+		var hold := _ray(p,reach,reach-normal*.78+Vector3.UP*.2)
+		if hold and hold.shape==0 and hold.normal.y<.0 and hold.normal.dot(normal)>.32:
+			return hold
 	return choice
+
+
+func _slide_joint(p: Actor, surface: Vector3, contact: Vector3, rest: Vector3, right: Vector3, dt: float):
+	var tangent := surface.cross(contact).normalized()
+	if absf(motion.x)>SHIMMY_INPUT:
+		var across := tangent.dot(right)
+		var lateral := rest.dot(right)
+		if absf(across)>.4 and lateral*motion.x>.0:
+			p.move_and_collide((tangent*lateral/across).limit_length(2.6*dt))
+	elif blocked and motion.y>SHIMMY_INPUT and absf(tangent.y)>.38:
+		var slide := tangent*tangent.dot(rest)
+		if slide.y>.0:
+			p.move_and_collide(slide.limit_length(2.8*dt))
 
 
 func _climb(p: Actor, dt: float, curved: bool):
 	if motion.is_zero_approx():
 		return
 	var right := Vector3.UP.cross(normal)
-	var step := (right*motion.x*2.45+Vector3.UP*motion.y*2.8)*dt
+	var pace := 1.3 if braced else 2.45
+	var step := (right*motion.x*pace+Vector3.UP*motion.y*2.8)*dt
 	var center := p.chest()+step
 	var side := _face(p,center)
 	if not side:
 		side = _face(p,center-Vector3.UP*.53)
 	if not side:
 		side = _face(p,center+Vector3.UP*.48)
+	if not side and braced:
+		side = _face(p,center+Vector3.UP*.86)
 	var corner := curved and side.is_empty()
 	if corner:
 		side = _around_rim(p,center)
 		if not side:
+			var low := _face(p,p.position+step+Vector3.UP*RIM_CLEARANCE)
+			if low and motion.y>=.0 and _ledge(p,low.position,normal,true):
+				return
+			if low and motion.y>SHIMMY_INPUT and _ledge(p,low.position,normal,true,.16):
+				return
+			if braced and absf(motion.x)>absf(motion.y):
+				return
+			var high := p.position+Vector3.UP*REACH
+			if motion.y>=-.1 and _ray(p,high,high-normal*GAP+Vector3.UP*.25):
+				blocked = true
+				return
 			_push_off(p,normal,false)
 			return
 	if not side or side.shape!=0:
 		return
 	var out: Vector3 = side.normal.slide(Vector3.UP).normalized()
 	normal = normal.lerp(out,1.-exp(-18.*dt)).normalized()
-	if motion.y>=.0 and _ledge(p,side.position,normal):
+	if motion.y>=(SHIMMY_INPUT if curved else .0) and _ledge(p,side.position,normal,curved):
 		return
 	var surface: Vector3 = side.normal
 	if corner:
@@ -281,12 +340,8 @@ func _climb(p: Actor, dt: float, curved: bool):
 	var contact := _travel(p,step)
 	if curved and motion.length_squared()>.0025:
 		blocked = contact.y<-.65
-		if blocked and absf(motion.x)>SHIMMY_INPUT:
-			var tangent := surface.cross(contact).normalized()
-			var across := tangent.dot(right)
-			var rest := (start+step-p.position).dot(right)
-			if absf(across)>.4 and rest*motion.x>.0:
-				p.move_and_collide((tangent*rest/across).limit_length(2.6*dt))
+		if blocked or (braced and contact.y>=cos(p.floor_max_angle)):
+			_slide_joint(p,surface,contact,start+step-p.position,right,dt)
 	if motion.y<-.1 and contact.y>=cos(p.floor_max_angle):
 		_stand(p)
 		return
@@ -295,50 +350,117 @@ func _climb(p: Actor, dt: float, curved: bool):
 		p.move_and_collide(normal*clampf(GAP-gap,-3.*dt,3.*dt))
 
 
-func _hang(p: Actor, dt: float, speed: float, pull: bool):
+func _landing_point(p: Actor, stand: Vector3, out: Vector3) -> Vector3:
+	var stance := p.global_transform
+	var hit := KinematicCollision3D.new()
+	for distance: float in [.0,.14,.28,-.14]:
+		stance.origin = stand+Vector3.UP*GAP-out*distance
+		if not p.test_move(stance,Vector3.DOWN*(GAP+.28),hit):
+			continue
+		if hit.get_normal().y>=cos(p.floor_max_angle):
+			return stance.origin+hit.get_travel()
+	return Vector3.INF
+
+
+func _pull_clearance(p: Actor, landing: Vector3, hand: Vector3, out := Vector3.ZERO) -> Vector3:
+	var above := p.global_transform
+	var lift := Vector3.UP*(maxf(landing.y,hand.y)+RIM_CLEARANCE-p.position.y)
+	var lean := Vector3.ZERO
+	var hit := KinematicCollision3D.new()
+	if p.test_move(above,lift,hit):
+		if out.is_zero_approx() or hit.get_collider_shape_index()!=0 or not hit.get_collider().has_meta(&"bark"):
+			return Vector3.INF
+		lean = out*RIM_CLEARANCE
+		if hit.get_normal().dot(out)<.75 or p.test_move(above,lean):
+			return Vector3.INF
+		above.origin += lean
+		if p.test_move(above,lift):
+			return Vector3.INF
+	above.origin += lift
+	if p.test_move(above,(landing-above.origin).slide(Vector3.UP)):
+		return Vector3.INF
+	return lean
+
+
+func low_step(p: Actor) -> bool:
+	return braced and mode!=Mode.WALL and progress==.0 and lip.y-p.position.y<.7
+
+
+func pull_height() -> float:
+	return lip.y-pull_start.y
+
+
+func _shift_hold(p: Actor, edge: Vector3, out: Vector3, depth: float) -> bool:
+	for inset: float in [.0,depth,-depth]:
+		if _ledge(p,edge-normal*inset,out,true,_hold_depth):
+			return true
+	return false
+
+
+func _follow_lip(p: Actor, distance: float):
+	var step := Vector3.UP.cross(normal)*distance
+	var edge := p.position+step-normal*(GAP-RIM_INSET)
+	edge.y = lip.y
+	var mark := edge-normal*RIM_INSET
+	var surface := _ray(p,mark+Vector3.UP*.25,mark-Vector3.UP*.25)
+	var out := normal
+	if surface:
+		var slope: Vector3 = surface.normal.slide(Vector3.UP)
+		if slope.dot(normal)>.18:
+			out = normal.lerp(slope.normalized(),1.-exp(-10.*absf(distance))).normalized()
+	if _shift_hold(p,edge,out,.08):
+		blocked = false
+		var adjust := (p.position+step-lip).dot(normal)-(GAP-RIM_INSET)
+		var limit := absf(distance)*.25
+		step -= normal*clampf(adjust,-limit,limit)
+		step.y = clampf(lip.y-p.position.y-.24,-absf(distance),absf(distance))
+		_travel(p,step)
+
+
+func _hang(p: Actor, dt: float, speed: float, pull: bool, curved: bool):
+	if braced and not pull:
+		if absf(motion.x)<=SHIMMY_INPUT:
+			return
+		if low_step(p):
+			if _shimmy_left>.0 and absf(motion.x)>absf(motion.y):
+				_follow_lip(p,motion.x*speed*dt*.92)
+		elif motion.y<SHIMMY_INPUT:
+			mode = Mode.WALL
+		return
 	var shimmy := 1.86*speed
-	if absf(motion.x)>.01:
+	if absf(motion.x)>.01 and (not curved or _shimmy_left>.0):
 		blocked = false
 		var tangent := Vector3.UP.cross(normal)
 		var along := tangent*(tangent.dot(p.position-lip)+motion.x*shimmy*dt)
 		var side := _face(p,lip+normal*GAP+along-Vector3.UP*.27)
 		if side:
 			var out: Vector3 = side.normal.slide(Vector3.UP).normalized()
-			_ledge(p,side.position,normal.lerp(out,.24).normalized())
+			out = normal.lerp(out,1.-exp(-18.*dt) if curved else .24).normalized()
+			if curved:
+				_shift_hold(p,lip+along,out,.06)
+			else:
+				_ledge(p,side.position,out,curved)
 	var rest := lip+normal*GAP-Vector3.UP*REACH
-	_travel(p,(rest-p.position).limit_length(maxf(6.7,shimmy+.5)*dt))
+	if not braced and not (curved and _running and rest.y<p.position.y):
+		_travel(p,(rest-p.position).limit_length(maxf(6.7,shimmy+.5)*dt))
 	if pull:
-		var above := p.global_transform
-		var lift := maxf(top.y,lip.y)+.16-p.position.y
-		var hit := KinematicCollision3D.new()
-		_lean = Vector3.ZERO
-		if p.test_move(above,Vector3.UP*lift,hit):
-			blocked = true
-			if hit.get_collider_shape_index()!=0 or not hit.get_collider().has_meta(&"bark"):
-				return
-			if hit.get_normal().dot(normal)<.75:
-				return
-			_lean = normal*RIM_CLEARANCE
-			if p.test_move(above,_lean):
-				return
-			above.origin += _lean
-			if p.test_move(above,Vector3.UP*lift):
-				return
-		above.origin.y += lift
-		if p.test_move(above,(top-above.origin).slide(Vector3.UP)):
-			blocked = true
+		_landing = _landing_point(p,top,normal) if curved else top
+		if not _landing.is_finite():
+			_landing = top
+		_lean = _pull_clearance(p,_landing,lip,normal)
+		blocked = not _lean.is_finite()
+		if blocked:
 			return
-		blocked = false
-		_start = p.position
+		pull_start = p.position
 		mode = Mode.MANTLE
 		progress = .0
 
 
-func _mantle(p: Actor, dt: float, speed: float):
+func _mantle(p: Actor, dt: float, speed: float, curved: bool):
 	var duration := PULL_TIME/sqrt(speed)
 	progress = minf(1.,progress+dt/duration)
 	var rise := .14 if _lean!=Vector3.ZERO else .0
-	var start := _start+_lean*smoothstep(.0,.14,progress)
+	var start := pull_start+_lean*smoothstep(.0,.14,progress)
 	var reach := smoothstep(.45,1.,progress)
 	var lift := smoothstep(rise,.62,progress)
 	var stride := .0
@@ -349,14 +471,16 @@ func _mantle(p: Actor, dt: float, speed: float):
 		stride = smoothstep(.2,.9,motion.y)
 		var across := maxf(.0,(progress-.45)/.55)
 		reach -= stride*across*across*(1.-across)
-	var target := start.lerp(top,reach)
-	var peak := maxf(top.y,lip.y)+.16
-	target.y = lerpf(_start.y,peak,lift)
-	target.y = lerpf(target.y,top.y+.035,smoothstep(.81,1.,progress))
+	var target := start.lerp(_landing,reach)
+	var peak := maxf(_landing.y,lip.y)+RIM_CLEARANCE
+	target.y = lerpf(pull_start.y,peak,lift)
+	target.y = lerpf(target.y,_landing.y+.035,smoothstep(.81,1.,progress))
 	_travel(p,target-p.position)
 	if progress>=1.:
-		var carry := (top-start).slide(Vector3.UP)*stride/(.55*duration)
+		var carry := (_landing-start).slide(Vector3.UP)*stride/(.55*duration)
 		_stand(p)
+		if curved and p.grounded and stride>.0:
+			_cooldown = .0
 		if p.grounded and carry.length_squared()>1.:
 			var step := p.position+carry.normalized()*.9
 			var floor_hit := _ray(p,step+Vector3.UP*.2,step-Vector3.UP*.36)
@@ -379,6 +503,8 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float, cur
 	if drop or (jump and jumps_away(input)):
 		_push_off(p,normal,jump)
 		return false
+	if braced and input.y<=LEDGE_TILT and absf(input.x)>maxf(input.y,SHIMMY_INPUT):
+		input.y = minf(input.y,.0)
 	if mode==Mode.LEDGE:
 		if blocked or input.y<=LEDGE_TILT:
 			_running = false
@@ -392,7 +518,7 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float, cur
 	if motion.length_squared()<.0001:
 		motion = Vector2.ZERO
 	if mode==Mode.MANTLE:
-		_mantle(p,dt,speed)
+		_mantle(p,dt,speed,curved)
 	else:
 		var count := ceili(speed)
 		var stride := dt/count
@@ -400,11 +526,13 @@ func traverse(p: Actor, input: Vector2, jump: bool, dt: float, speed: float, cur
 			if mode==Mode.WALL:
 				_climb(p,stride*speed,curved)
 			elif mode==Mode.LEDGE:
-				var ready := _age>(.024 if _running else .18)
-				_hang(p,stride,speed,jump or (input.y>LEDGE_TILT and ready))
+				var ready := _age>(.024 if _running or low_step(p) else .18)
+				_hang(p,stride,speed,jump or (input.y>LEDGE_TILT and ready),curved)
 			else:
 				break
 	if mode!=Mode.FREE:
 		p.rotation.y = lerp_angle(p.rotation.y,atan2(normal.x,normal.z),1.-exp(-16.*dt))
 		p.velocity = (p.position-before)/dt
+		if curved and mode==Mode.WALL and p.velocity.y>.1:
+			blocked = false
 	return true

@@ -93,7 +93,12 @@ func _sweep() -> void:
 	_sweep_velocity = incoming
 	var previous := get_real_velocity()
 	var start := global_position
+	var snap := floor_snap_length
+	if solo and grounded and not hooked and incoming.y<=.0:
+		var pace := minf(run_speed,incoming.slide(Vector3.UP).length())
+		floor_snap_length = maxf(snap,pace*get_physics_process_delta_time()*tan(floor_max_angle))
 	super()
+	floor_snap_length = snap
 	if (player_controlled and get_slide_collision_count()>0
 			and (_reel_exit.is_finite() or is_on_ceiling() or (hooked and incoming.y>.0 and is_on_floor()))):
 		_finish_slide(start,incoming*get_physics_process_delta_time())
