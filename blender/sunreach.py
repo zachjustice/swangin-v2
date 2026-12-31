@@ -190,6 +190,47 @@ def check_surface(mesh):
         raise RuntimeError(f"Heartwood has {open_edges} unsealed edges")
 
 
+def shape_forks(x,y,z):
+    def falloff(cx,cy,cz,rx,ry,rz):
+        w = np.maximum(.0,1.-((x-cx)/rx)**2-((y-cy)/ry)**2-((z-cz)/rz)**2)
+        return w*w*(3.-2.*w)
+    arch = falloff(-12.5,27.4,-3.,9.,10.2,10.6)
+    x -= 1.05*arch
+    y -= 2.98*arch
+    window = np.maximum(.0,1.-((x+11.4)/3.4)**2-((y-33.86)/2.9)**2-((z-7.6)/3.7)**2)
+    x += .46*window**2
+    saddle = 33.63+.293*(z-3.)-.028*(z-3.)**2+.06*(x+12.3)**2
+    y += .78*(saddle-y)*falloff(-12.1,33.5,2.,5.7,5.55,10.)
+    z += 1.81*falloff(-41.83,71.6,-9.95,4.85,4.7,5.)
+
+
+def finish_forks(mesh,wood,growth):
+    surface = np.empty((len(mesh.vertices),3),np.float32)
+    mesh.vertices.foreach_get('co',surface.ravel())
+    frame = np.asarray(wood.points,np.float32)
+    for x,back,y in (surface.T,frame.T):
+        z = -back
+        shape_forks(x,y,z)
+        back[:] = -z
+    mesh.vertices.foreach_set('co',surface.ravel())
+    wood.points = frame.tolist()
+    for _,knots,_,_ in growth:
+        points = np.asarray(knots,dtype=float)
+        shape_forks(*points[:,:3].T)
+        knots[:] = points.tolist()
+
+
+def round_collar(bark):
+    weights = bark.vertex_groups.new(name='Arch collar')
+    for v in bark.data.vertices:
+        x,back,y = v.co
+        w = 1.-((x+13.)/5.)**2-((back+3.)/4.5)**2-((y-27.75)/4.2)**2
+        if w>.0:
+            weights.add([v.index],w*w,'REPLACE')
+    modifier(bark,'SMOOTH',vertex_group=weights.name,factor=.56,iterations=40)
+    bark.vertex_groups.remove(bark.vertex_groups['Arch collar'])
+
+
 def core(growth):
     wood = Wood()
     for _,knots,seed,sides in growth:
@@ -197,7 +238,7 @@ def core(growth):
     bark = wood.link('Heartwood')
     modifier(bark,'REMESH',mode='VOXEL',voxel_size=VOXEL,adaptivity=.0)
     eye = Wood()
-    eye.grow([(-13,5,17,5.79),(-16,5,11,5.14),(-19,4.3,5,4.84),(-21.8,4,0,4.82),
+    eye.grow([(-13,5,17,2.45),(-16,5,11,5.14),(-19,4.3,5,4.84),(-21.8,4,0,4.82),
               (-24,5,-6,5.1),(-27,6,-12,5.38),(-32,6,-18,6.2)],.7,56,True)
     cutter = eye.link('Hollow')
     modifier(bark,'BOOLEAN',operation='DIFFERENCE',object=cutter,solver='MANIFOLD')
@@ -206,6 +247,9 @@ def core(growth):
     modifier(bark,'DECIMATE',ratio=min(1.,132000/len(bark.data.polygons)),use_collapse_triangulate=True)
     mesh = bark.data
     check_surface(mesh)
+    finish_forks(mesh,wood,growth)
+    round_collar(bark)
+    mesh = bark.data
     mesh.polygons.foreach_set('use_smooth',np.ones(len(mesh.polygons),dtype=bool))
     mesh.update()
     unwrap(mesh,(wood,eye))
@@ -283,8 +327,8 @@ def export(parts,volume):
 def build():
     begin()
     growth = list(scaffold())
-    axes(growth)
     bark = core(growth)
+    axes(growth)
     check_growth(bark,growth)
     arms,twigs = brushwood(growth)
     leaves = foliage(bark,growth,arms,twigs)

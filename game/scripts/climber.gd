@@ -179,7 +179,7 @@ func player_step(dt: float, wish: Vector3, climb: Vector2, jump: bool, dash: Vec
 			launched.emit(Jump.WALL)
 		jump = false
 	step(dt,wish,jump,dash,wind,wheeled)
-	grip.catch_contact(self,_sweep_velocity,wish,climb,dt)
+	grip.catch_contact(self,_sweep_velocity,wish,climb,dt,solo)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		_end_stride()
 		air_braking = false

@@ -19,9 +19,9 @@ bool in_the_way(vec3 view, vec2 pixel, float radius) {
 	float along = clamp(view.z/climber.z,0.,1.);
 	vec2 offset = view.xy-climber.xy*along;
 	offset.y -= .11*along;
-	float edge = length(offset*vec2(1.46,.73))-(.51+.31*along)*radius;
-	float cut = max(edge,climber.z-view.z-.39);
-	float depth = -view.z-1.03;
+	float edge = length(offset*vec2(1.27,.73))-(.76+.31*along);
+	float cut = max(edge,climber.z-view.z-1.);
+	float depth = -view.z-1.72;
 	if (palm.z<-.01) {
 		vec3 ray = normalize(view);
 		vec3 span = cable-ray*dot(cable,ray);

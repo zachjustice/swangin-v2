@@ -42,9 +42,14 @@ static func _edge(wood: TriangleMesh, anchor: Vector3, free: Vector3, blocked: V
 		else:
 			free = middle
 	var contact := Geometry3D.get_closest_point_to_segment(hit.position,anchor,free)
-	var pivot: Vector3 = hit.position+hit.normal*WIDTH*1.6
+	var offset: Vector3 = hit.normal*WIDTH*1.6
+	var pivot: Vector3 = hit.position+offset
 	for i in 6:
 		if not _hit(wood,pivot,anchor):
+			if offset.dot(free-blocked)<.0 and _hit(wood,free,pivot):
+				var other: Vector3 = hit.position-offset
+				if not _hit(wood,free,other) and not _hit(wood,other,anchor):
+					return other
 			return pivot
 		pivot = pivot.lerp(contact,.5)
 	return contact
