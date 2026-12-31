@@ -79,12 +79,13 @@ func _physics_process(_dt: float):
 	var pad = _run.controller
 	_inputs = {"move":_xyz(_run._movement()),"look":[_camera._look.x,_camera._look.y],
 			"pad":pad.using_pad,"free_look":_run.free_look,"jump":_run._jump,"jump_held":_run._jump_held(),
-			"dash":_run._dash_requested,"sprint":_run._pressed.has(KEY_SHIFT) or pad.sprint_held,
+			"dash":_run._dash_requested,"dash_move":_xyz(_run._dash_move),
+			"sprint":_run._pressed.has(KEY_SHIFT) or pad.sprint_held,
 			"brake":_run._braking(),"dive":_run._dive_held or pad.dive_held,"drop":_run._drop_requested,
 			"grapple":_run._hook_held or pad.swing,"quick_cast":_run._quick_held,
 			"cast_key":OS.get_keycode_string(_run._quick_pending) if _run._quick_pending else "",
 			"target_anchor":_xyz(_run.target_anchor),
-			"wheel":_run._wheel,"recall":_run._reset,"aim":_hero.kit.aiming,"fire":_hero.kit.wants_fire()}
+			"reel":_run._reel_axis(),"wheel":_run._wheel,"recall":_run._reset,"aim":_hero.kit.aiming,"fire":_hero.kit.wants_fire()}
 
 
 func _xyz(point: Vector3) -> Variant:
@@ -146,13 +147,13 @@ func finish_tick():
 		return
 	var grip := _hero.grip
 	var tips := _rig.tips
-	var contacts := [] if _hero.dead else _contacts()
-	_inputs.reel = _run.reel_input
+	var slid := not _hero.dead and _hero.last_slide_tick==Engine.get_physics_frames()
+	var contacts := _contacts() if slid else []
 	_write("tick",{"events":_events(contacts),"input":_inputs,
 			"position":_xyz(_hero.position),"velocity":_xyz(_hero.velocity),"speed":_hero.velocity.length(),
 			"yaw":_hero.rotation.y,"dead":_hero.dead,"grounded":_hero.grounded,"air_brake":_hero.air_braking,
 			"weapon":_hero.kit.Weapon.keys()[_hero.kit.weapon] if _hero.kit.enabled else null,
-			"floor_normal":_xyz(_hero.get_floor_normal()) if _hero.is_on_floor() else null,
+			"floor_normal":_xyz(_hero.get_floor_normal()) if slid and _hero.is_on_floor() else null,
 			"grip":Mode.keys()[grip.mode],"grip_normal":_xyz(grip.normal) if grip.mode!=Mode.FREE else null,
 			"lip":_xyz(grip.lip) if grip.mode in [Mode.LEDGE,Mode.MANTLE] else null,
 			"top":_xyz(grip.top) if grip.mode in [Mode.LEDGE,Mode.MANTLE] else null,

@@ -79,9 +79,23 @@ func play():
 	var first := output.events.find("first_contact")
 	expect(first>output.events.find("release") and output.events.rfind("landing")>=first and hero.grounded,
 			"footing after release")
+	flight.key(KEY_Z,true)
+	await physics_frame
+	expect(output.latest.input.reel==-1 and not output.latest.contacts.is_empty(),"reel on the ground")
+	flight.key(KEY_Z,false)
+	flight.press(KEY_BACKSPACE)
+	await physics_frame
+	expect(output.latest.contacts.is_empty() and output.latest.floor_normal==null,"no slide on reset")
+	expect(output.latest.input.reel==0,"released reel on reset")
 	flight.press(KEY_SPACE)
 	await physics_frame
 	expect(output.latest.input.jump and not output.latest.input.jump_held,"tap between ticks")
+	flight.key(KEY_D,true)
+	flight.press(KEY_SHIFT)
+	flight.key(KEY_D,false)
+	await physics_frame
+	expect(output.latest.input.dash and vector(output.latest.input.move)==Vector3.ZERO
+			and output.latest.input.get("dash_move")==[1.,0.,0.],"dash direction between ticks")
 	var count := output.count
 	world.pause(true)
 	await physics_frame
