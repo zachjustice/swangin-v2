@@ -88,6 +88,12 @@ def summary(folder, movie=True):
                 raise ValueError(f"Changed evidence in {folder}/{filename}")
     else:
         print(f"{folder.name} is legacy evidence with unknown provenance", file=sys.stderr)
+    trace = folder/("run.csv" if data["size"] == "headless" else "take.csv")
+    observed = drills(trace)
+    for key in set(observed) | set(data["clips"]):
+        for field in ("start", "ticks"):
+            if observed.get(key, {}).get(field) != data["clips"].get(key, {}).get(field):
+                raise ValueError(f"Trace disagrees with {key} {field} in {folder}")
     return data
 
 
@@ -192,6 +198,8 @@ def record(args, folder, old):
 
 def compatible(old, data, allow=()):
     a, b = old.get("recipe"), data.get("recipe")
+    if b and b.get("mode") == "observed":
+        raise ValueError(f"{data['name']} is observation only. Use it as a baseline or recapture without --observe")
     if not a or not b:
         return
 
@@ -298,6 +306,7 @@ def frames(args, folder):
     runs = [data]
     if "before" in data:
         runs.insert(0, summary(RUNS / name(data["before"])))
+        compatible(runs[0], data)
     command = [ffmpeg(), "-nostdin", "-loglevel", "error", "-y"]
     filters = []
     for i, take in enumerate(runs):
@@ -369,10 +378,11 @@ def main():
     for action, description in [("trace", "Save motion data without rendering or compare it with --before"), ("record", "Capture a movie")]:
         capture = sub.add_parser(action, help=description)
         capture.add_argument("name")
-        capture.add_argument("--before")
+        mode = capture.add_mutually_exclusive_group()
+        mode.add_argument("--before")
+        mode.add_argument("--observe", action="store_true", help="Keep a baseline even if assertions differ")
         capture.add_argument("--drill", choices=lengths())
         capture.add_argument("--side", action="store_true")
-        capture.add_argument("--observe", action="store_true", help="Keep a baseline even if assertions differ")
     page = sub.add_parser("report", help="Rebuild a viewer from saved recordings")
     page.add_argument("name")
     page.add_argument("--before")

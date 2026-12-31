@@ -12,6 +12,99 @@ from unittest.mock import patch
 from tools import evidence, motion
 
 
+class CaptureTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        tools = self.root/"tools"
+        shutil.copytree(evidence.ROOT/"tools/vendor", tools/"vendor")
+        for script in ("motion.py", "evidence.py", "evidence.html"):
+            shutil.copy(evidence.ROOT/"tools"/script, tools)
+        (self.root/"tests").mkdir()
+        (self.root/"tests/motion_lab.gd").write_text('const LENGTH := {"stride":4,"held":5}')
+
+    def capture(self, label, mode="asserted", start=3, fov=60):
+        folder = self.root/evidence.RUNS/label
+        folder.mkdir(parents=True)
+        movie = folder/"take.mp4"
+        movie.write_bytes(b"movie")
+        trace = folder/"take.csv"
+        fields = ["drill", "tick", "frame", *motion.FIELDS]
+        fields += [bone+"_"+axis for bone in motion.BONES for axis in "xyz"]
+        with trace.open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fields, restval="0")
+            writer.writeheader()
+            for i in range(4):
+                writer.writerow(dict(drill="stride", tick=i, frame=i+4, fov=fov))
+        recipe = dict(version=1, mode=mode, inputs={}, engine="4.8", scene="main", seed=47,
+                      bot_seed=16, rig={}, displays={})
+        data = dict(name=label, drill="stride", size="640x480", side=False, recipe=recipe,
+                    result="1 differences" if mode == "observed" else "0 differences",
+                    clips={"stride": dict(start=start, ticks=4)},
+                    files={p.name: evidence.digest(p) for p in (trace, movie)})
+        (folder/"summary.json").write_text(json.dumps(data))
+        return folder
+
+    def cli(self, *args, code=0):
+        result = subprocess.run([sys.executable, "-B", self.root/"tools/evidence.py", *args],
+                                env=dict(os.environ, CODEX_HOME=str(self.root), ANIMATION_SKILL=str(self.root)),
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, code, result.stdout+result.stderr)
+        return result.stdout+result.stderr
+
+    def test_stale_offset_preserves_viewer_and_blocks_frame_extraction(self):
+        folder = self.capture("new")
+        self.capture("stale", start=4)
+        self.cli("report", "new")
+        viewer = (folder/"index.html").read_bytes()
+        self.assertIn("stride", self.cli("report", "new", "--before", "stale", code=1))
+        self.assertEqual((folder/"index.html").read_bytes(), viewer)
+        self.assertIn("stride", self.cli("frames", "stale", "stride", "0", code=1))
+
+    def test_observations_can_only_be_the_baseline(self):
+        self.capture("observed", mode="observed")
+        self.capture("checked")
+        self.cli("scan", "observed", "checked", "--out", "good.json")
+        self.assertIn("observed", self.cli("scan", "checked", "observed", "--out", "bad.json", code=1))
+        self.assertFalse((self.root/"bad.json").exists())
+
+    def test_reject_observed_candidate_before_capture(self):
+        self.capture("base")
+        for action in ("trace", "record"):
+            with self.subTest(action=action):
+                self.cli(action, "candidate", "--before", "base", "--observe", code=2)
+                self.assertFalse((self.root/evidence.RUNS/"candidate").exists())
+
+    def test_comparison_without_installed_skills(self):
+        def frames(movie, target, start, length):
+            target.mkdir()
+            for i in range(length):
+                (target/f"{i:04}.jpg").write_bytes(b"frame")
+
+        for label, fov in [("old", 60), ("new", 65)]:
+            folder = self.capture(label, fov=fov)
+            trace = folder/"take.csv"
+            data = dict(name=label, drill="stride", clips=evidence.drills(trace), size="640x480", side=False)
+            (folder/"summary.json").write_text(json.dumps(data))
+            with patch.object(motion, "frames", frames):
+                motion.extract(trace, data["clips"]["stride"], "stride", motion.recording(trace, data, "stride"))
+
+        scan = ["scan", "old", "new", "--out", "scan.json"]
+        packet = ["--drill", "stride", "--take", "Before", "old", "--take", "After", "new", "--no-sheets"]
+        self.assertIn("held", self.cli(*scan, "--require", "held", code=1))
+        self.assertIn("fov", self.cli(*scan, code=1))
+        self.assertIn("fov", self.cli(*scan, "--allow", "grip", code=1))
+        self.assertIn("fov", self.cli("packet", "strict", *packet, code=1))
+        self.assertIn("allowed difference", self.cli(*scan, "--allow", "fov"))
+        self.cli("packet", "study", *packet, "--allow", "fov")
+        self.cli("brief", "study", "--refresh", "--no-sheets")
+        brief = self.cli("brief", "study")
+        self.assertIn("old (legacy)", brief)
+        self.assertIn("Allowed changes: fov", brief)
+        self.assertIn("allowed difference at tick 0", brief)
+
+
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -50,57 +143,6 @@ class WorkflowTests(unittest.TestCase):
             motion.coverage(meta, sizes)
         with self.assertRaisesRegex(ValueError, "stride"):
             motion.coverage(meta, {"stride": 121})
-
-    def test_comparison_without_installed_skills(self):
-        tools = self.root/"tools"
-        shutil.copytree(evidence.ROOT/"tools/vendor", tools/"vendor")
-        for script in ("motion.py", "evidence.py"):
-            shutil.copy(evidence.ROOT/"tools"/script, tools)
-        (self.root/"tests").mkdir()
-        (self.root/"tests/motion_lab.gd").write_text('const LENGTH := {"stride":3,"held":4}')
-
-        def run(*args, code=0):
-            result = subprocess.run([sys.executable, "-B", tools/"evidence.py", *args],
-                                    env=dict(os.environ, CODEX_HOME=str(self.root), ANIMATION_SKILL=str(self.root)),
-                                    text=True, capture_output=True)
-            self.assertEqual(result.returncode, code, result.stdout+result.stderr)
-            return result.stdout+result.stderr
-
-        def frames(movie, target, start, length):
-            target.mkdir()
-            for i in range(length):
-                (target/f"{i:04}.jpg").write_bytes(b"frame")
-
-        fields = ["drill", "tick", "frame", *motion.FIELDS]
-        fields += [bone+"_"+axis for bone in motion.BONES for axis in "xyz"]
-        for label, fov in [("old", 60), ("new", 65)]:
-            folder = self.root/evidence.RUNS/label
-            folder.mkdir(parents=True)
-            (folder/"take.mp4").touch()
-            trace = folder/"take.csv"
-            with trace.open("w", newline="") as stream:
-                writer = csv.DictWriter(stream, fields, restval="0")
-                writer.writeheader()
-                for i in range(3):
-                    writer.writerow(dict(drill="stride", tick=i, frame=i+1, fov=fov))
-            data = dict(name=label, drill="stride", clips=evidence.drills(trace), size="640x480", side=False)
-            (folder/"summary.json").write_text(json.dumps(data))
-            with patch.object(motion, "frames", frames):
-                motion.extract(trace, data["clips"]["stride"], "stride", motion.recording(trace, data, "stride"))
-
-        scan = ["scan", "old", "new", "--out", "scan.json"]
-        packet = ["--drill", "stride", "--take", "Before", "old", "--take", "After", "new", "--no-sheets"]
-        self.assertIn("held", run(*scan, "--require", "held", code=1))
-        self.assertIn("fov", run(*scan, code=1))
-        self.assertIn("fov", run(*scan, "--allow", "grip", code=1))
-        self.assertIn("fov", run("packet", "strict", *packet, code=1))
-        self.assertIn("allowed difference", run(*scan, "--allow", "fov"))
-        run("packet", "study", *packet, "--allow", "fov")
-        run("brief", "study", "--refresh", "--no-sheets")
-        brief = run("brief", "study")
-        self.assertIn("old (legacy)", brief)
-        self.assertIn("Allowed changes: fov", brief)
-        self.assertIn("allowed difference at tick 0", brief)
 
     def test_recipe_compatibility(self):
         recipe = dict(inputs={}, engine="4.8", scene="main", seed=47, bot_seed=16, rig={},
