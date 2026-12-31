@@ -1,6 +1,6 @@
 # Canopy Adventure
 
-This game is about buttery smooth momentum-based movement in a visually engaging environment. Prioritize details that are visible during gameplay. Make fast movements, weight shifts, and available handholds easy to read. Animations and character reactions to the environment should be realistic and impactful.
+This game is about buttery smooth momentum-based movement in a visually engaging environment. Prioritize details that are visible during gameplay. Make fast movements, weight shifts, and available grapple anchors easy to read. Animations and character reactions to the environment should be realistic and impactful.
 
 Arena only, one player vs three bots. Keep faces expressive, materials weathered and action readable in each arena's own light. No code comments or docstrings (`make lint`).
 

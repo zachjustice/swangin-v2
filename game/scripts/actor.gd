@@ -19,7 +19,7 @@ var death_left := 0.0
 var grounded := false
 var ragdoll_active := false
 var hooked := false
-var anchor := Vector3.ZERO
+var swing_pivot := Vector3.ZERO
 var rope_length := 0.0
 var rope_acceleration := .0
 var _rope := RopeStep.new()
@@ -83,9 +83,9 @@ func _launch(offset: Vector3, incoming: Vector3) -> Launch:
 	return line
 
 
-func _attach(point: Vector3, line: Launch) -> void:
+func _attach(target_anchor: Vector3, line: Launch) -> void:
 	rope_acceleration = .0
-	anchor = point
+	swing_pivot = target_anchor
 	hooked = true
 	rope_length = line.rope_length
 	_take_up = line.take_up
@@ -94,9 +94,9 @@ func _attach(point: Vector3, line: Launch) -> void:
 		_coyote_time = 0.0
 
 
-func launch_hook(point: Vector3) -> void:
+func launch_hook(target_anchor: Vector3) -> void:
 	if not dead:
-		_attach(point, _launch(point - chest(), velocity))
+		_attach(target_anchor, _launch(target_anchor - chest(), velocity))
 
 
 func reel(meters: float) -> void:
@@ -215,7 +215,7 @@ class RopeStep:
 
 
 func _constrain_rope(delta: float) -> void:
-	var offset := chest()-anchor
+	var offset := chest()-swing_pivot
 	var loaded := _rope.solve(offset,velocity,rope_length,_take_up,delta)
 	rope_length = _rope.length
 	_take_up = _rope.take_up
@@ -230,5 +230,5 @@ func _constrain_rope(delta: float) -> void:
 		velocity = _rope.outgoing
 		rope_acceleration = maxf(.0,(incoming-velocity).dot(offset.normalized())/delta)
 	else:
-		rope_length = clampf(chest().distance_to(anchor),rope_length,MAX_ROPE)
+		rope_length = clampf(chest().distance_to(swing_pivot),rope_length,MAX_ROPE)
 		velocity = velocity.limit_length(maxf(incoming.length(),REEL_SPEED)).limit_length(SPEED_LIMIT)

@@ -108,7 +108,7 @@ func _physics_process(dt):
 	var air: bool = not actor.grounded
 	var tow := Vector3.ZERO
 	if actor.hooked:
-		tow = local * actor.chest().direction_to(actor.anchor)
+		tow = local * actor.chest().direction_to(actor.swing_pivot)
 	var load := Vector3(-diff.z, -turn * 3, diff.x)
 	var lean := Vector3(
 		-0.19 * run + tow.z * 0.24, stride * 0.12, -turn * 0.037 - stride * 0.072 - tow.x * 0.25

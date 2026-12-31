@@ -50,7 +50,7 @@ func follow(actor: Actor, facing: float, offset: float, pivot: Pivot, dt: float)
 		_touch = .0
 		return offset
 	var wall := _wall(actor) if slow else Vector3.ZERO
-	var line := actor.anchor-actor.chest()
+	var line := actor.swing_pivot-actor.chest()
 	var caught := wall!=Vector3.ZERO and line.y>.12 and actor.rope_length-line.length()<.15
 	_touch = move_toward(_touch,.38 if caught else .0,dt)
 	var rest := slow and _touch>.06 and (caught or weight>0)
@@ -148,25 +148,25 @@ func _reach(chest: Transform3D, pivot: Vector3, direction: Vector3, axis: Vector
 	return maxf(.0,length)
 
 
-func grip(chest: Transform3D, anchor: Vector3, s: float, palm: Vector3,
+func grip(chest: Transform3D, swing_pivot: Vector3, s: float, palm: Vector3,
 		descent: float, physical: bool, swing_weight: float) -> Transform3D:
 	var alignment := .0 if physical else swing_weight
 	var pivot := chest*Vector3(0,.205,0)
-	var toward := pivot.direction_to(anchor)
+	var toward := pivot.direction_to(swing_pivot)
 	var line := toward
 	var stack := pivot+line*(.451+.049*s-.013*descent)
 	if not physical and weight<1.:
 		var start := chest*Vector3(.0,.211,-.05)
-		var aim := chest.basis.inverse()*start.direction_to(anchor)
+		var aim := chest.basis.inverse()*start.direction_to(swing_pivot)
 		var reach := chest.basis*Vector3(.05*aim.x,1.,clampf(.31*aim.z-.29,-.51,-.18)).normalized()
-		var axis := (start+reach*.55).direction_to(anchor)
+		var axis := (start+reach*.55).direction_to(swing_pivot)
 		var center := start+reach*_reach(chest,start,reach,axis,palm,false,alignment)
-		line = center.direction_to(anchor)
+		line = center.direction_to(swing_pivot)
 		stack = center+line*.058*s
 	if weight>0:
 		var rise := smoothstep(.20,.74,toward.y)
 		pivot += Vector3(-.173*toward.x,.046+.104*rise,-.127)
-		var axis := pivot.direction_to(anchor)
+		var axis := pivot.direction_to(swing_pivot)
 		var center := pivot+axis*_reach(chest,pivot,axis,axis,palm,true,alignment)
 		stack = stack.lerp(center+axis*.049*s,weight)
 		line = line.lerp(axis,weight).normalized()

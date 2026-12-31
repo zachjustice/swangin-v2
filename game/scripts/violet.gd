@@ -21,7 +21,7 @@ const PERCHES := [
 	[8,Vector3(-45,1,7),2.75], [9,Vector3(47,3,-8),2.55],
 	[8,Vector3(-43,8,34),2.37], [9,Vector3(46,6,-34),2.3]
 ]
-const GRIPS := [
+const ANCHOR_HINTS := [
 	[3,Vector3(0,15.8,11.5)], [2,Vector3(0,16.6,-15.5)],
 	[4,Vector3(0,18,-42)], [5,Vector3(0,19,42)],
 	[0,Vector3(-14,18,12)], [1,Vector3(13,18,-13)],
@@ -63,8 +63,8 @@ func _ready():
 		trees.append(tree)
 	for p in PERCHES:
 		spawn_points.append(trees[p[0]].bough(p[1],p[2]))
-	for grip in GRIPS:
-		trees[grip[0]].bough(grip[1])
+	for hint in ANCHOR_HINTS:
+		trees[hint[0]].bough(hint[1])
 	for tree in trees:
 		tree.finish(forest,bark)
 	garden.plant(forest)

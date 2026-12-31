@@ -33,11 +33,11 @@ static func facing_out(at: Vector3, forward: Vector3) -> bool:
 static func approaching_pad(p: Actor) -> bool:
 	if not p.hooked or p.grounded:
 		return false
-	var side := signf(p.anchor.z)
+	var side := signf(p.swing_pivot.z)
 	if -p.basis.z.z*side<.5 or p.velocity.z*side<=absf(p.velocity.x):
 		return false
 	var block: Vector3 = CROSSING[0] if side>.0 else CROSSING[-1]
-	if not AABB(block-BLOCK_SIZE*.5,BLOCK_SIZE).grow(.01).has_point(p.anchor):
+	if not AABB(block-BLOCK_SIZE*.5,BLOCK_SIZE).grow(.01).has_point(p.swing_pivot):
 		return false
 	var pad := LAUNCH_PAD if side>.0 else FAR_PAD
 	var edge := pad.position.z if side>.0 else pad.end.z

@@ -129,7 +129,7 @@ static func _perch_view(lens: CameraRig, origin: Vector3, target: Vector3, fallb
 	var forward := line.normalized()
 	var rear := atan2(line.x,line.z)
 	var preferred := fallback.normalized()
-	var margin := lens.session.grip_radius()+.08
+	var margin := lens.session.anchor_radius()+.08
 	var best := -INF
 	var arm := Vector3.ZERO
 	for step: int in [0,1,-1,2,-2,3,-3,4,-4,5,-5,6,-6,7,-7]:
@@ -207,9 +207,9 @@ static func resolve(lens: CameraRig, origin: Vector3, dest: Vector3, velocity: V
 	var arm := dest-origin
 	if not lens._manual or lens._arc!=Vector3.ZERO:
 		lens._sliding = false
-	if lens.session.finding_grip() and lens.session.player.grounded and velocity.length_squared()<.32:
+	if lens.session.has_recovery_target() and lens.session.player.grounded and velocity.length_squared()<.32:
 		if lens._reset:
-			lens._perch_arm = _perch_view(lens,origin,lens.session.grip_goal(),arm)
+			lens._perch_arm = _perch_view(lens,origin,lens.session.recovery_target(),arm)
 		if lens._perch_arm!=Vector3.ZERO and lens._sweep(origin,lens._perch_arm)>=1.:
 			lens._arc = lens._perch_arm.normalized()
 			var direction := atan2(lens._arc.x,lens._arc.z)

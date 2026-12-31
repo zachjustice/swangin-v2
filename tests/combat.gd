@@ -237,7 +237,7 @@ func scoring():
 	_place()
 	var runner := duel.actors[1] as Duel.Climber
 	runner.hooked = true
-	runner.anchor = runner.chest()+Vector3.UP*7.
+	runner.swing_pivot = runner.chest()+Vector3.UP*7.
 	runner.velocity = Vector3.RIGHT*18.
 	runner.kit.trigger(true)
 	duel.player.velocity = Vector3.FORWARD*30.

@@ -64,7 +64,7 @@ func positions() -> Array[Vector3]:
 func limbs():
 	var rival := run.actors[1] as Duel.Climber
 	rival.position = Vector3(64,48,57)
-	rival.anchor = rival.chest()+Vector3(-3,11,-4)
+	rival.swing_pivot = rival.chest()+Vector3(-3,11,-4)
 	rival.velocity = Vector3(7,4,13)
 	rival.grounded = false
 	rival.hooked = true

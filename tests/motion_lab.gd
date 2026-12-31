@@ -31,7 +31,7 @@ var checks := 0
 var failures := 0
 var samples := 0
 var dash_count := 0
-var last_anchor := Vector3.ZERO
+var last_pivot := Vector3.ZERO
 var surface := Vector3.ZERO
 var at := Vector3.ZERO
 var before := Vector3.ZERO
@@ -292,24 +292,24 @@ func _score():
 			match tick:
 				32: _expect(not fresh and v.y>9.,"spend air jump")
 				48:
-					last_anchor = hero.anchor
+					last_pivot = hero.swing_pivot
 					_expect(hero.hooked and fresh,"grapple restores air jump")
-				62: _expect(hero.hooked and hero.anchor==last_anchor and not brake and hero._steer.length()>.9,"steer back")
+				62: _expect(hero.hooked and hero.swing_pivot==last_pivot and not brake and hero._steer.length()>.9,"steer back")
 				69: _expect(hero.hooked and brake,"brake on the same line")
 				80: _expect(not hero.hooked and fresh and v.y>9.,"jump off without spending")
 				108: _expect(not hero.hooked and not fresh and v.y>9.,"use refreshed jump")
 				124: _expect(not fresh and v.y<before.y,"no third jump")
 		"swing":
-			if tick==25: last_anchor = hero.anchor
-			if tick==93: _expect(hero.hooked and hero.anchor.distance_to(last_anchor)>5.,"switch branch")
+			if tick==25: last_pivot = hero.swing_pivot
+			if tick==93: _expect(hero.hooked and hero.swing_pivot.distance_to(last_pivot)>5.,"switch branch")
 			if tick==184: _expect(not hero.hooked and v.length()>9.,"coast")
 		"grapple","held","flyout","apex":
 			_expect(not world.trace.visible,"flight path hidden for the swing study")
 			if tick==RUNNING_CAST:
-				last_anchor = hero.anchor
-				_expect(before.z< -11. and before.y<.0 and last_anchor.z< -10.,"running catch off the porch")
+				last_pivot = hero.swing_pivot
+				_expect(before.z< -11. and before.y<.0 and last_pivot.z< -10.,"running catch off the porch")
 			if tick>=RUNNING_CAST and tick<RELEASES.get(drill,LENGTH.held):
-				_expect(hero.hooked and hero.anchor==last_anchor and not hero.grounded,"one continuous swing")
+				_expect(hero.hooked and hero.swing_pivot==last_pivot and not hero.grounded,"one continuous swing")
 			if tick==123:
 				_expect(before.y<.0 and v.y>=.0 and v.length()>28.,"low pass")
 			if drill=="grapple" and tick==RISING_RELEASE:

@@ -384,7 +384,7 @@ func _physics_process(dt: float):
 		elif i==0 and session.free_look:
 			rig.focus = actor.chest()-actor.basis.z*8.
 		elif i==0 and not actor.dead:
-			rig.focus = actor.chest()+session._kit(i).aim_dir*16. if session._kit(i).enabled else session.aim_point
+			rig.focus = actor.chest()+session._kit(i).aim_dir*16. if session._kit(i).enabled else session.grapple_aim_point
 		else:
 			rig.focus = actor.chest()+session._kit(i).aim_dir*16. if session._kit(i).enabled else session.dive_focus(i)
 		if i>0 and actor.visible:

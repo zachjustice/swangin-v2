@@ -156,11 +156,11 @@ func update_path(run: Duel):
 	_ink.set_shader_parameter("blocked",blocked)
 	_ink.set_shader_parameter("climbable",flight.climbable and not returning)
 	var contact := hit_normal!=Vector3.ZERO
-	if contact and run._grove.solo and run.next_grip.is_finite():
+	if contact and run._grove.solo and run.recast_target_anchor.is_finite():
 		var camera := run._camera
 		var tip := points[segment_count]
-		if camera.is_position_in_frustum(tip) and camera.is_position_in_frustum(run.next_grip):
-			var gap := camera.unproject_position(run.next_grip).distance_to(camera.unproject_position(tip))
+		if camera.is_position_in_frustum(tip) and camera.is_position_in_frustum(run.recast_target_anchor):
+			var gap := camera.unproject_position(run.recast_target_anchor).distance_to(camera.unproject_position(tip))
 			contact = gap>22.+camera.get_viewport().get_visible_rect().size.y*.028
 	_ink.set_shader_parameter("contact",contact)
 	_ink.set_shader_parameter("fade_steps",maxf(flight.steps,1.5/SwingPath.INTERVAL))
@@ -197,8 +197,8 @@ func _clear_mark(run: Duel, held: SwingPath.Forecast, at: Vector3, fraction: flo
 		return false
 	if pixel.distance_to(center)<radius+17. or pixel.distance_to(center+Vector2(0,27))<radius+20.:
 		return false
-	if run.grip_available() and (run.aiming_grip>=0 or run.grip_ready()):
-		var aim := run.aim_point
+	if run.target_anchor_available() and (run.target_anchor_index>=0 or run.recovery_target_ready()):
+		var aim := run.target_anchor
 		if camera.is_position_in_frustum(aim) and pixel.distance_to(camera.unproject_position(aim))<radius+18.:
 			return false
 	var tip := held.points[segment_count]

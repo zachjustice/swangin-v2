@@ -139,7 +139,7 @@ func _harness(rig: Rig, chest: Transform3D, dt: float):
 	var guide := GUIDE
 	if rig.actor.hooked:
 		var inv := chest.affine_inverse()
-		var end := inv*rig.to_local(rig.actor.anchor)
+		var end := inv*rig.to_local(rig.actor.swing_pivot)
 		var spread := .127 if rig.species=="fox" else .088
 		guide.x -= spread*smoothstep(.48,.86,guide.direction_to(end).y)
 		var head := inv*(rig._frames[rig._bones.Head]*Vector3(.0,.14,-.004))

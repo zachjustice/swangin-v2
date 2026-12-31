@@ -76,15 +76,15 @@ func opening():
 		await process_frame
 	var p := run.player
 	var size := root.get_visible_rect().size
-	var grip := lens.unproject_position(run.aim_point)
-	expect(run.can_grapple and run.aiming_grip>=0,"first assisted cast catches bark")
-	expect(grip.y>90. and grip.y<size.y*.45 and absf(grip.x-size.x*.5)<size.x*.18,
-			"first grip clears scoreboard and body "+str(grip))
+	var marker := lens.unproject_position(run.target_anchor)
+	expect(run.can_grapple and run.target_anchor_index>=0,"first assisted cast catches bark")
+	expect(marker.y>90. and marker.y<size.y*.45 and absf(marker.x-size.x*.5)<size.x*.18,
+			"target anchor marker clears scoreboard and body "+str(marker))
 	expect(lens.is_position_in_frustum(p.position) and lens.is_position_in_frustum(p.chest()+Vector3.UP),
 			"head and feet framed at launch")
 	var sweep := Sweep.new()
 	var line := world.lines[0]
-	var first := run.aim_point
+	var first := run.target_anchor
 	for frame in 212:
 		match frame:
 			0:
@@ -97,14 +97,14 @@ func opening():
 		await process_frame
 		sweep.sample(lens)
 		match frame:
-			3: expect(p.hooked and p.anchor.distance_to(first)<.9 and line.spark.visible,
+			3: expect(p.hooked and p.swing_pivot.distance_to(first)<.9 and line.spark.visible,
 					"visible bark marker matches first cast")
 			40: expect(not line.spark.visible and line.rope.visible,"one glint per launch")
-			84: expect(p.hooked and p.anchor.distance_to(first)>4. and line.spark.visible,
+			84: expect(p.hooked and p.swing_pivot.distance_to(first)>4. and line.spark.visible,
 					"directional transfer shows the new line without a release")
 			115:
 				var tip := line.rope.transform*(Vector3.UP*.5)
-				expect(tip.distance_to(p.anchor)<.01,"rope reaches the new branch")
+				expect(tip.distance_to(p.swing_pivot)<.01,"rope reaches the new branch")
 			150: expect(not p.hooked and not line.rope.visible,"release clears the line")
 	check_pass("Porch transfer",sweep,3.2,.88,3.5)
 	expect(not p.dead and p.position.z< -13.,"follow player through both gaps")
@@ -210,7 +210,7 @@ func swing_framing():
 	p.spawn(Vector3(81,24,0))
 	p.hooked = true
 	p.rope_length = 12.
-	p.anchor = p.chest()+Vector3.UP*p.rope_length
+	p.swing_pivot = p.chest()+Vector3.UP*p.rope_length
 	lens._dolly = .0
 	lens._focus = p.position
 	lens.yaw = .0
@@ -393,7 +393,7 @@ func climb():
 		lens.recenter()
 		for tick in 62:
 			await process_frame
-		expect(p.grounded and run.low_grip>.0,"stand on the rescue limb")
+		expect(p.grounded and run.low_recovery_time>.0,"stand on the rescue limb")
 		var sweep := Sweep.new()
 		pad.key(KEY_ALT,true)
 		pad.key(KEY_F,true)
@@ -576,7 +576,7 @@ func under_fork():
 	p.position = Vector3(.0,-3.22,9.)
 	p.grounded = false
 	p.hooked = true
-	p.anchor = Vector3(.0,.36,.0)
+	p.swing_pivot = Vector3(.0,.36,.0)
 	lens._dolly = .0
 	lens._focus = p.position
 	lens._look_time = 5.
@@ -587,7 +587,7 @@ func under_fork():
 	for tick in range(-20,74):
 		p.velocity = Vector3.FORWARD*15. if tick>=0 else Vector3.ZERO
 		p.position += p.velocity*DT
-		p.rope_length = p.chest().distance_to(p.anchor)
+		p.rope_length = p.chest().distance_to(p.swing_pivot)
 		p.hooked = tick<52
 		await process_frame
 		if tick>=0:

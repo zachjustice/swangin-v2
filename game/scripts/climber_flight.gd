@@ -295,8 +295,8 @@ func in_window() -> bool:
 
 
 func release_velocity() -> Vector3:
-	if in_window() and chest().distance_to(anchor)>=rope_length-.12:
-		var line := chest().direction_to(anchor)
+	if in_window() and chest().distance_to(swing_pivot)>=rope_length-.12:
+		var line := chest().direction_to(swing_pivot)
 		if line.y>.5 and velocity.y<7.25:
 			var tug := minf(4.8,(7.25-velocity.y)/line.y)
 			return (velocity+line*tug).limit_length(SPEED_LIMIT)

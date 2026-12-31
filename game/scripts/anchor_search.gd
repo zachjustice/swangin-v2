@@ -14,7 +14,7 @@ const DIRECTIONS := {
 var _standing := .0
 
 
-class Grip:
+class CandidateAnchor:
 	var point: Vector3
 	var score: float
 	var progress: float
@@ -54,11 +54,11 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 			and (not p._descended or p.hang_time<Climber.CAST_INTERVAL)):
 		turn_reach = p.rope_length+4.
 	var interrupted := (limit>1 and p.hooked and p.hang_time<Climber.CAST_INTERVAL
-			and p.rope_length>origin.distance_to(p.anchor)+p.safe_margin)
+			and p.rope_length>origin.distance_to(p.swing_pivot)+p.safe_margin)
 	if interrupted:
 		limit += 1
-	var grips: Array[Grip] = []
-	var inside: Grip
+	var candidates: Array[CandidateAnchor] = []
+	var inside: CandidateAnchor
 	var closest := INF
 	var reach := 12. if nearby else 14.+clampf(p.velocity.dot(bearing)*.3,.0,7.)
 	for hint: Vector3 in duel._grove.anchors:
@@ -68,7 +68,7 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 		var alignment := flat.normalized().dot(bearing)
 		if span.y<2.5 or (not high and (alignment<.23 or across<2.)):
 			continue
-		if p.holds(hint,3.):
+		if p.near_anchor_or_pivot(hint,3.):
 			continue
 		var elevation := -span.y if nearby else absf(span.y-11.)
 		var score := (1.-alignment)*bearing_weight+absf(across-reach)+elevation*.6
@@ -79,42 +79,42 @@ func directed(duel, key: Key, view: Basis, pull := Climber.Pull.NORMAL, steering
 		if high:
 			score = across*.45-span.y+(1.-alignment)*5.
 		var short := score-absf(across-reach)+absf(across-10.) if limit>1 and reach>14. else INF
-		if grips.size()==limit and score>=grips[-1].score and short>=closest:
+		if candidates.size()==limit and score>=candidates[-1].score and short>=closest:
 			continue
-		var point: Vector3 = duel.bark_grip(origin,hint)
+		var point: Vector3 = duel.bark_anchor(origin,hint)
 		if not point.is_finite():
 			continue
 		if p.test_move(p.global_transform,(point-origin).limit_length(4.)):
 			score += 26.
 			short += 26.
-		var grip := Grip.new(point,score)
+		var candidate := CandidateAnchor.new(point,score)
 		if short<closest:
 			closest = short
-			inside = grip
-		var i := grips.size()
-		while i>0 and score<grips[i-1].score:
+			inside = candidate
+		var i := candidates.size()
+		while i>0 and score<candidates[i-1].score:
 			i -= 1
 		if i<limit:
-			grips.insert(i,grip)
-			if grips.size()>limit:
-				grips.pop_back()
-	var reserve: Array[Grip] = []
-	if interrupted and grips.size()>SHORTLIST and grips[-1]!=inside:
-		reserve.append(grips.pop_back())
-	if inside and not grips.has(inside):
-		grips.append(inside)
-	for i in range(grips.size()-1,0,-1):
-		if grips[i].score>grips[0].score+10.:
+			candidates.insert(i,candidate)
+			if candidates.size()>limit:
+				candidates.pop_back()
+	var reserve: Array[CandidateAnchor] = []
+	if interrupted and candidates.size()>SHORTLIST and candidates[-1]!=inside:
+		reserve.append(candidates.pop_back())
+	if inside and not candidates.has(inside):
+		candidates.append(inside)
+	for i in range(candidates.size()-1,0,-1):
+		if candidates[i].score>candidates[0].score+10.:
 			if interrupted:
-				reserve.push_front(grips[i])
-			grips.remove_at(i)
-	if grips.is_empty():
-		grips = _probe(duel,bearing,[76.,63.,52.] if high else [39.,54.,25.,70.],FAN,mini(limit,SHORTLIST))
-	if not grips:
+				reserve.push_front(candidates[i])
+			candidates.remove_at(i)
+	if candidates.is_empty():
+		candidates = _probe(duel,bearing,[76.,63.,52.] if high else [39.,54.,25.,70.],FAN,mini(limit,SHORTLIST))
+	if not candidates:
 		return Vector3.INF
 	if limit==1:
-		return grips[0].point
-	return _route(duel,grips,bearing,pull,steering,reserve,turn_reach)
+		return candidates[0].point
+	return _route(duel,candidates,bearing,pull,steering,reserve,turn_reach)
 
 
 func straight_axis(hero: Climber, point: Vector3, pull: Climber.Pull,
@@ -132,13 +132,13 @@ static func winch_top(hero: Climber, point: Vector3) -> float:
 	return minf(point.y-3.5,hero.position.y+1.65)
 
 
-func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull,
-		steering: Vector3, reserve: Array[Grip], turn_reach: float) -> Vector3:
+func _route(duel, candidates: Array[CandidateAnchor], bearing: Vector3, pull: Climber.Pull,
+		steering: Vector3, reserve: Array[CandidateAnchor], turn_reach: float) -> Vector3:
 	var hero: Climber = duel.player
-	var original := grips[0]
+	var original := candidates[0]
 	if hero.chest().distance_to(original.point)>turn_reach:
 		turn_reach = INF
-	var choice: Grip
+	var choice: CandidateAnchor
 	var best := INF
 	var clear := false
 	var minimum := .0
@@ -147,42 +147,42 @@ func _route(duel, grips: Array[Grip], bearing: Vector3, pull: Climber.Pull,
 		if attempt==1:
 			if incumbent and incumbent.follows_bearing():
 				break
-			grips = _probe(duel,bearing,[25.,39.,12.],[0.],2)
+			candidates = _probe(duel,bearing,[25.,39.,12.],[0.],2)
 		elif attempt==2:
 			if choice or not reserve:
 				break
-			grips = reserve
-		for grip in grips:
-			if attempt==1 and hero.chest().distance_to(grip.point)>turn_reach:
+			candidates = reserve
+		for candidate in candidates:
+			if attempt==1 and hero.chest().distance_to(candidate.point)>turn_reach:
 				continue
-			var climb_to := winch_top(hero,grip.point) if pull==Climber.Pull.WINCH else -INF
-			var path := SwingPath.cast(hero,grip.point,pull,climb_to,steering)
+			var climb_to := winch_top(hero,candidate.point) if pull==Climber.Pull.WINCH else -INF
+			var path := SwingPath.cast(hero,candidate.point,pull,climb_to,steering)
 			var travel := path.points[-1]-path.points[0]
-			grip.progress = travel.dot(bearing)
-			grip.across = absf(travel.dot(bearing.cross(Vector3.UP)))
-			grip.rose = path.rose
+			candidate.progress = travel.dot(bearing)
+			candidate.across = absf(travel.dot(bearing.cross(Vector3.UP)))
+			candidate.rose = path.rose
 			if path.normal!=Vector3.ZERO:
 				var landing := path.normal.y>=cos(hero.floor_max_angle)
-				if grip==original:
+				if candidate==original:
 					if landing or path.rose:
-						return grip.point
-					minimum = grip.progress-4.
+						return candidate.point
+					minimum = candidate.progress-4.
 				if not landing or clear:
 					continue
-			if grip==original:
-				if grip.follows_bearing():
-					return grip.point
+			if candidate==original:
+				if candidate.follows_bearing():
+					return candidate.point
 				clear = true
-				minimum = maxf(.0,grip.progress)
-			elif grip.progress<minimum:
+				minimum = maxf(.0,candidate.progress)
+			elif candidate.progress<minimum:
 				continue
-			if incumbent and (grip.progress<incumbent.progress or grip.across>incumbent.across
-					or (incumbent.rose and not grip.rose)):
+			if incumbent and (candidate.progress<incumbent.progress or candidate.across>incumbent.across
+					or (incumbent.rose and not candidate.rose)):
 				continue
-			var score := grip.score*.4+grip.across-grip.progress*.25
+			var score := candidate.score*.4+candidate.across-candidate.progress*.25
 			if score<best:
 				best = score
-				choice = grip
+				choice = candidate
 	return choice.point if choice else original.point
 
 
@@ -193,13 +193,13 @@ func recover(duel) -> Vector3:
 	var choice := Vector3.INF
 	for hint: Vector3 in duel._grove.anchors:
 		var span := hint-origin
-		if span.y<3. or p.holds(hint,2.):
+		if span.y<3. or p.near_anchor_or_pivot(hint,2.):
 			continue
 		var score := span.slide(Vector3.UP).length()+absf(span.y-13.)*.33
 		score += maxf(.0,6.-hint.y)*1.5
 		if score>=best:
 			continue
-		var point: Vector3 = duel.bark_grip(origin,hint)
+		var point: Vector3 = duel.bark_anchor(origin,hint)
 		if not point.is_finite():
 			continue
 		if p.test_move(p.global_transform,(point-origin).limit_length(6.)):
@@ -216,10 +216,10 @@ func recover(duel) -> Vector3:
 	return choice
 
 
-func _probe(duel, bearing: Vector3, pitches: Array, angles: Array, limit := 1) -> Array[Grip]:
+func _probe(duel, bearing: Vector3, pitches: Array, angles: Array, limit := 1) -> Array[CandidateAnchor]:
 	var p: Climber = duel.player
 	var origin := p.chest()
-	var grips: Array[Grip] = []
+	var candidates: Array[CandidateAnchor] = []
 	for pitch: float in pitches:
 		var lift := bearing.rotated(bearing.cross(Vector3.UP),deg_to_rad(pitch))
 		for yaw: float in angles:
@@ -228,10 +228,10 @@ func _probe(duel, bearing: Vector3, pitches: Array, angles: Array, limit := 1) -
 			if not hit or hit.shape!=0 or not hit.collider.has_meta(&"bark"):
 				continue
 			var point: Vector3 = hit.position
-			if point.y<maxf(duel.MIN_GRIP_Y,origin.y+3.) or p.holds(point,3.):
+			if point.y<maxf(duel.MIN_ANCHOR_Y,origin.y+3.) or p.near_anchor_or_pivot(point,3.):
 				continue
 			if not p.test_move(p.global_transform,(point-origin).limit_length(4.)):
-				grips.append(Grip.new(point,grips.size()))
-				if grips.size()>=limit:
-					return grips
-	return grips
+				candidates.append(CandidateAnchor.new(point,candidates.size()))
+				if candidates.size()>=limit:
+					return candidates
+	return candidates

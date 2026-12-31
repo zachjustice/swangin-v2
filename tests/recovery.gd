@@ -168,9 +168,9 @@ func escape_below(stick: float, reel := false) -> Vector3:
 		clear = clear and not hero.dead and hero.hooked==(f>=cast)
 		if f==cast:
 			expect(hero.position.y<LOW.y,"start the escape below the bough")
-			anchor = hero.anchor
+			anchor = hero.swing_pivot
 		if f>=cast:
-			clear = clear and hero.anchor==anchor and not hero.is_on_wall()
+			clear = clear and hero.swing_pivot==anchor and not hero.is_on_wall()
 			high = high or hero.position.y>.0
 	expect(clear and anchor.y>.0 and hero.hang_time>1.5,"keep one clear high line for 90 more ticks")
 	if stick:
@@ -342,7 +342,7 @@ func fork_landing():
 		elif mode in ["taut","near"]:
 			expect(hero.hooked and hero._landing_downhill==Vector3.ZERO,"no brake near the rope limit")
 		elif mode=="recast":
-			hero.launch_hook(hero.anchor+Vector3.RIGHT*3.)
+			hero.launch_hook(hero.swing_pivot+Vector3.RIGHT*3.)
 			expect(hero._landing_downhill==Vector3.ZERO and hero._landing_left==.0,"fresh casts clear both landing brakes")
 		else:
 			var hit := hero.get_slide_collision(0) if hero.get_slide_collision_count()>0 else null
@@ -446,6 +446,6 @@ func play():
 		live = true
 		var held := await escape_below(1.)
 		var reeled := await escape_below(1.,true)
-		expect(held.is_equal_approx(reeled),"compare RT and RT with LB on the same grip")
+		expect(held.is_equal_approx(reeled),"compare RT and RT with LB on the same anchor")
 	print("Spring recovery  ",checks," checks  ",failures," failures")
 	world.shutdown(1 if failures else 0)

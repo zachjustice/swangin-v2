@@ -74,16 +74,16 @@ func spawn(at: Vector3) -> void:
 	_pending_pull = 0.
 
 
-func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Launch:
+func plan_launch(target_anchor: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Launch:
 	incoming = stride_exit_velocity(incoming)
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		incoming = grip.normal*4.+Vector3.UP*3.
 	var push_off := grounded or _coyote_time>0.
-	var span := point-chest()
+	var span := target_anchor-chest()
 	var cast := _launch(span,incoming)
 	if (pull==Pull.WINCH or _pull_cooldown>.0) and not push_off:
 		cast.velocity = incoming
-		if hooked and _pending_pull>.0 and rope_length>chest().distance_to(anchor)+safe_margin:
+		if hooked and _pending_pull>.0 and rope_length>chest().distance_to(swing_pivot)+safe_margin:
 			var line := span.normalized()
 			var out := maxf(.0,-incoming.dot(line))
 			cast.velocity += line*(out*.5)
@@ -115,8 +115,12 @@ func plan_launch(point: Vector3, incoming: Vector3, pull := Pull.NORMAL) -> Laun
 	return cast
 
 
-func holds(point: Vector3, radius: float) -> bool:
-	return hooked and (anchor.distance_to(point)<radius or bends.grip(anchor).distance_to(point)<radius)
+func current_anchor() -> Vector3:
+	return bends.current_anchor(swing_pivot)
+
+
+func near_anchor_or_pivot(point: Vector3, radius: float) -> bool:
+	return hooked and (swing_pivot.distance_to(point)<radius or current_anchor().distance_to(point)<radius)
 
 
 func let_go(pull_up := false) -> void:
@@ -125,20 +129,20 @@ func let_go(pull_up := false) -> void:
 		bends.clear()
 
 
-func launch_hook(point: Vector3, pull := Pull.NORMAL) -> void:
+func launch_hook(target_anchor: Vector3, pull := Pull.NORMAL) -> void:
 	if dead:
 		return
 	bends.clear()
 	kit.cancel_reload()
 	var switching := pull!=Pull.NORMAL and hooked
-	var cast := plan_launch(point,release_velocity() if switching else velocity,pull)
+	var cast := plan_launch(target_anchor,release_velocity() if switching else velocity,pull)
 	if switching:
 		let_go()
 	if grip.mode!=SurfaceGrip.Mode.FREE:
 		grip.release()
 	clear_jump()
 	_end_stride()
-	_attach(point,cast)
+	_attach(target_anchor,cast)
 	_impact_wait = .0
 	_air_jump = true
 	_jump_buffer = .0
@@ -214,7 +218,7 @@ func step(dt: float, wish: Vector3, jump: bool, dash: Vector3, wind: float, whee
 	if _pending_pull>.0:
 		if hooked and wind==.0 and dash==Vector3.ZERO:
 			var gain := minf(_pending_pull,dt*TRANSFER_PULL)
-			velocity += chest().direction_to(anchor)*gain
+			velocity += chest().direction_to(swing_pivot)*gain
 			_pending_pull -= gain
 		else:
 			_pending_pull = .0
