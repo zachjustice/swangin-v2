@@ -33,7 +33,7 @@ func layout():
 	for part in ["Branchlets","Twigs"]:
 		expect(wood.get_parent().get_node(part).is_visible_in_tree(),"missing "+part)
 	expect(arena.spawn_points.size()==arena.PERCHES.size(),"perch count")
-	expect(arena.anchors.size()==arena.GRIPS.size(),"hold count")
+	expect(arena.anchors.size()==arena.ANCHOR_HINTS.size(),"anchor count")
 	expect(not arena.needs_reset(Vector3(-147,-29,25)),"outside swing room")
 	expect(arena.needs_reset(Vector3(-20,-76,-30)),"fall reset")
 	for spot in arena.spawn_points:
@@ -69,10 +69,10 @@ func crossing(reverse: bool):
 		await physics_frame
 		if i==2 or i==98:
 			var index := int(reverse) if i==2 else 1-int(reverse)
-			expect(hero.hooked and hero.anchor.distance_to(arena.anchors[index])<.25,"catch "+str(index))
+			expect(hero.hooked and hero.swing_pivot.distance_to(arena.anchors[index])<.25,"catch "+str(index))
 		if hero.hooked:
-			var hit := world.session._ray(hero.chest(),hero.anchor)
-			expect(not hit or hit.position.distance_to(hero.anchor)<.13,"rope through wood")
+			var hit := world.session._ray(hero.chest(),hero.swing_pivot)
+			expect(not hit or hit.position.distance_to(hero.swing_pivot)<.13,"rope through wood")
 		expect(world.session._view_ray(world.camera.position,hero.chest()).is_empty(),"hidden ranger")
 		if i>207 and landed<0 and hero.grounded:
 			landed = i
@@ -84,10 +84,10 @@ func crossing(reverse: bool):
 			"running landing "+str(hero.position))
 
 
-func check_wrap(point: Vector3, anchor: Vector3, bends: RopeContact):
+func check_wrap(point: Vector3, swing_pivot: Vector3, bends: RopeContact):
 	var paid := .0
 	for j in range(bends.points.size(),-1,-1):
-		var target := anchor if j==bends.points.size() else bends.points[j]
+		var target := swing_pivot if j==bends.points.size() else bends.points[j]
 		var hit := world.session._ray(point,target)
 		expect(not hit or hit.position.distance_to(target)<RopeContact.WIDTH+.001,"rope cuts through limb")
 		if j<bends.points.size():
@@ -99,12 +99,12 @@ func check_wrap(point: Vector3, anchor: Vector3, bends: RopeContact):
 func graze_high_limb():
 	var chest := Vector3(17.64,31.51,-2.19)+hero.CHEST_OFFSET
 	var next := chest+Vector3(-.08,.32,-.19)
-	var grip: Vector3 = arena.anchors[43]
+	var target_anchor: Vector3 = arena.anchors[43]
 	var bends := RopeContact.new()
 	bends.surface = arena.bark
-	bends.advance(chest,next,grip,chest.distance_to(grip),.0)
-	expect(bends.fixed>.0 and bends.grip(bends.anchor)==grip,"lost grip at glancing contact")
-	check_wrap(next,bends.anchor,bends)
+	bends.advance(chest,next,target_anchor,chest.distance_to(target_anchor),.0)
+	expect(bends.fixed>.0 and bends.current_anchor(bends.swing_pivot)==target_anchor,"lost current anchor at glancing contact")
+	check_wrap(next,bends.swing_pivot,bends)
 
 
 func swing_around_limb():
@@ -118,12 +118,13 @@ func swing_around_limb():
 	for i in 99:
 		await physics_frame
 		if i==0:
-			first = hero.anchor
-		expect(hero.hooked and hero.bends.grip(hero.anchor)==first,"high grip moved")
-		check_wrap(hero.chest(),hero.anchor,hero.bends)
+			first = hero.current_anchor()
+		expect(hero.hooked and hero.current_anchor()==first,"current anchor moved")
+		check_wrap(hero.chest(),hero.swing_pivot,hero.bends)
 		if hero.bends.fixed>.0:
 			bent += 1
-			expect(hero.holds(first,.8),"lost original grip on wrap")
+			expect(hero.swing_pivot!=hero.current_anchor(),"a rope bend should move the swing pivot")
+			expect(hero.near_anchor_or_pivot(first,.8),"lost original anchor on wrap")
 			expect(world.rigs[0]._handoff==1.,"changed hands on wrap")
 			expect(hero.rope_length+hero.bends.fixed<=hero.MAX_ROPE+.001,"overextended rope")
 	expect(bent>15,"missing wrap")
@@ -193,7 +194,7 @@ func thread_hollow():
 			99,160: pad.press(KEY_W)
 		await physics_frame
 		if i in [98,159]:
-			expect(world.session.next_grip.is_finite(),"hidden transfer")
+			expect(world.session.recast_target_anchor.is_finite(),"hidden transfer")
 		if absf(hero.position.z)<1. and absf(hero.position.x+21.8)<2.:
 			crossed = true
 		if i>30:
@@ -598,7 +599,7 @@ func wrapped_view():
 		sweep = maxf(sweep,absf(eye.rotation.y))
 		turn = maxf(turn,before.angle_to(eye.quaternion))
 	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
-	expect(bends>=3 and sweep<PI*.9 and turn<.17,"lost bearing at a wrapped grip")
+	expect(bends>=3 and sweep<PI*.9 and turn<.17,"lost bearing while the rope wrapped")
 
 
 func rising_impact():
@@ -703,7 +704,7 @@ func overhead_cast(pan: bool):
 		if i==72 or i==74:
 			pad.move(Vector2(0,1 if i==72 else -1))
 		await physics_frame
-	var target := world.session.aim_point
+	var target := world.session.target_anchor
 	expect(world.session.can_grapple and target.distance_to(arena.anchors[0])<1.,"south bough")
 	pad.key(KEY_F,true)
 	var turn := .0
@@ -711,7 +712,7 @@ func overhead_cast(pan: bool):
 		var before := eye.quaternion
 		await physics_frame
 		turn = maxf(turn,before.angle_to(eye.quaternion))
-		expect(hero.hooked and hero.anchor.distance_to(target)<.1,"manual cast")
+		expect(hero.hooked and hero.swing_pivot.distance_to(target)<.1,"manual cast")
 		expect(world.session._view_ray(eye.position,hero.chest()).is_empty(),"blocked after cast")
 	pad.key(KEY_F,false)
 	expect(turn<.1 and hero.position.z<target.z and eye.hero_visible,"swing past bough")

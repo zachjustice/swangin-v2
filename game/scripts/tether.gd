@@ -13,7 +13,7 @@ var shadows: Array[Decal] = []
 static var soft: GradientTexture2D
 var spark: MeshInstance3D
 var _time := 0.
-var _tip := Vector3.INF
+var _last_anchor := Vector3.INF
 var _windup := .0
 var _priming := false
 var _fade := 0.
@@ -109,17 +109,17 @@ func _physics_process(dt: float):
 	if _priming:
 		return
 	if actor.hooked:
-		var grip := actor.bends.grip(actor.anchor)
-		if grip!=_tip:
+		var current_anchor := actor.current_anchor()
+		if current_anchor!=_last_anchor:
 			_time = 0.
 			_windup = .0
-			if _tip==Vector3.INF and not rig.armed.enabled:
-				var reach := (rig.hand-actor.chest()).dot(actor.chest().direction_to(actor.anchor))
+			if _last_anchor==Vector3.INF and not rig.armed.enabled:
+				var reach := (rig.hand-actor.chest()).dot(actor.chest().direction_to(actor.swing_pivot))
 				_windup = 1.-smoothstep(-.05,.23,reach)
-			_tip = grip
+			_last_anchor = current_anchor
 		_time += dt
 	else:
-		_tip = Vector3.INF
+		_last_anchor = Vector3.INF
 		_time = 0.
 	visible = actor.visible and rig.visible and not actor.dead and _fade < .999
 	if not visible:
@@ -170,12 +170,12 @@ func _process(_dt: float):
 	var reach := hand.distance_to(points[-1])
 	var travel := minf(1.,_time/SHOT)
 	if travel<1. and _windup>.0:
-		var grip := .15/maxf(.15,reach+fixed)
-		travel = lerpf(travel,maxf(grip,travel*travel*travel),_windup)
+		var min_travel := .15/maxf(.15,reach+fixed)
+		travel = lerpf(travel,maxf(min_travel,travel*travel*travel),_windup)
 	var paid := (reach+fixed)*travel
 	var line := (points[-1]-hand).limit_length(paid)
 	var extent := maxf(.001,line.length())
-	var span := actor.anchor.distance_to(actor.chest())*travel
+	var span := actor.swing_pivot.distance_to(actor.chest())*travel
 	var sag := clampf((actor.rope_length-span)*.23,0.,1.5)*travel
 	if actor.solo:
 		sag = actor.bends.slack(hand,line,sag,INTERVALS)

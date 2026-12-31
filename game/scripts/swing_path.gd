@@ -19,7 +19,7 @@ class Forecast:
 	var contact_tick := 0
 	var steps := 0
 	var rose := false
-	var _anchor := Vector3.ZERO
+	var _initial_swing_pivot := Vector3.ZERO
 	var _first_loaded := MAX_STEPS*TICKS
 	var _swing := PackedVector3Array()
 
@@ -28,7 +28,7 @@ class Forecast:
 			var tip := _swing[tick]
 			if tip.y<=_swing[tick-1].y or tip.y<_swing[tick+1].y:
 				continue
-			var inward := (_anchor-tip).slide(Vector3.UP)
+			var inward := (_initial_swing_pivot-tip).slide(Vector3.UP)
 			var before := _swing[tick-BEARING_TICKS]-tip
 			var after := _swing[mini(_swing.size()-1,tick+BEARING_TICKS)]-tip
 			if before.dot(inward)<=.0 or after.dot(inward)<=.0:
@@ -42,7 +42,7 @@ class Forecast:
 
 	func _leg(tip: int, step: int) -> Vector3:
 		var end := clampi(tip+LEG_TICKS*step,0,_swing.size()-1)
-		var limit := .25*_swing[tip].distance_squared_to(_anchor)
+		var limit := .25*_swing[tip].distance_squared_to(_initial_swing_pivot)
 		var i := tip+step
 		while i!=end and _swing[tip].distance_squared_to(_swing[i])<limit:
 			i += step
@@ -55,25 +55,25 @@ static func predict(hero: Climber, wind := .0, climb_to := -INF,
 		steering := Vector3.INF, chase = null) -> Forecast:
 	if hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
-	return _forecast(hero,wind,climb_to,steering,hero.anchor,null,hero.cast_axis,false,chase)
+	return _forecast(hero,wind,climb_to,steering,hero.swing_pivot,null,hero.cast_axis,false,chase)
 
 
 static func release(hero: Climber, steering: Vector3, chase = null) -> Forecast:
 	if not hero.hooked or hero.dead or hero.grounded or hero.grip.mode!=Climber.SurfaceGrip.Mode.FREE:
 		return Forecast.new()
-	return _forecast(hero,.0,-INF,steering,hero.anchor,null,Vector3.ZERO,true,chase)
+	return _forecast(hero,.0,-INF,steering,hero.swing_pivot,null,Vector3.ZERO,true,chase)
 
 
-static func cast(hero: Climber, point: Vector3, pull: Climber.Pull, climb_to: float,
+static func cast(hero: Climber, target_anchor: Vector3, pull: Climber.Pull, climb_to: float,
 		steering: Vector3, axis := Vector3.ZERO) -> Forecast:
-	var launch := hero.plan_launch(point,hero.release_velocity(),pull)
-	return _forecast(hero,.0,climb_to,steering,point,launch,axis)
+	var launch := hero.plan_launch(target_anchor,hero.release_velocity(),pull)
+	return _forecast(hero,.0,climb_to,steering,target_anchor,launch,axis)
 
 
 static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vector3,
-		anchor: Vector3, launch: Climber.Launch, axis: Vector3, releasing := false, chase = null) -> Forecast:
+		swing_pivot: Vector3, launch: Climber.Launch, axis: Vector3, releasing := false, chase = null) -> Forecast:
 	var path := Forecast.new()
-	path._anchor = anchor
+	path._initial_swing_pivot = swing_pivot
 	path.steps = CAST_STEPS if launch else clampi(roundi(hero.tuning.path_time/INTERVAL),1,MAX_STEPS)
 	var from := hero.global_transform
 	var feet := from.origin
@@ -129,7 +129,7 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			if not launch:
 				bends.inherit_path(hero.bends)
 	for tick in path.steps*TICKS:
-		var offset := feet+Climber.CHEST_OFFSET-anchor
+		var offset := feet+Climber.CHEST_OFFSET-swing_pivot
 		if attached and is_finite(climb_to):
 			if feet.y>=climb_to or rope<3.5:
 				climb_to = -INF
@@ -196,8 +196,8 @@ static func _forecast(hero: Climber, wind: float, climb_to: float, steering: Vec
 			break
 		if attached:
 			if bends:
-				bends.advance(from.origin+Climber.CHEST_OFFSET,feet+Climber.CHEST_OFFSET,anchor,rope,slack)
-				anchor = bends.anchor
+				bends.advance(from.origin+Climber.CHEST_OFFSET,feet+Climber.CHEST_OFFSET,swing_pivot,rope,slack)
+				swing_pivot = bends.swing_pivot
 				rope = bends.length
 				slack = bends.take_up
 			path._swing.append(feet+Climber.CHEST_OFFSET)

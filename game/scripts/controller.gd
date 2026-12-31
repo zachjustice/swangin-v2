@@ -63,7 +63,7 @@ var _block_left := false
 var _block_right := false
 var _block_lt := false
 var _block_rt := false
-var _resume_grip := false
+var _resume_grapple := false
 var _modifier := false
 var _chords := {}
 var _cast_ready := false
@@ -114,7 +114,7 @@ func _connection(id: int, connected: bool):
 	_right = Vector2.ZERO
 	_lt = .0
 	_rt = .0
-	_resume_grip = false
+	_resume_grapple = false
 	_clear()
 	if pause_game:
 		_menu_key(KEY_ESCAPE)
@@ -140,7 +140,7 @@ func _notification(what: int):
 		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focused = false
-		_resume_grip = false
+		_resume_grapple = false
 		_run.release_bindings()
 		_clear()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
@@ -189,7 +189,7 @@ func _clear(keep_cast := false):
 
 func release_swing():
 	swing = false
-	_resume_grip = false
+	_resume_grapple = false
 
 
 func _sync():
@@ -206,7 +206,7 @@ func _sync():
 	var keep_brake := brake_held and (playing or get_tree().paused)
 	var keep_dive := dive_held and (playing or get_tree().paused)
 	if _playing and get_tree().paused:
-		_resume_grip = swing and _run.player.hooked
+		_resume_grapple = swing and _run.player.hooked
 	var keep_cast: bool = ((playing or get_tree().paused) and _chords.has(JOY_BUTTON_RIGHT_SHOULDER)
 			and _run.quick_hook and _run.player.hooked)
 	var keep_scores: bool = scores and _page == _hud.page
@@ -219,10 +219,10 @@ func _sync():
 	score_age = held_time if keep_scores else .0
 	_playing = playing
 	_page = _hud.page
-	if playing and _resume_grip and _run.player.hooked and _buttons.has(_run.bindings.pad.grapple):
+	if playing and _resume_grapple and _run.player.hooked and _buttons.has(_run.bindings.pad.grapple):
 		swing = true
 	if not get_tree().paused:
-		_resume_grip = false
+		_resume_grapple = false
 
 
 func _accepts(event: InputEvent) -> bool:
@@ -347,7 +347,7 @@ func _button(button: int, down: bool):
 				"dive": dive_held = false
 				"brake": brake_held = false
 				"jump": jump_held = false
-				"grapple": _resume_grip = false
+				"grapple": _resume_grapple = false
 		elif button in DIRECTIONS:
 			_navigate(button, DIRECTIONS[button])
 		elif button == JOY_BUTTON_A:

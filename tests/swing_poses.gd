@@ -33,7 +33,7 @@ func _rope(tick: int, stacked := false):
 	var grip := rig.get_global_transform_interpolated()*_joint("HandR")*Canopy.Explorer.PALM
 	var segment := Geometry3D.get_closest_point_to_segment(grip,a,b)
 	_expect(grip.distance_to(segment)<.002,"rope off glove at %d"%tick)
-	_expect(b.distance_to(hero.anchor)<a.distance_to(hero.anchor),"rope direction at %d"%tick)
+	_expect(b.distance_to(hero.swing_pivot)<a.distance_to(hero.swing_pivot),"rope direction at %d"%tick)
 	if stacked:
 		_expect(minf(_curl("L"),_curl("R"))>.9,"opened a hand under load at %d"%tick)
 		var palm := Canopy.Explorer.PALM
@@ -43,7 +43,7 @@ func _rope(tick: int, stacked := false):
 				"supporting glove off rope")
 		var separation := (grip-lower).dot((b-a).normalized())
 		_expect(separation>.065 and separation<.15,"right glove above left at %d"%tick)
-		_expect(b.distance_to(hero.anchor)<.002,"line stopped short of wood")
+		_expect(b.distance_to(hero.swing_pivot)<.002,"line stopped short of wood")
 
 
 func _sole_gap() -> float:
@@ -101,7 +101,7 @@ func _observe(f: int):
 		var curl := _curl("R")
 		_expect(curl>.9 if hero.hooked else curl<.3,"grip missed the slack release at %d"%f)
 	if hero.hooked:
-		_expect(hero.rope_length>hero.chest().distance_to(hero.anchor)+.12,"lost slack at %d"%f)
+		_expect(hero.rope_length>hero.chest().distance_to(hero.swing_pivot)+.12,"lost slack at %d"%f)
 	_expect(_on_bark(_joint("BootL")) or _on_bark(_joint("BootR")),"unsupported soles at %d"%f)
 	_settled_ticks += 1
 
@@ -133,7 +133,7 @@ func _run(name: String, skin: String, frames: int):
 	var low := -1
 	for f in frames:
 		var before := hero.velocity
-		var anchor := hero.anchor
+		var anchor := hero.swing_pivot
 		_input_tick(f)
 		await physics_frame
 		var bottom := before.y<0. and hero.velocity.y>=0. and hero.hooked and not hero.grounded
@@ -191,7 +191,7 @@ func _run(name: String, skin: String, frames: int):
 			"pivot":
 				if f>=70: _expect(forward<.55,"false kick on a falling turn")
 			"interrupt":
-				if f in [38,46]: _expect(hero.hooked and hero.anchor!=anchor,"immediate recast")
+				if f in [38,46]: _expect(hero.hooked and hero.swing_pivot!=anchor,"immediate recast")
 				for key in ["BootL","BootR","Hip"]:
 					var point := rig.global_basis*_joint(key).origin
 					if f>=36 and f<=52:
@@ -255,7 +255,7 @@ func _loaded_transfer(tick: int, key: Key):
 	var origin := Vector3.ZERO
 	var worst := .0
 	for f in tick+18:
-		var anchor := hero.anchor
+		var anchor := hero.swing_pivot
 		_input_tick(f)
 		if f==tick:
 			pad.key(KEY_ALT,true)
@@ -266,7 +266,7 @@ func _loaded_transfer(tick: int, key: Key):
 		if f<tick-1: continue
 		_rope(f,f==tick-1 and tick<=65)
 		if f==tick or f==tick+8:
-			_expect(hero.hooked and hero.anchor!=anchor,"immediate loaded recast at %d"%f)
+			_expect(hero.hooked and hero.swing_pivot!=anchor,"immediate loaded recast at %d"%f)
 		var wrist := _joint("HandL").origin
 		if f==tick-1:
 			origin = wrist
@@ -351,7 +351,7 @@ func _pass(radius: float, speed: float, direction := Vector3.FORWARD) -> Diction
 	route = "%d m at %d m/s toward %s"%[radius,speed,direction]
 	hero.spawn(Vector3(0,80,0))
 	hero.hooked = true
-	hero.anchor = hero.chest()+Vector3.UP*radius
+	hero.swing_pivot = hero.chest()+Vector3.UP*radius
 	hero.rope_length = radius
 	hero._take_up = .0
 	rig._first = true

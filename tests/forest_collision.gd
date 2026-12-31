@@ -59,7 +59,7 @@ func touch_down(index: int, attached := false, dashing := false):
 		runner.dash_cooldown = Climber.DASH_PERIOD-.12
 	if attached:
 		runner.hooked = true
-		runner.anchor = goal+Vector3.UP*10.
+		runner.swing_pivot = goal+Vector3.UP*10.
 		runner.rope_length = 12.
 	for tick in 12:
 		runner.player_step(DT,Vector3.FORWARD,Vector2.UP,false,Vector3.ZERO,.0)
@@ -134,7 +134,7 @@ func landing_sweep(speed: float):
 	print("Landing %.0f m/s  stayed %d/%d  mean drift %.2f m"%[speed,stayed,arrivals,drift/maxi(1,arrivals)])
 
 
-func winch(index: int, grip: Vector3):
+func winch(index: int, target_anchor: Vector3):
 	var peak := .0
 	var debt := .0
 	var contacts := 0
@@ -142,13 +142,13 @@ func winch(index: int, grip: Vector3):
 	for i in range(-6,7):
 		var entry := Vector3(.13 + i * .037, -4.26, -forward.z * 22.42)
 		runner.spawn(entry)
-		runner.launch_hook(grip)
+		runner.launch_hook(target_anchor)
 		runner.velocity = Vector3.UP * 13.
 		for tick in 72:
 			runner.step(DT,forward,false,Vector3.ZERO,-1.)
 			contacts += runner.get_slide_collision_count()
 			peak = maxf(peak,runner.velocity.length())
-			debt = maxf(debt,runner.chest().distance_to(runner.anchor)-runner.rope_length)
+			debt = maxf(debt,runner.chest().distance_to(runner.swing_pivot)-runner.rope_length)
 		if runner.position.y < 1.2 or runner.get_slide_collision_count()>0:
 			fail_case(index,"winch failed to clear the ledge at "+str(entry))
 	print("Porch ", index, "  blocked reel at 13 positions  contacts ", contacts,

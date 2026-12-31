@@ -1,6 +1,6 @@
 # Arena weapons and combat
 
-One player and three bots fight through the canopy. A ranger can swing past a rival, turn and shoot backward, land running, start a reload and abandon it instantly for the next grip. Preserve the speed, steering and weight of that crossing throughout combat.
+One player and three bots fight through the canopy. A ranger can swing past a rival, turn and shoot backward, land running, start a reload and abandon it instantly to cast at the next anchor. Preserve the speed, steering and weight of that crossing throughout combat.
 
 The two design rounds establish the rules below. Weapon names, individual weapon stats, timings, secondary bindings and edge cases are initial design choices for playtesting. These requirements describe intended behavior. They supersede the instant collision KO and opponent lock-on rules for armed Arena rounds.
 

@@ -93,7 +93,7 @@ func follow(actor: Actor, frame: Basis, handoff: float, hold: float, release: fl
 		cast = move_toward(cast,.0,dt*11.)
 	var active := flying and not braking
 	var catch := smoothstep(.0,1.,handoff)
-	var span := actor.anchor-actor.chest()
+	var span := actor.swing_pivot-actor.chest()
 	var taut := 1.-smoothstep(.03,.38,actor.rope_length-span.length()) if active else .0
 	var leaving := free and not actor.hooked and release>.0
 	var previous := weight
@@ -219,7 +219,7 @@ func _release_pose(elapsed: float, dt: float):
 
 func settle(actor: Actor, frame: Basis, speed: float, dt: float):
 	var still := actor.grounded and speed<.5
-	var slack := still and actor.hooked and actor.rope_length>actor.chest().distance_to(actor.anchor)+.12
+	var slack := still and actor.hooked and actor.rope_length>actor.chest().distance_to(actor.swing_pivot)+.12
 	toe_time = maxf(.0,toe_time-dt)
 	if not slack and _stance_time==.0:
 		return

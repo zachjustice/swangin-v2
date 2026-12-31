@@ -57,8 +57,8 @@ func crossing():
 		if f==464:
 			pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 		await physics_frame
-		if hero.hooked and not catches.has(hero.anchor):
-			catches.append(hero.anchor)
+		if hero.hooked and not catches.has(hero.swing_pivot):
+			catches.append(hero.swing_pivot)
 		if f>=370 and f<=394:
 			var rig := world.rigs[0]
 			var gear := rig.armed.gear
@@ -74,7 +74,7 @@ func crossing():
 				exit_pitch = pitch
 			if f==394:
 				print("Armed rise ",rad_to_deg(exit_pitch)," -> ",rad_to_deg(pitch))
-				expect(pitch>exit_pitch+deg_to_rad(16.),"hips pass the grip on the rising arc")
+				expect(pitch>exit_pitch+deg_to_rad(16.),"hips pass the swing pivot on the rising arc")
 				boot = joint(&"BootR")
 		if f==398:
 			expect(boot.distance_to(joint(&"BootR"))<.32,"legs carry through the fifth catch")
@@ -84,7 +84,7 @@ func crossing():
 			expect(Canyon.approaching_pad(hero) and hero.in_window(),"cue the jump on the last upswing")
 		if f>=5 and f<460:
 			low = minf(low,hero.position.y)
-	expect(catches.size()==5 and catches[-1].z< -50.,"five distinct grips")
+	expect(catches.size()==5 and catches[-1].z< -50.,"five distinct anchors")
 	expect(low>1.,"swing clear of the ground")
 	expect(hero.grounded and hero.position.z< -73. and hero.position.y>11.,"jump onto the far pad")
 	for i in range(1,4):
@@ -124,7 +124,7 @@ func reversal():
 	var camera := world.camera
 	var feet := camera.unproject_position(hero.position)/root.get_visible_rect().size
 	expect(hero.velocity.z>8. and absf(camera.yaw)<.1,"return toward the lens without changing aim")
-	expect(not Canyon.approaching_pad(hero),"a backswing on the first grip is not a pad approach")
+	expect(not Canyon.approaching_pad(hero),"a backswing on the first anchor is not a pad approach")
 	expect(high_boot.y>joint(&"BootR").y+.14 and high_boot.z<joint(&"BootR").z-.12,
 			"the upswing leg drive unwinds on the return")
 	expect(feet.y<.84 and feet.y>.41,"leave space for the return below the boots")

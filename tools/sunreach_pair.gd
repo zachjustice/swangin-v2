@@ -49,7 +49,7 @@ func play():
 	for i in frame+1:
 		if i==maxi(0,frame-12):
 			root.content_scale_size = size
-		flight.append([hero.global_position,hero.velocity,hero.anchor,world.camera.global_transform,world.camera.fov])
+		flight.append([hero.global_position,hero.velocity,hero.swing_pivot,world.camera.global_transform,world.camera.fov])
 		input.circuit(i)
 		if i<frame:
 			await physics_frame
@@ -86,7 +86,7 @@ func capture():
 		world.shutdown(1)
 		return
 	print("Tick ",frame,"  ranger ",hero.position,"  speed ",hero.velocity.length(),
-			"  grip ",hero.anchor,"  eye ",world.camera.global_transform,"  FOV ",world.camera.fov,
+			"  swing pivot ",hero.swing_pivot,"  eye ",world.camera.global_transform,"  FOV ",world.camera.fov,
 			"  sun ",tree.skyline.SUN.normalized(),"  wind ",tree.skyline.breeze)
 	var hand := world.rigs[0].interpolated_hand()
 	if hand.distance_to(rope.global_position-rope.global_basis.y*.5)>.002:

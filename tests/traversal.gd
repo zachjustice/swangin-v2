@@ -30,7 +30,7 @@ var saving := "--capture" in args
 var route := "crossing"
 var hits := 0
 var first_hit := false
-var held_anchor := Vector3.INF
+var held_pivot := Vector3.INF
 var dashes := 0
 var failed := false
 var folder: String
@@ -321,8 +321,8 @@ func _check_crossing(f: int):
 		_check(run.quick_hook==holding and hero.hooked==holding and
 				(not holding or run.quick_key==KEY_W),"crossing hold at tick %d"%f)
 		if holding and tick not in [0,325]:
-			_check((hero.anchor!=held_anchor)==(tick in [86,413]),"crossing grip at tick %d"%f)
-		held_anchor = hero.anchor
+			_check((hero.swing_pivot!=held_pivot)==(tick in [86,413]),"crossing anchor at tick %d"%f)
+		held_pivot = hero.swing_pivot
 
 
 func _check_recast(f: int):
@@ -343,10 +343,10 @@ func _check_recast(f: int):
 			"unexpected steering at tick %d"%f)
 	_check(hero.hooked and run.quick_hook and run.quick_key==key,"lost Quick Cast at tick %d"%f)
 	if f==turn.x or (route=="interrupt" and f==46):
-		_check(hero.anchor.distance_to(held_anchor)>1.,"missed recast")
+		_check(hero.swing_pivot.distance_to(held_pivot)>1.,"missed recast")
 	elif f>0:
-		_check(hero.anchor==held_anchor,"unexpected grip change at tick %d"%f)
-	held_anchor = hero.anchor
+		_check(hero.swing_pivot==held_pivot,"unexpected anchor change at tick %d"%f)
+	held_pivot = hero.swing_pivot
 	if (route in SIDE_KEYS or route=="pivot") and f==turn.x-1:
 		_check(absf(hero.velocity.length()-14.05)<.1,"unexpected speed into the turn")
 	if route in SIDE_KEYS and f>=turn.x and first_surface<0 and hero.get_slide_collision_count():
@@ -392,8 +392,8 @@ func _observe(f: int):
 			_check(run._hook_held and hero.hooked and run.quick_hook==(f>=63) and
 					(f<63 or run.quick_key==key) and run.held_movement()==Vector3.ZERO,"cast at tick %d"%f)
 			if f>0:
-				_check((hero.anchor!=held_anchor)==(f in [63,71]),"grip change at tick %d"%f)
-			held_anchor = hero.anchor
+				_check((hero.swing_pivot!=held_pivot)==(f in [63,71]),"anchor change at tick %d"%f)
+			held_pivot = hero.swing_pivot
 		"glance","retry":
 			if f==15:
 				_check(first_wall==8 and not hero.hooked and hero.velocity.y>0.,"jump off the impact")
@@ -408,10 +408,10 @@ func _observe(f: int):
 					"hold Quick Cast forward for the entire pass")
 			_check(hero.hooked and not hero.is_on_wall() and knocked_out<0,"unobstructed swing from blue")
 			if f==0:
-				_check(hero.velocity.z>10.,"forward grip from blue")
+				_check(hero.velocity.z>10.,"forward anchor from blue")
 		"cut","stop":
 			if f<=20:
-				_check(hero.hooked,"keep the opening grip through the dash")
+				_check(hero.hooked,"keep the opening anchor through the dash")
 			if f==21:
 				_check(not hero.hooked,"release the first line on tick 21")
 			if f==24:
@@ -451,8 +451,8 @@ func _observe(f: int):
 						world.session.held_movement().distance_to(expected)<.001,
 						"side hold at tick %d"%f)
 				if f>0 and holding:
-					_check((hero.anchor!=held_anchor)==(f==30),"unexpected side grip at tick %d"%f)
-				held_anchor = hero.anchor
+					_check((hero.swing_pivot!=held_pivot)==(f==30),"unexpected side anchor at tick %d"%f)
+				held_pivot = hero.swing_pivot
 		"crossing":
 			_check_crossing(f)
 		"attack":
@@ -590,7 +590,7 @@ func _play():
 				_check(planted and not hero.hooked and hero.position.y> -4.6,"low bough")
 			"left","right":
 				_check(hero.position.x*(-1 if route=="left" else 1)>5.,"side cast")
-			"loaded": _check(first_wall==84,"unexpected contact after the second grip change")
+			"loaded": _check(first_wall==84,"unexpected contact after the second anchor change")
 			"rim": _check(first_wall==7 and touchdown==76 and planted,"slid off the rounded rim")
 			"curve": _check(first_wall==100 and hero.hooked,"steered swing lost its contact")
 			"edge","fork","west": _check(planted,"footing after first contact")

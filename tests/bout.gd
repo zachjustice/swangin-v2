@@ -175,7 +175,7 @@ func _result(label: String):
 	print("RESULT ",label," seed=",random_seed," winner=",who," elapsed=%.2f"%duel.elapsed,
 			" scores=",duel.scores," falls=",duel.falls," own drops=",misses," taken=",hits,
 			" grapples=",swings," dashes=",dashes," tracks=",tracks,
-			" reels=",reels," returns=",returns," emergency grips=",rescues,
+			" reels=",reels," returns=",returns," emergency casts=",rescues,
 			" brake frames=",brake_ticks,"/",brake_checks)
 	if brake_fault:
 		scene.shutdown(2)
@@ -464,7 +464,7 @@ func _guard():
 	from_branch = false
 	if player.grounded:
 		home = scene.arena.spawn_points[duel.nearest_pad]
-		if duel.low_grip>0. and duel.aim_help:
+		if duel.low_recovery_time>0. and duel.aim_help:
 			from_branch = true
 			home = _high_landing()
 			_buttons(false,false)
@@ -584,7 +584,7 @@ func _rescue():
 
 
 func _climb_home():
-	if age>2.8 or (player.grounded and duel.low_grip<=.0):
+	if age>2.8 or (player.grounded and duel.low_recovery_time<=.0):
 		_buttons(false,false)
 		_move(Vector3.ZERO)
 		_enter(Phase.GUARD)
@@ -592,7 +592,7 @@ func _climb_home():
 	if player.grounded:
 		if age>=.18 and age<.23:
 			controls.press(KEY_C)
-		elif age>.38 and duel.grip_ready():
+		elif age>.38 and duel.recovery_target_ready():
 			_buttons(true,false)
 			_move(Vector3.ZERO,true)
 		elif age>.87:

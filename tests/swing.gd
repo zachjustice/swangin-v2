@@ -53,9 +53,9 @@ func chords():
 		pad.key(code,true)
 		await ticks(1)
 		expect(run.quick_hook and hero.hooked and run.quick_key==code,"cast on Alt+"+key+" down")
-		var anchor := hero.anchor
+		var anchor := hero.swing_pivot
 		var delta := anchor-origin
-		var actual := run.bark_grip(origin,anchor)
+		var actual := run.bark_anchor(origin,anchor)
 		expect(actual.is_finite() and actual.distance_to(anchor)<.1,"rope ends on bark for "+key)
 		if DIRECTIONS.has(code):
 			var heading: Vector3 = view*DIRECTIONS[code].normalized()
@@ -66,7 +66,7 @@ func chords():
 			expect(not run._pressed.has(code),"no simultaneous reel on Alt+"+key)
 		pad.key(code,false)
 		await ticks(4)
-		expect(hero.hooked and hero.anchor==anchor,"Alt keeps the rope after "+key+" up")
+		expect(hero.hooked and hero.swing_pivot==anchor,"Alt keeps the rope after "+key+" up")
 		pad.key(KEY_ALT,false)
 		await ticks(1)
 		expect(not hero.hooked and not run.quick_hook,"release Alt after "+key)
@@ -79,7 +79,7 @@ func handoff():
 	pad.key(KEY_ALT,true)
 	await ticks(1)
 	expect(run.quick_hook and hero.hooked,"hold movement before pressing Alt")
-	var first := hero.anchor
+	var first := hero.swing_pivot
 	expect(hero._steer.length()>.9,"a direction already held keeps steering during the cast")
 	var first_speed := hero.velocity.length()
 	var echo := InputEventKey.new()
@@ -88,15 +88,15 @@ func handoff():
 	echo.echo = true
 	root.push_input(echo)
 	await ticks(1)
-	expect(hero.anchor==first,"key repeat cannot switch ropes")
+	expect(hero.swing_pivot==first,"key repeat cannot switch ropes")
 	pad.key(KEY_W,false)
 	var switched := 0
 	var peak := first_speed
 	for i in 12:
-		var before := hero.anchor
+		var before := hero.swing_pivot
 		pad.press(KEY_Z if i%2 else KEY_E)
 		await ticks(1)
-		switched += int(hero.anchor!=before)
+		switched += int(hero.swing_pivot!=before)
 		peak = maxf(peak,hero.velocity.length())
 	expect(switched>=6 and hero.hooked,"quick retargets respond immediately")
 	expect(peak<first_speed+1.,"repeated taps cannot pump free speed")
@@ -121,10 +121,10 @@ func porch_chords():
 			contact = contact or hero.get_slide_collision_count()>0
 		expect(hero.hooked and not contact,"clear the shelter on Alt+"+OS.get_keycode_string(key))
 		if key==KEY_T:
-			expect(hero.anchor.y>16. and not hero.dead,"R selects a high pivot without a recall")
+			expect(hero.swing_pivot.y>16. and not hero.dead,"R selects a high anchor without a recall")
 		else:
 			var side := 1. if key==KEY_E else -1.
-			expect(hero.anchor.x*side>5.,"side routes stay distinct from the forward grip")
+			expect(hero.swing_pivot.x*side>5.,"side routes stay distinct from the forward anchor")
 		pad.key(key,false)
 		pad.key(KEY_ALT,false)
 	for reel in [KEY_Z,KEY_E]:
@@ -156,11 +156,11 @@ func missed_switch():
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_A)
 	await ticks(1)
-	var anchor := hero.anchor
+	var anchor := hero.swing_pivot
 	expect(hero.hooked,"catch a branch from outside the canopy")
 	pad.press(KEY_D)
 	await ticks(2)
-	expect(run.quick_miss>.0 and hero.hooked and hero.anchor==anchor,
+	expect(run.quick_miss>.0 and hero.hooked and hero.swing_pivot==anchor,
 			"a switch into empty sky holds the previous rope")
 	world.pause(true)
 	pad.key(KEY_ALT,false)
@@ -177,12 +177,12 @@ func landings():
 		var changes := 0
 		for frame in release:
 			await physics_frame
-			if frame>=52 and run.aiming_grip!=stable:
-				stable = run.aiming_grip
+			if frame>=52 and run.target_anchor_index!=stable:
+				stable = run.target_anchor_index
 				changes += 1
 		expect(hero.hooked and hero.position.z<8.,"clear the west gap")
-		expect(changes<=2 and stable>=0,"steady aim holds the next pivot through the rise")
-		var lateral := hero.velocity.slide(hero.chest().direction_to(hero.anchor))
+		expect(changes<=2 and stable>=0,"steady aim holds the target anchor through the rise")
+		var lateral := hero.velocity.slide(hero.chest().direction_to(hero.swing_pivot))
 		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 		await ticks(1)
 		expect(lateral.dot(hero.velocity)>=lateral.length_squared()*.95,"keep speed on release")
@@ -207,11 +207,11 @@ func outer_landing():
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_D)
 	await ticks(90)
-	var first := hero.anchor
+	var first := hero.swing_pivot
 	expect(hero.hooked and first.x>12. and hero.position.x>16.,"swing right past the yellow porch")
 	pad.press(KEY_W)
 	await ticks(78)
-	expect(hero.hooked and hero.anchor.x>first.x+10. and hero.position.x>32.,"catch the next fork on the rise")
+	expect(hero.hooked and hero.swing_pivot.x>first.x+10. and hero.position.x>32.,"catch the next fork on the rise")
 	await _touch_down(7,4.)
 	var back := hero.position - STATIONS[0]
 	var turn := wrapf(world.camera.yaw-atan2(back.x,back.z),-PI,PI)
@@ -222,7 +222,7 @@ func outer_landing():
 	await ticks(90)
 	pad.press(KEY_W)
 	await ticks(78)
-	expect(hero.hooked and hero.anchor.distance_to(first)<.1,"recapture the first limb on the way home")
+	expect(hero.hooked and hero.swing_pivot.distance_to(first)<.1,"recapture the first limb on the way home")
 	await _touch_down(0,3.)
 
 
@@ -236,7 +236,7 @@ func outer_casts():
 		await ticks(5)
 		for j in 16:
 			var view := Basis(Vector3.UP,-TAU*j/16.)
-			var point := run._high.directed(run,KEY_W,view,hero.Pull.NORMAL,Vector3.ZERO)
+			var point := run._anchor_search.directed(run,KEY_W,view,hero.Pull.NORMAL,Vector3.ZERO)
 			var clear := false
 			if point.is_finite():
 				var arc := Canopy.SwingTrace.SwingPath.cast(hero,point,hero.Pull.NORMAL,-INF,Vector3.ZERO)
@@ -314,12 +314,12 @@ func transfers():
 		await ticks(moment-2)
 		pad.key(KEY_W,false)
 		await ticks(2)
-		var old := hero.anchor
+		var old := hero.swing_pivot
 		var before := hero.velocity
 		pad.key(KEY_W,true)
 		await ticks(1)
 		var early: bool = moment<60
-		expect(hero.hooked and old.distance_to(hero.anchor)>8.,"take a new line on the same bearing")
+		expect(hero.hooked and old.distance_to(hero.swing_pivot)>8.,"take a new line on the same bearing")
 		expect(hero.velocity.distance_to(before)<(1. if early else 3.5),
 				"no sudden kick on transfer at tick %d"%moment)
 		expect(is_finite(run._climb_to)==early,"assist the low transfer only")
@@ -347,7 +347,7 @@ func transfers():
 	var flight := hero.velocity
 	pad.press(KEY_A)
 	await ticks(1)
-	var tangent := flight.slide(origin.direction_to(hero.anchor))
+	var tangent := flight.slide(origin.direction_to(hero.swing_pivot))
 	expect(tangent.dot(hero.velocity)>=tangent.length_squared()*.95,"preserve lateral motion")
 	var peak := hero.velocity.length()
 	for frame in 15:
@@ -395,10 +395,10 @@ func _interrupt():
 	var swaps := 0
 	pad.move(Vector2(-PI*.5/Canopy.Controller.RADIANS_PER_PIXEL,.0))
 	for tick in 18:
-		var old := hero.anchor
+		var old := hero.swing_pivot
 		pad.press(KEY_W if tick==0 else (KEY_E if tick%2==0 else KEY_Z))
 		await physics_frame
-		swaps += int(hero.hooked and hero.anchor!=old)
+		swaps += int(hero.hooked and hero.swing_pivot!=old)
 		turn = maxf(turn,rad_to_deg(before.angle_to(hero.velocity)))
 		peak = maxf(peak,hero.velocity.length())
 		before = hero.velocity
@@ -411,7 +411,7 @@ func _interrupt():
 func _retarget(site: int, moment: int, dash: bool, hold: int, early: float, late: float):
 	await _approach(site,moment,dash)
 	var pixel := Canopy.Controller.RADIANS_PER_PIXEL
-	var old := hero.anchor
+	var old := hero.swing_pivot
 	var entry := hero.velocity
 	var before := entry
 	var turn := .0
@@ -421,12 +421,12 @@ func _retarget(site: int, moment: int, dash: bool, hold: int, early: float, late
 	for tick in range(1,41):
 		await physics_frame
 		if tick==1:
-			expect(hero.hooked and old!=hero.anchor,"catch the sideways grip immediately")
+			expect(hero.hooked and old!=hero.swing_pivot,"catch the sideways anchor immediately")
 			expect(hero.velocity.length()>.95*entry.length(),"carry speed into the catch")
 		if tick==hold:
 			pad.key(KEY_W,false)
 		turn = maxf(turn,rad_to_deg(before.angle_to(hero.velocity)))
-		stretch = maxf(stretch,hero.chest().distance_to(hero.anchor)-hero.rope_length)
+		stretch = maxf(stretch,hero.chest().distance_to(hero.swing_pivot)-hero.rope_length)
 		if tick==12:
 			expect(turn<early,"no catch snap at %d (%.2f degrees)"%[moment,turn])
 		before = hero.velocity
@@ -445,11 +445,11 @@ func recovery():
 	hero.spawn(floor_hit.position)
 	world.camera.recenter()
 	await ticks(25)
-	expect(hero.grounded and run.low_grip>.0,"recognize a low perch")
+	expect(hero.grounded and run.low_recovery_time>.0,"recognize a low perch")
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_F)
 	await ticks(1)
-	expect(hero.hooked and hero.anchor.y>4.,"recover to a high grip")
+	expect(hero.hooked and hero.swing_pivot.y>4.,"recover to a high anchor")
 	var high := hero.position.y
 	for frame in 72:
 		await physics_frame
@@ -475,7 +475,7 @@ func return_to_porch():
 		else:
 			pad.press(KEY_C)
 			await ticks(18)
-			expect(run.grip_ready(),"recenter finds a clear shot from the east shelf")
+			expect(run.recovery_target_ready(),"recenter finds a clear shot from the east shelf")
 			pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 			pad.key(KEY_Z,true)
 		for frame in 55:
@@ -520,11 +520,11 @@ func deep_catch():
 
 func full_length_swing():
 	await start()
-	var grip := run._ray(Vector3(20,-42,39),Vector3(-14,-42,39))
-	expect(not grip.is_empty(),"low trunk within reach")
-	if grip.is_empty():
+	var hit := run._ray(Vector3(20,-42,39),Vector3(-14,-42,39))
+	expect(not hit.is_empty(),"low trunk within reach")
+	if hit.is_empty():
 		return
-	var anchor: Vector3 = grip.position
+	var anchor: Vector3 = hit.position
 	hero.spawn(anchor+Vector3(48,-20,0)-hero.CHEST_OFFSET)
 	hero.launch_hook(anchor)
 	hero.reel(hero.MAX_ROPE)
@@ -539,7 +539,7 @@ func full_length_swing():
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	var origin := Vector3(20,-100,39)
 	var roots := run._ray(origin,Vector3(-14,-100,39))
-	expect(roots.has("position") and not run.bark_grip(origin,roots.position).is_finite(),
+	expect(roots.has("position") and not run.bark_anchor(origin,roots.position).is_finite(),
 			"roots too low for a full swing cannot catch the hook")
 	hero.spawn(Vector3(20,Canopy.Grove.FALL_LIMIT+.2,0))
 	hero.velocity = Vector3.DOWN*20.
@@ -549,27 +549,27 @@ func full_length_swing():
 
 func aimed_cast():
 	await start()
-	expect(hero.grounded and run.grip_available(),"standing shot available on the porch")
+	expect(hero.grounded and run.target_anchor_available(),"standing shot available on the porch")
 	expect(world.trace.segment_count==0 and world.trace.hit_normal==Vector3.ZERO,
-			"hovering a reachable grip while standing draws no trajectory")
-	var target := run.aim_point
+			"hovering a reachable anchor while standing draws no trajectory")
+	var target := run.target_anchor
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(1)
-	expect(hero.hooked and hero.anchor.distance_to(target)<.01 and world.trace.segment_count>0,
-			"the live arc appears on launch at the highlighted grip")
+	expect(hero.hooked and hero.swing_pivot.distance_to(target)<.01 and world.trace.segment_count>0,
+			"the live arc appears on launch at the highlighted target anchor")
 	var arc := Canopy.SwingTrace.SwingPath.predict(hero).points
 	await ticks(30)
 	expect(hero.hooked and arc.size()>10 and arc[10].distance_to(hero.chest())<.04,
 			"flight follows the mouse launch from a standstill")
-	var old := hero.anchor
+	var old := hero.swing_pivot
 	await ticks(47)
-	target = run.aim_point
-	expect(run.grip_available() and old.distance_to(target)>5.,"another pivot in view on the rise")
+	target = run.target_anchor
+	expect(run.target_anchor_available() and old.distance_to(target)>5.,"another target anchor in view on the rise")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(1)
-	expect(hero.hooked and hero.anchor.distance_to(target)<.01 and world.trace.segment_count>0,
-			"a quick mouse recast switches to the highlighted grip")
+	expect(hero.hooked and hero.swing_pivot.distance_to(target)<.01 and world.trace.segment_count>0,
+			"a quick mouse recast switches to the highlighted target anchor")
 	arc = Canopy.SwingTrace.SwingPath.predict(hero).points
 	await ticks(15)
 	expect(hero.hooked and arc.size()>5 and arc[5].distance_to(hero.chest())<.04,
@@ -582,13 +582,13 @@ func trajectory_input():
 		await start()
 		pad.move(Vector2(pixels,0))
 		await ticks(1)
-		var target := run.aim_point
-		expect(run.grip_available() and world.trace.segment_count==0,
-				"turning while grounded highlights a grip without drawing a path")
+		var target := run.target_anchor
+		expect(run.target_anchor_available() and world.trace.segment_count==0,
+				"turning while grounded highlights an anchor without drawing a path")
 		pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 		await ticks(1)
-		expect(hero.hooked and target.distance_to(hero.anchor)<.01,
-				"a click after a camera turn uses the displayed grip")
+		expect(hero.hooked and target.distance_to(hero.swing_pivot)<.01,
+				"a click after a camera turn uses the displayed target anchor")
 		pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await start()
 	world.camera.auto_pan = false
@@ -629,11 +629,11 @@ func trajectory():
 	await ticks(45)
 	expect(arc.size()>15 and arc[15].distance_to(hero.chest())<.04,
 			"flight follows the live arc into the dip")
-	var anchor := hero.anchor
+	var anchor := hero.swing_pivot
 	var entering := hero.velocity.slide(Vector3.UP).length()
 	pad.key(KEY_V,true)
 	await ticks(12)
-	expect(hero.hooked and hero.anchor==anchor and hero.air_braking and
+	expect(hero.hooked and hero.swing_pivot==anchor and hero.air_braking and
 			hero.velocity.slide(Vector3.UP).length()<entering*.85,
 			"V brakes without switching the quick cast")
 	expect(run.held_movement().is_zero_approx(),"braking alone supplies no steering")
@@ -699,11 +699,11 @@ func rope_jump():
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_W)
 	await ticks(63)
-	var anchor := hero.anchor
+	var anchor := hero.swing_pivot
 	pad.key(KEY_W,true)
 	pad.key(KEY_SPACE,true)
 	await ticks(1)
-	expect(not hero.hooked and hero.anchor==anchor and hero._steer.length()>.9,
+	expect(not hero.hooked and hero.swing_pivot==anchor and hero._steer.length()>.9,
 			"steer the jump without transferring first when W and Space land together")
 	pad.key(KEY_SPACE,false)
 	pad.key(KEY_W,false)
@@ -817,7 +817,7 @@ func manual():
 	await start()
 	run.aim_help = false
 	await ticks(2)
-	expect(run.aiming_grip<0 and not run.finding_grip(),"no magnetic lock with assist off")
+	expect(run.target_anchor_index<0 and not run.has_recovery_target(),"no magnetic lock with assist off")
 	pad.key(KEY_ALT,true)
 	pad.press(KEY_W)
 	await ticks(2)
@@ -829,9 +829,9 @@ func manual():
 	pad.key(KEY_ALT,false)
 	await ticks(2)
 	var stem: Vector3 = Canopy.Grove.TRUNKS[0]
-	expect(not run.bark_grip(stem+Vector3.RIGHT*7.,stem+Vector3.LEFT*4.).is_finite(),
+	expect(not run.bark_anchor(stem+Vector3.RIGHT*7.,stem+Vector3.LEFT*4.).is_finite(),
 			"the far side of a trunk cannot catch a shot")
-	expect(not run.bark_grip(Vector3(0,1,80),world.arena.anchors[0]).is_finite(),
+	expect(not run.bark_anchor(Vector3(0,1,80),world.arena.anchors[0]).is_finite(),
 			"out-of-range catches are rejected")
 
 

@@ -346,7 +346,7 @@ func _transitions():
 	_check(not trace.visible and not _marked() and _release().points.is_empty(),"hide while gripping")
 	hero.grip.reset()
 	trace.update_path(run)
-	_check(_marked()==preview,"fresh forecast after a grip")
+	_check(_marked()==preview,"fresh forecast after a cast")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await physics_frame

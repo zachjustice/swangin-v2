@@ -224,7 +224,7 @@ func recenter():
 	var radius := Vector2(dir.x,dir.z).length()
 	yaw = atan2(dir.x,dir.z) if radius>1. else p.rotation.y
 	pitch = clampf(atan2(-dir.y-1.64,maxf(dir.length()+4.2,3.))-.04,-.63,.6)
-	if p.position.y< -1.42 or p.position.y>11. or session.low_grip>.0:
+	if p.position.y< -1.42 or p.position.y>11. or session.low_recovery_time>.0:
 		pitch = clampf(atan2(-dir.y-1.74,maxf(radius,.5)),-1.27,1.37)
 		if radius>4.:
 			yaw += asin(lerpf(.94,DOOR_SHOULDER,_door)/radius)
@@ -241,7 +241,7 @@ func recenter():
 	_look_time = .24 if pitch>.61 else 1.22
 	_air_turn = .0
 	_clear_detour()
-	if session._grove.solo and not session.finding_grip():
+	if session._grove.solo and not session.has_recovery_target():
 		_pan = Vector2(angle_difference(rotation.y,yaw),pitch-rotation.x)
 		_pan_span = .14+.119*_pan.length()
 		_pan_left = _pan_span
@@ -272,7 +272,7 @@ func held_look(dt: float) -> Vector2:
 
 
 func control_heading() -> float:
-	var detour := _offset!=Vector2.ZERO or _grip_bias!=Vector2.ZERO
+	var detour := _offset!=Vector2.ZERO or _recovery_aim_bias!=Vector2.ZERO
 	var base := rotation.y-_lead_angle if detour and not _deflected and _look.length_squared()>.01 else yaw
 	return base+look_turn()
 
@@ -345,10 +345,10 @@ func _physics_process(dt: float):
 		_deflected = false
 	if looking:
 		_pan_left = .0
-		session.cancel_grip()
+		session.cancel_recovery_aim()
 		yaw = wrapf(control_heading(),-PI,PI)
 		if not _deflected:
-			if _offset!=Vector2.ZERO or _grip_bias!=Vector2.ZERO:
+			if _offset!=Vector2.ZERO or _recovery_aim_bias!=Vector2.ZERO:
 				pitch = rotation.x
 			elif not _manual and _look.y>0. and pitch>.30:
 				pitch = minf(pitch,rotation.x)
@@ -399,7 +399,7 @@ func _physics_process(dt: float):
 		shoulder = lerpf(shoulder,.97,close)
 	var falling := .0
 	if (auto_pan and not runner.hooked and not runner.grounded
-			and not session.finding_grip() and not weapon_aim()
+			and not session.has_recovery_target() and not weapon_aim()
 			and (runner as Duel.Climber).grip.mode==Duel.Climber.SurfaceGrip.Mode.FREE):
 		var down := -runner.velocity.y
 		falling = smoothstep(1.,4.,down)*smoothstep(.2,.9,down/maxf(speed,.01))
@@ -431,16 +431,16 @@ func _physics_process(dt: float):
 		hero_visible = hero_occlusion<.999
 	if _offset!=Vector2.ZERO:
 		pose = Basis.from_euler(Vector3(pitch+_offset.y,yaw+_offset.x,_bank))
-	if session.finding_grip():
+	if session.has_recovery_target():
 		var side := (destination-origin).normalized()
-		var line := (destination-session.grip_goal()).normalized()
+		var line := (destination-session.recovery_target()).normalized()
 		var facing := side.slerp(line,.51)
 		var angle := Vector2(atan2(facing.x,facing.z),-asin(clampf(facing.y,-1.,1.)))
-		_grip_bias = Vector2(wrapf(angle.x-pose.get_euler().y,-PI,PI),angle.y-pose.get_euler().x)
-	elif _grip_bias!=Vector2.ZERO:
-		_grip_bias = _grip_bias.move_toward(Vector2.ZERO,dt*1.82)
-	if _grip_bias!=Vector2.ZERO:
-		pose = Basis.from_euler(Vector3(pitch+_offset.y+_grip_bias.y,yaw+_offset.x+_grip_bias.x,_bank))
+		_recovery_aim_bias = Vector2(wrapf(angle.x-pose.get_euler().y,-PI,PI),angle.y-pose.get_euler().x)
+	elif _recovery_aim_bias!=Vector2.ZERO:
+		_recovery_aim_bias = _recovery_aim_bias.move_toward(Vector2.ZERO,dt*1.82)
+	if _recovery_aim_bias!=Vector2.ZERO:
+		pose = Basis.from_euler(Vector3(pitch+_offset.y+_recovery_aim_bias.y,yaw+_offset.x+_recovery_aim_bias.x,_bank))
 	var automatic := not _manual and not _reset and _intro<=.0
 	if automatic and (returning or _offset!=Vector2.ZERO or _arc!=Vector3.ZERO):
 		var change := quaternion.angle_to(pose.get_rotation_quaternion())
@@ -483,8 +483,8 @@ func _physics_process(dt: float):
 		target_fov = maxf(target_fov,minf(69.,2.*rad_to_deg(below+legs)/.92))
 	if _manual and _arc!=Vector3.ZERO and _framing_ledge():
 		target_fov = maxf(target_fov,minf(88.,100.+2.*rad_to_deg(pitch)))
-	if session.finding_grip():
-		var up := pose.transposed()*(session.grip_goal()-destination)
+	if session.has_recovery_target():
+		var up := pose.transposed()*(session.recovery_target()-destination)
 		var margin := maxf(.1,-up.z)*.69
 		target_fov = maxf(target_fov,minf(84.,2.*rad_to_deg(atan2(up.y,margin))))
 		if _reset and runner.grounded:

@@ -262,7 +262,7 @@ func _running_swing():
 	if hero.hooked and hero.rope_acceleration>.0:
 		var high := _joint("HandR")*rig.PALM
 		var low := _joint("HandL")*(rig.PALM*Vector3(-1,1,1))
-		var line := high.direction_to(rig.to_local(hero.anchor))
+		var line := high.direction_to(rig.to_local(hero.swing_pivot))
 		var spread := (high-low).dot(line)
 		for side in ["L","R"]:
 			var hand := _joint("Hand"+side)

@@ -63,7 +63,7 @@ func _run() -> void:
 	_expect(player.hooked and sky_changes == 1, "Orb grapple failed to change the sky")
 	_expect(player.position.z < 3 and player.velocity.length() > 10, "Swing lost momentum")
 	_expect(
-		player.chest().distance_to(player.anchor) <= player.rope_length + 0.05,
+		player.chest().distance_to(player.swing_pivot) <= player.rope_length + 0.05,
 		"Rope constraint allowed overstretch"
 	)
 	var length := player.rope_length

@@ -304,12 +304,12 @@ func _review():
 	await _view(-27,"joy",1.1,1.54)
 	await _view(96,"swing")
 	await _view(160,"swing-back")
-	runner.anchor = runner.chest()+Vector3(.23,5,-.76)
-	runner.rope_length = runner.anchor.distance_to(runner.chest())
+	runner.swing_pivot = runner.chest()+Vector3(.23,5,-.76)
+	runner.rope_length = runner.swing_pivot.distance_to(runner.chest())
 	runner.velocity = Vector3(0,1,-14)
 	await _ticks(30)
 	var support := rig._frames[rig._bones.HandL]*(Explorer.PALM*Vector3(-1,1,1))
-	var axis := rig._grasp.direction_to(rig.to_local(runner.anchor))
+	var axis := rig._grasp.direction_to(rig.to_local(runner.swing_pivot))
 	var separation := rig._grasp-support
 	_expect(rig._assist>.95 and separation.length()<.15,"High-load two-hand catch missed")
 	_expect(separation.dot(axis)>.065,"The upper hand should be above the support hand")
@@ -319,11 +319,11 @@ func _review():
 	await _view(45,"hand-grip",.42,0,.34)
 	await _view(143,"hand-grip-back",.42,0,.21)
 	var leading := _joint("BootR")
-	var launch := runner.anchor
+	var launch := runner.swing_pivot
 	for i in 16:
 		var t := (i+1)/16.
-		runner.anchor = launch.lerp(runner.chest()+Vector3(.22,4.1,5.04),t)
-		runner.rope_length = runner.anchor.distance_to(runner.chest())
+		runner.swing_pivot = launch.lerp(runner.chest()+Vector3(.22,4.1,5.04),t)
+		runner.rope_length = runner.swing_pivot.distance_to(runner.chest())
 		runner.velocity = Vector3(0,1,-14).lerp(Vector3(0,4,-3),t)
 		await _ticks(1)
 	await _ticks(20)
@@ -705,8 +705,8 @@ func _wall_hold():
 	_expect(rig.global_basis.z.z>.94,"Body turned away from the wall")
 	var glove := rig._frames[rig._bones["HandL"]]*(rig.PALM*Vector3(-1.,1.,1.))
 	var span := rig.to_global(rig._grasp)-rig.to_global(glove)
-	_expect(absf(span.length()-.098)<.005,"Gloves missed the handhold")
-	_expect(span.normalized().dot(rig.hand.direction_to(runner.anchor))>.995,"Crossed wrists")
+	_expect(absf(span.length()-.098)<.005,"Gloves missed their hold on the rope")
+	_expect(span.normalized().dot(rig.hand.direction_to(runner.swing_pivot))>.995,"Crossed wrists")
 	box.size = Vector3(3.,3.,.2)
 	await _lean_into_wall(25)
 	_expect(rig._wall.pressure==1.,"Missed the lower foothold")

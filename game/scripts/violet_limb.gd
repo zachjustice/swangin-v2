@@ -122,10 +122,10 @@ static func heartwood(arm: Sweep, branch: int, fork: bool):
 static func _grain(row: int, column: int, hand: int) -> float:
 	var face := TAU*column/24.
 	var guard := smoothstep(.96,1.69,absf(row-6.))
-	var near_grip := lerpf(smoothstep(1.89,3.38,absf(column-12.)),1.,guard)
+	var anchor_clearance := lerpf(smoothstep(1.89,3.38,absf(column-12.)),1.,guard)
 	var across := smoothstep(4.,6.,column)*(1.-smoothstep(9.,11.,column))
 	var outside := smoothstep(1.99,3.14,absf(row-12.))
-	var edge := lerpf(across,1.,outside)*near_grip
+	var edge := lerpf(across,1.,outside)*anchor_clearance
 	edge *= 1.-smoothstep(.53,.95,cos(face))*(1.-smoothstep(5.7,8.9,absf(row-12.)))
 	edge *= smoothstep(1.,4.,row)*(1.-smoothstep(16.,19.,row))
 	if edge==.0:

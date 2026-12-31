@@ -27,11 +27,11 @@ func _observe(f: int):
 		_expect(dashes==int(dash),"unexpected dash count")
 		_expect(hero.hooked==attached and run.quick_hook==attached,"unexpected line state at %d"%f)
 		if recast and f==takeoff:
-			_expect(hero.anchor.distance_to(held_anchor)>1.,"missed Alt+E transfer")
-			held_anchor = hero.anchor
+			_expect(hero.swing_pivot.distance_to(held_pivot)>1.,"missed Alt+E transfer")
+			held_pivot = hero.swing_pivot
 		if attached:
 			_expect(run.quick_key==(KEY_E if recast else KEY_W)
-					and hero.anchor==held_anchor,"grip changed at %d"%f)
+					and hero.swing_pivot==held_pivot,"swing pivot changed at %d"%f)
 		elif f==takeoff:
 			_expect(hero.velocity.y>8.,"missed Space jump")
 	if f==takeoff+int(dash):
