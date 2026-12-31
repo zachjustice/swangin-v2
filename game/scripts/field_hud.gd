@@ -26,10 +26,10 @@ static func score_clearance(ui: Canvas) -> float:
 		return 1.
 	var camera := ui.session.get_viewport().get_camera_3d()
 	var visibility := 1.
-	if ui.session.grip_available() and (ui.session.aiming_grip>=0 or ui.session.grip_ready()) and not camera.is_position_behind(ui.session.aim_point):
-		var grip := camera.unproject_position(ui.session.aim_point)
-		var side := smoothstep(PLATE_HALF,PLATE_HALF+28.,absf(grip.x-ui.size.x*.5))
-		visibility = maxf(side,smoothstep(38.,64.,absf(grip.y-42.)))
+	if ui.session.target_anchor_available() and (ui.session.target_anchor_index>=0 or ui.session.recovery_target_ready()) and not camera.is_position_behind(ui.session.target_anchor):
+		var marker := camera.unproject_position(ui.session.target_anchor)
+		var side := smoothstep(PLATE_HALF,PLATE_HALF+28.,absf(marker.x-ui.size.x*.5))
+		visibility = maxf(side,smoothstep(38.,64.,absf(marker.y-42.)))
 	for i in range(1,ui.session.actors.size()):
 		var rival := ui.session.actors[i]
 		if rival.dead or not ui.session.clear_view[i]:
@@ -106,7 +106,7 @@ static func _headshot(c: Vector2, occupied: Array[Rect2], last: Vector2) -> Vect
 
 
 static func _cast_marker(ui: Canvas, c: Vector2, camera: Camera3D, hero: Duel.Climber):
-	var point := ui.session.next_grip
+	var point := ui.session.recast_target_anchor
 	if not point.is_finite() or camera.is_position_behind(point):
 		return
 	var place := camera.unproject_position(point)
@@ -122,7 +122,7 @@ static func _cast_marker(ui: Canvas, c: Vector2, camera: Camera3D, hero: Duel.Cl
 		ui.draw_polyline(arrow,Color(INK,.81),5.,true)
 		ui.draw_polyline(arrow,ink,2.3,true)
 	else:
-		ui._grip_marker(place,16. if hero.in_window() else 13.)
+		ui._anchor_marker(place,16. if hero.in_window() else 13.)
 		ui.draw_circle(place,5.,INK,true,-1.,true)
 		ui.draw_circle(place,3.,ink,true,-1.,true)
 
@@ -142,18 +142,18 @@ static func reticle(ui: Canvas, c: Vector2):
 	_air_brake(ui,hero,pixel,margin)
 	if ui.session._grove.solo and ui.session.quick_hook and hero.hooked and not ui.session.free_look:
 		_cast_marker(ui,c,camera,hero)
-	elif ui.session.grip_available() and not camera.is_position_behind(ui.session.aim_point):
-		var marker := camera.unproject_position(ui.session.aim_point)
+	elif ui.session.target_anchor_available() and not camera.is_position_behind(ui.session.target_anchor):
+		var marker := camera.unproject_position(ui.session.target_anchor)
 		var close := marker.distance_to(c)<35.
 		if feedback:
 			occupied.append(Rect2(marker-Vector2(31,22),Vector2(62,44)))
-		ui._grip_marker(marker,32. if close else 14.)
+		ui._anchor_marker(marker,32. if close else 14.)
 		if not close:
 			ui.draw_circle(marker,3.9,Color(INK,.74),true,-1.,true)
 			ui.draw_circle(marker,2.6,MINT,true,-1.,true)
 		if (not hero.hooked and ui._recover_time>.0 and ui._recover_time<3.8
-				and not ui.session.finding_grip() and ui.session.quick_miss<=.0):
-			ui._text(ui._grip_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
+				and not ui.session.has_recovery_target() and ui.session.quick_miss<=.0):
+			ui._text(ui._grapple_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
 	if ui.session._grove.solo:
 		ui.draw_circle(c,3.,INK,true,-1.,true)
 		ui.draw_circle(c,1.6,EMBER if hero.hooked and hero.in_window() else IVORY,true,-1.,true)

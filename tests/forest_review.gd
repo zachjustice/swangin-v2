@@ -129,7 +129,7 @@ func _check():
 			if hit and hit.position.distance_to(point)<.8 and hit.shape==0:
 				reachable += 1
 		if reachable < 3:
-			push_error("Too few grips visible from start %d" % i)
+			push_error("Too few anchors visible from start %d" % i)
 			failed = true
 	var gap := BoxShape3D.new()
 	gap.size = Vector3(11., 7., 5.)

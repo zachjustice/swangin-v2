@@ -131,15 +131,15 @@ func _clear_round():
 	_next_intercept = 0.
 	_next_charge = .0
 	can_grapple = false
-	aim_point = _grove.spawn_points[2]
-	aiming_grip = -1
+	grapple_aim_point = _grove.spawn_points[2]
+	target_anchor_index = -1
 	recentering = false
 	incoming = -1
 	clear_view.fill(true)
 	nearest_pad = 0
-	low_grip = .0
-	grip_blocked = false
-	cancel_grip()
+	low_recovery_time = .0
+	recovery_blocked = false
+	cancel_recovery_aim()
 	for i in actors.size():
 		_brains[i] = Brain.new()
 		_shooters[i] = BotWeapons.new()
@@ -224,7 +224,7 @@ func _release_quick() -> void:
 
 
 func _disarm_quick() -> void:
-	next_grip = Vector3.INF
+	recast_target_anchor = Vector3.INF
 	_next_update = .0
 	_quick_armed = false
 	quick_hook = false
@@ -449,7 +449,7 @@ func doorway() -> float:
 
 func preview_cast():
 	if not aim_help or not quick_hook or not player.hooked or free_look:
-		next_grip = Vector3.INF
+		recast_target_anchor = Vector3.INF
 		_next_update = .0
 		return
 	if elapsed<_next_update:
@@ -459,11 +459,11 @@ func preview_cast():
 	var view := Basis(Vector3.UP,_heading())
 	var pull := Climber.Pull.WINCH if _low_handoff(hero,KEY_W,view) else Climber.Pull.TRANSFER
 	var steer := Vector3.ZERO if _local_move==KEYS[KEY_W] else view*_local_move
-	next_grip = _high.directed(self,KEY_W,view,pull,steer)
-	if next_grip.is_finite() and _camera.is_position_in_frustum(next_grip):
-		var obstacle := _view_ray(_camera.global_position,next_grip)
-		if obstacle and obstacle.position.distance_to(next_grip)>.16:
-			next_grip = Vector3.INF
+	recast_target_anchor = _anchor_search.directed(self,KEY_W,view,pull,steer)
+	if recast_target_anchor.is_finite() and _camera.is_position_in_frustum(recast_target_anchor):
+		var obstacle := _view_ray(_camera.global_position,recast_target_anchor)
+		if obstacle and obstacle.position.distance_to(recast_target_anchor)>.16:
+			recast_target_anchor = Vector3.INF
 
 
 func _heading() -> float:
@@ -538,8 +538,8 @@ func _control(delta: float) -> void:
 		hero.let_go(true)
 	_released_hook = false
 	if holding and not hero.hooked and can_grapple:
-		hero.launch_hook(aim_point)
-		grappled.emit(aim_point)
+		hero.launch_hook(target_anchor)
+		grappled.emit(target_anchor)
 	elif not holding:
 		hero.let_go(true)
 	hero.steer_after_tap = Vector3.ZERO
@@ -556,13 +556,13 @@ func _control(delta: float) -> void:
 	reel_input = wind
 	if hero.recovering:
 		var landed := hero.grounded and hero.position.y>=-hero.floor_snap_length
-		var clear := hero.position.y>=.0 and hero.anchor.y-hero.rope_length>=Actor.CHEST_OFFSET.y
+		var clear := hero.position.y>=.0 and hero.swing_pivot.y-hero.rope_length>=Actor.CHEST_OFFSET.y
 		if not quick_hook or landed or clear or wind>.0 or _wheel>.0:
 			hero.recovering = false
 	if hero.position.y>=_climb_to or hero.rope_length<3.5 or wind!=.0 or _wheel!=.0:
 		_climb_to = -INF
 	else:
-		var inward := hero.velocity.dot(hero.chest().direction_to(hero.anchor))
+		var inward := hero.velocity.dot(hero.chest().direction_to(hero.swing_pivot))
 		wind = -maxf(smoothstep(.0,.16,hero.hang_time),minf(1.,inward/Actor.REEL_SPEED))
 	if _drop_requested:
 		hero.grip.request_drop()

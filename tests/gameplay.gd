@@ -88,7 +88,7 @@ func menu():
 	await ticks(61)
 	expect(run.state==Duel.ACTIVE and not run.started,"entry camera waits for first move")
 	expect(run.target==10 and run.difficulty==2,"round options")
-	expect(run.aiming_grip>=0 and run.can_grapple,"automatic opening hook")
+	expect(run.target_anchor_index>=0 and run.can_grapple,"automatic opening hook")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(29)
 	expect(run.player.hooked and run.player.position.z<Duel.Grove.STATIONS[0].z-4.,"mouse side button swing")
@@ -129,7 +129,7 @@ func swinging():
 	await ticks(85)
 	expect(p.hooked and shifts==0 and world.arena.phase==0,"keyboard grapple keeps daylight on approach")
 	expect(p.position.z<7. and p.velocity.length()>10.,"swing momentum")
-	expect(p.chest().distance_to(p.anchor)<p.rope_length+.05,"no overstretch")
+	expect(p.chest().distance_to(p.swing_pivot)<p.rope_length+.05,"no overstretch")
 	expect(p.in_window(),"the upswing cues a clean release")
 	var length := p.rope_length
 	pad.key(KEY_Z,true)
@@ -174,7 +174,7 @@ func opening():
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(6)
 	var p := run.player
-	expect(p.hooked and p.anchor.y>8. and p.anchor.z<p.position.z-8.,"hold a hook from the first frame of play")
+	expect(p.hooked and p.swing_pivot.y>8. and p.swing_pivot.z<p.position.z-8.,"hold a hook from the first frame of play")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
@@ -188,14 +188,14 @@ func full_crossing():
 	pad.key(KEY_ALT,true)
 	pad.key(KEY_W,true)
 	await ticks(80)
-	var first := p.anchor
+	var first := p.swing_pivot
 	var speed := p.velocity.length()
 	expect(p.hooked and run.quick_hook and p.in_window(),"first upswing on the west limb")
 	pad.key(KEY_W,false)
 	await ticks(2)
 	pad.key(KEY_W,true)
 	await ticks(2)
-	expect(p.hooked and p.anchor.z<first.z-12.,"repeated forward press reaches past the fork")
+	expect(p.hooked and p.swing_pivot.z<first.z-12.,"repeated forward press reaches past the fork")
 	expect(p.velocity.length()>speed*.84,"handoff carries speed")
 	var high := -INF
 	var low := INF
@@ -236,7 +236,7 @@ func handoffs():
 		pad.key(KEY_W,false)
 		await ticks(3)
 		var previous := arm.hand-hero.chest()
-		var start := hero.anchor
+		var start := hero.swing_pivot
 		var step := .0
 		var slip := .0
 		pad.press(key)
@@ -249,9 +249,9 @@ func handoffs():
 			slip = maxf(slip,bottom.distance_to(arm.armed.gear.outlet()))
 		var name := OS.get_keycode_string(key)
 		if key==KEY_S:
-			expect(hero.hooked and hero.anchor==start,"a back tap keeps the same branch")
+			expect(hero.hooked and hero.swing_pivot==start,"a back tap keeps the same branch")
 		else:
-			expect(hero.hooked and hero.anchor!=start,name+" catches a different branch")
+			expect(hero.hooked and hero.swing_pivot!=start,name+" catches a different branch")
 		expect(step<.32,name+" continuous hand motion, largest step %.3f m"%step)
 		expect(slip<.02,name+" rope stays on harness, largest gap %.3f m"%slip)
 		pad.key(KEY_ALT,false)
@@ -266,19 +266,19 @@ func catches():
 		var count := 0
 		var high := 0
 		for hint in world.arena.anchors:
-			var point := run.bark_grip(from,hint)
+			var point := run.bark_anchor(from,hint)
 			if not point.is_finite():
 				continue
 			count += 1
 			high += int(point.y>station.y+6.)
 			var hit := run._ray(from,point+from.direction_to(point)*.08)
 			expect(hit and hit.shape==0 and hit.collider.has_meta(&"bark") and hit.position.distance_to(point)<.1,
-					"a grip must terminate at first visible bark from %s to %s"%[station,point])
-		expect(count>=5 and high>=3,"multiple useful grips from %s"%station)
+					"a grapple must attach at first visible bark from %s to %s"%[station,point])
+		expect(count>=5 and high>=3,"multiple usable anchors from %s"%station)
 	var origin := run.player.chest()
 	var trunk: Vector3 = Duel.Grove.TRUNKS[0]+Duel.Actor.CHEST_OFFSET
-	expect(not run.bark_grip(origin,trunk+(trunk-origin)).is_finite(),"reject grips hidden inside or behind the tree")
-	expect(not run.bark_grip(origin,origin+Vector3.UP*70.).is_finite(),"reject a grip beyond rope range")
+	expect(not run.bark_anchor(origin,trunk+(trunk-origin)).is_finite(),"reject anchors hidden inside or behind the tree")
+	expect(not run.bark_anchor(origin,origin+Vector3.UP*70.).is_finite(),"reject an anchor beyond rope range")
 
 
 func steep_aim():
@@ -320,14 +320,14 @@ func overhead_cast():
 	run.aim_help = false
 	pad.move(Vector2(lens.yaw-atan2(-line.x,-line.z),lens.pitch-asin(line.y))/.00244)
 	await ticks(4)
-	expect(run.can_grapple and run.aiming_grip<0 and run.aim_point.y>8.,"manual aim hits upper wood from spawn")
+	expect(run.can_grapple and run.target_anchor_index<0 and run.target_anchor.y>8.,"manual aim hits upper wood from spawn")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	var step := .0
 	for tick in 16:
 		var eye := lens.position
 		await ticks(1)
 		step = maxf(step,eye.distance_to(lens.position))
-	expect(p.hooked and p.anchor.y>8. and p.position.y>1.,"rise on the high line")
+	expect(p.hooked and p.swing_pivot.y>8. and p.position.y>1.,"rise on the high line")
 	expect(step<1.6 and lens.hero_visible,"ease back into chase on attachment")
 	pad.move(Vector2(120.,-480.))
 	await ticks(18)
@@ -355,7 +355,7 @@ func tree_contact():
 				break
 		expect(p.is_on_wall() and not p.grounded,"meet the side of the middle oak")
 		if tethered:
-			expect(p.hooked and p.velocity.y< -6. and p.chest().distance_to(p.anchor)<=p.rope_length+.01,"keep swinging through contact")
+			expect(p.hooked and p.velocity.y< -6. and p.chest().distance_to(p.swing_pivot)<=p.rope_length+.01,"keep swinging through contact")
 		else:
 			var outward := p._bark_normal
 			expect(p.velocity.y> -3. and absf(p.velocity.dot(outward))<1.,"cushion a fall without rebounding")

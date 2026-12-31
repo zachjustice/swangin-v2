@@ -10,7 +10,7 @@ const Climber := preload("res://scripts/climber.gd")
 const ArenaKeys := preload("res://scripts/arena_keys.gd")
 const READY := 0
 const ACTIVE := 1
-const MIN_GRIP_Y := Grove.FALL_LIMIT + Actor.MAX_ROPE + Actor.CHEST_OFFSET.y + 1.
+const MIN_ANCHOR_Y := Grove.FALL_LIMIT + Actor.MAX_ROPE + Actor.CHEST_OFFSET.y + 1.
 
 var state := READY
 var scores: Array[int] = [0,0,0,0]
@@ -19,18 +19,18 @@ var aim_help := true
 var elapsed := 0.
 var intro := 0.
 var nearest_pad := 0
-var aiming_grip := -1
+var target_anchor_index := -1
 var recentering := false
-var low_grip := .0
-var grip_blocked := false
-var _guided := Vector3.INF
-var _high := preload("res://scripts/high_grip.gd").new()
+var low_recovery_time := .0
+var recovery_blocked := false
+var _recovery_target_anchor := Vector3.INF
+var _anchor_search := preload("res://scripts/anchor_search.gd").new()
 var incoming := -1
 var clear_view: Array[bool] = [true,true,true,true]
 var quick_hook := false
 var quick_key := KEY_NONE
 var quick_miss := .0
-var next_grip := Vector3.INF
+var recast_target_anchor := Vector3.INF
 var _next_update := .0
 var _local_move := Vector3.ZERO
 var _quick_pending := KEY_NONE
@@ -194,27 +194,27 @@ func _anticipate():
 func _climb(dt: float):
 	var p := player as Climber
 	var floor_y := .0 if _grove.practice else maxf(.0,_grove.spawn_points[nearest_pad].y)
-	var below := _high.perched(p,floor_y,dt)
+	var below := _anchor_search.perched(p,floor_y,dt)
 	if not below or not aim_help or p.velocity.length_squared()>.16:
-		grip_blocked = false
+		recovery_blocked = false
 	if p.dead or p.grip.mode!=Climber.SurfaceGrip.Mode.FREE or (p.grounded and not below) or state!=ACTIVE:
-		low_grip = .0
-		cancel_grip()
+		low_recovery_time = .0
+		cancel_recovery_aim()
 		return
-	low_grip = maxf(.0,low_grip-dt)
+	low_recovery_time = maxf(.0,low_recovery_time-dt)
 	if below or (not p.hooked and p.position.y< -6.):
-		low_grip = 1.15
+		low_recovery_time = 1.15
 	elif p.hooked:
-		if p.anchor.y>floor_y+2.:
-			low_grip = .0
+		if p.swing_pivot.y>floor_y+2.:
+			low_recovery_time = .0
 		elif p.rope_length<4.2 and p.position.y<floor_y-.96:
-			if p.anchor.y<floor_y-.34 or (p.hang_time>.21 and p.velocity.y<3.):
-				low_grip = 1.15
-	if low_grip==.0 or not aim_help:
-		cancel_grip()
+			if p.swing_pivot.y<floor_y-.34 or (p.hang_time>.21 and p.velocity.y<3.):
+				low_recovery_time = 1.15
+	if low_recovery_time==.0 or not aim_help:
+		cancel_recovery_aim()
 
 
-func bark_grip(origin: Vector3, hint: Vector3) -> Vector3:
+func bark_anchor(origin: Vector3, hint: Vector3) -> Vector3:
 	var delta := hint-origin
 	if delta.length()>Actor.MAX_ROPE+.8 or delta.is_zero_approx():
 		return Vector3.INF
@@ -223,43 +223,43 @@ func bark_grip(origin: Vector3, hint: Vector3) -> Vector3:
 		return Vector3.INF
 	var point: Vector3 = hit.position
 	var reach := point.distance_to(origin)
-	if point.y<MIN_GRIP_Y or point.distance_to(hint)>.8 or reach>Actor.MAX_ROPE or reach<Actor.MIN_ROPE:
+	if point.y<MIN_ANCHOR_Y or point.distance_to(hint)>.8 or reach>Actor.MAX_ROPE or reach<Actor.MIN_ROPE:
 		return Vector3.INF
 	return point
 
 
-func cancel_grip():
-	_guided = Vector3.INF
+func cancel_recovery_aim():
+	_recovery_target_anchor = Vector3.INF
 
 
-func finding_grip() -> bool:
-	return _guided.is_finite() and aim_help
+func has_recovery_target() -> bool:
+	return _recovery_target_anchor.is_finite() and aim_help
 
 
-func grip_ready() -> bool:
-	return finding_grip() and can_grapple and aim_point.distance_to(_guided)<.81
+func recovery_target_ready() -> bool:
+	return has_recovery_target() and can_grapple and target_anchor.distance_to(_recovery_target_anchor)<.81
 
 
-func grip_available() -> bool:
+func target_anchor_available() -> bool:
 	return (state==ACTIVE and intro<=.0 and can_grapple and not player.dead
-		and not (player as Climber).holds(aim_point,.8))
+		and not (player as Climber).near_anchor_or_pivot(target_anchor,.8))
 
 
-func grip_radius() -> float:
+func anchor_radius() -> float:
 	return .08
 
 
-func grip_goal() -> Vector3:
-	return _guided
+func recovery_target() -> Vector3:
+	return _recovery_target_anchor
 
 
 func recenter_goal() -> Vector3:
-	cancel_grip()
-	if aim_help and low_grip>.0:
-		_guided = _high.recover(self)
-		grip_blocked = player.grounded and not finding_grip()
-		if finding_grip():
-			return grip_goal()
+	cancel_recovery_aim()
+	if aim_help and low_recovery_time>.0:
+		_recovery_target_anchor = _anchor_search.recover(self)
+		recovery_blocked = player.grounded and not has_recovery_target()
+		if has_recovery_target():
+			return recovery_target()
 	if _grove.solo:
 		var center := _grove.spawn_points[0].lerp(_grove.spawn_points[1],.5)
 		return center+Vector3.UP*10.
@@ -271,7 +271,7 @@ func recenter_goal() -> Vector3:
 	return fork
 
 
-func _visible_grip(point: Vector3) -> bool:
+func _visible_anchor(point: Vector3) -> bool:
 	if not _camera.is_position_in_frustum(point):
 		return false
 	var hit := _view_ray(_camera.global_position,point)
@@ -279,8 +279,8 @@ func _visible_grip(point: Vector3) -> bool:
 
 
 func _update_aim() -> void:
-	var previous := aiming_grip
-	aiming_grip = -1
+	var previous := target_anchor_index
+	target_anchor_index = -1
 	can_grapple = false
 	if recentering:
 		recentering = false
@@ -288,29 +288,29 @@ func _update_aim() -> void:
 	if player.dead or state!=ACTIVE:
 		return
 	var chest := player.chest()
-	if finding_grip():
-		var point := bark_grip(chest,_guided)
-		aim_point = _guided
-		if point.is_finite() and _visible_grip(point):
-			aim_point = point
+	if has_recovery_target():
+		var point := bark_anchor(chest,_recovery_target_anchor)
+		grapple_aim_point = _recovery_target_anchor
+		if point.is_finite() and _visible_anchor(point):
+			grapple_aim_point = point
 			can_grapple = true
 		return
 	var eye := _camera.global_transform
 	var forward := -eye.basis.z
 	var end := eye.origin+forward*(Actor.MAX_ROPE+15.)
 	var ray := _view_ray(eye.origin,end)
-	_free_grip(ray,end)
-	if aim_point.y<MIN_GRIP_Y:
+	_aim_at_surface(ray,end)
+	if grapple_aim_point.y<MIN_ANCHOR_Y:
 		can_grapple = false
 	if not aim_help:
 		return
 	if intro>.0:
-		var opening: Vector3 = _high.directed(self,KEY_W,Basis.IDENTITY)
+		var opening: Vector3 = _anchor_search.directed(self,KEY_W,Basis.IDENTITY)
 		if opening.is_finite():
-			aim_point = opening
+			grapple_aim_point = opening
 			can_grapple = true
 		return
-	var precise := can_grapple and (aim_point.y>chest.y+3. or forward.y<-.16)
+	var precise := can_grapple and (target_anchor.y>chest.y+3. or forward.y<-.16)
 	var best := INF
 	for i in _grove.anchors.size():
 		var hint := _grove.anchors[i]
@@ -329,11 +329,11 @@ func _update_aim() -> void:
 			score += maxf(.0,8.-(hint.y-chest.y))*.031
 		if score>=best:
 			continue
-		var point := bark_grip(chest,hint)
-		if not point.is_finite() or not _visible_grip(point):
+		var point := bark_anchor(chest,hint)
+		if not point.is_finite() or not _visible_anchor(point):
 			continue
-		aiming_grip = i
-		aim_point = point
+		target_anchor_index = i
+		grapple_aim_point = point
 		can_grapple = true
 		best = score
 
@@ -341,9 +341,9 @@ func _update_aim() -> void:
 func _low_handoff(hero: Climber, key: Key, view: Basis) -> bool:
 	if not aim_help or key!=quick_key or not hero.hooked or hero.grounded:
 		return false
-	if hero.hang_time<Climber.CAST_INTERVAL or hero.in_window() or not _high.DIRECTIONS.has(key):
+	if hero.hang_time<Climber.CAST_INTERVAL or hero.in_window() or not _anchor_search.DIRECTIONS.has(key):
 		return false
-	var lane: Vector3 = view*_high.DIRECTIONS[key].normalized()
+	var lane: Vector3 = view*_anchor_search.DIRECTIONS[key].normalized()
 	var speed := hero.velocity.dot(lane)
 	return speed>7. and hero.test_move(hero.global_transform,lane*minf(20.,speed*1.25)-Vector3.UP)
 
@@ -362,24 +362,24 @@ func _quick_cast(view: Basis, movement: Vector3) -> void:
 		pull = Climber.Pull.TRANSFER if key==KEY_W else Climber.Pull.DIRECT
 	if _tap_direction==key and _local_move==KEYS[key]:
 		movement = Vector3.ZERO
-	var point := _high.directed(self,key,view,pull,movement)
+	var point := _anchor_search.directed(self,key,view,pull,movement)
 	if not point.is_finite():
 		_tap_direction = KEY_NONE
 		quick_miss = .85
 		return
-	cancel_grip()
+	cancel_recovery_aim()
 	quick_key = key
 	_next_update = .0
 	quick_miss = .0
 	quick_hook = true
 	_climb_to = minf(point.y-3.5,.5) if key==KEY_F else -INF
 	if nearby:
-		_climb_to = _high.winch_top(hero,point)
-	aim_point = point
+		_climb_to = _anchor_search.winch_top(hero,point)
+	grapple_aim_point = point
 	can_grapple = true
 	var axis := Vector3.ZERO
 	if aim_help and key==KEY_W and pull==Climber.Pull.NORMAL:
-		axis = _high.straight_axis(hero,point,pull,view*Vector3.FORWARD,movement)
+		axis = _anchor_search.straight_axis(hero,point,pull,view*Vector3.FORWARD,movement)
 	hero.launch_hook(point,pull)
 	hero.recovering = key==KEY_F and hero.position.y<=.5
 	hero.cast_axis = axis
@@ -399,23 +399,23 @@ func _nearest(at: Vector3) -> int:
 
 func _cast_towards(runner: Climber, brain: Brain, dest: Vector3, rescue: bool) -> bool:
 	var origin := runner.chest()
-	var pivot := origin.lerp(dest,.32 if rescue else .58)
+	var route_center := origin.lerp(dest,.32 if rescue else .58)
 	var best := INF
 	var selected := Vector3.INF
 	for hint in _grove.anchors:
 		var rise := hint.y-origin.y
 		if rise<2. or hint.distance_to(origin)>Actor.MAX_ROPE:
 			continue
-		var flat := (hint-pivot).slide(Vector3.UP).length()
+		var flat := (hint-route_center).slide(Vector3.UP).length()
 		var low := maxf(.0,dest.y+7.-hint.y)
 		var grade := flat+low*1.6+absf(rise-13.)*.27
 		if grade>=best:
 			continue
-		var grip := bark_grip(origin,hint)
-		if not grip.is_finite():
+		var candidate_anchor := bark_anchor(origin,hint)
+		if not candidate_anchor.is_finite():
 			continue
 		best = grade
-		selected = grip
+		selected = candidate_anchor
 	brain.next_cast = _time+.24
 	if not selected.is_finite():
 		return false

@@ -148,7 +148,7 @@ func _dash_reel(yellow := false):
 	var dash := 12 if yellow else 18
 	for tick in 148:
 		if tick==dash:
-			anchor = hero.anchor
+			anchor = hero.swing_pivot
 			pad.press(KEY_SHIFT)
 			pad.mouse(MOUSE_BUTTON_WHEEL_UP,true)
 			pad.mouse(MOUSE_BUTTON_WHEEL_UP,false)
@@ -160,7 +160,7 @@ func _dash_reel(yellow := false):
 			push_error("Dash and wheel must both take effect")
 		if not hero.hooked or hero.position.y>.0:
 			break
-	if not hero.hooked or hero.anchor!=anchor or hero.position.y<=.0:
+	if not hero.hooked or hero.swing_pivot!=anchor or hero.position.y<=.0:
 		failures += 1
 		push_error("Failed to clear the porch on the same line at yaw %.2f"%world.camera.yaw)
 	var mark := hero.position
@@ -170,10 +170,10 @@ func _dash_reel(yellow := false):
 	var hud := RecoveryHint.new()
 	hud.session = run
 	hud.book = world.book
-	run.low_grip = .0
+	run.low_recovery_time = .0
 	for tick in 750:
 		run._control(DT)
-		if not hero.hooked or hero.anchor!=anchor or is_finite(run._climb_to) or hero._take_up>.0:
+		if not hero.hooked or hero.swing_pivot!=anchor or is_finite(run._climb_to) or hero._take_up>.0:
 			break
 		if hero.grounded and hero.position.y>=.0:
 			run._control(DT)
@@ -181,14 +181,14 @@ func _dash_reel(yellow := false):
 			break
 		if not yellow and hud.cue.is_empty():
 			run._climb(DT)
-			if run.low_grip>.0 and hero.velocity.y<.0:
+			if run.low_recovery_time>.0 and hero.velocity.y<.0:
 				hud._recovery(DT)
 				hud._recovery_hint(.0,.0,false)
 		returned = returned or hero.position.y< -Landing.RIM_DEPTH
 		if yellow and returned and hero.position.y>.0:
 			pad.press(KEY_T)
 			run._control(DT)
-			escaped = hero.hooked and hero.anchor!=anchor and not hero.recovering
+			escaped = hero.hooked and hero.swing_pivot!=anchor and not hero.recovering
 			break
 		if hero.position.y>=-Landing.RIM_DEPTH or mark.distance_to(hero.position)>.28:
 			mark = hero.position
@@ -232,7 +232,7 @@ func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
 			failures += 1
 			push_error("Releasing the line should end recovery")
 	var start := hero.position
-	var anchor := hero.anchor
+	var anchor := hero.swing_pivot
 	pad.key(key,true)
 	var held_dash := attached and key==KEY_SHIFT
 	for tick in (20 if held_dash else 60):
@@ -241,7 +241,7 @@ func _shelf(key: Key, wheel := MOUSE_BUTTON_NONE, attached := false):
 		run._dash_requested = false
 	pad.key(key,false)
 	var escaped := hero.hooked==attached and start.distance_to(hero.position)>=.7
-	if not escaped or (attached and hero.anchor!=anchor) or (held_dash and hero.dash_cooldown<=.0):
+	if not escaped or (attached and hero.swing_pivot!=anchor) or (held_dash and hero.dash_cooldown<=.0):
 		failures += 1
 		push_error("Trapped with %s, wheel %d, attached %s"%[OS.get_keycode_string(key),wheel,attached])
 	pad.key(KEY_ALT,false)

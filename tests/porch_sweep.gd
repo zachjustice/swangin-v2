@@ -49,9 +49,9 @@ func _pass(live: bool, reverse: bool, delay: int, angle: int, taps: int):
 		if f==release: pad.key(KEY_ALT,false)
 		await physics_frame
 		if f==0 and hero.hooked:
-			first_anchor = hero.anchor
+			first_anchor = hero.swing_pivot
 			hooks += 1
-		if f==transfer and hero.hooked and hero.anchor!=first_anchor:
+		if f==transfer and hero.hooked and hero.swing_pivot!=first_anchor:
 			hooks += 1
 		if hero.dead or returns>0: break
 		var distance := hero.position.distance_to(target)
@@ -72,7 +72,7 @@ func _run():
 	current_scene = world
 	pad = Playback.new(root,world)
 	world.session.restored.connect(func(i): returns+=int(i==0))
-	print("PASS_DATA,live,reverse,release_delta,yaw_delta,hold,grips,stable,lost,nearest_m")
+	print("PASS_DATA,live,reverse,release_delta,yaw_delta,hold,anchors,stable,lost,nearest_m")
 	for live in [false,true]:
 		for reverse in [false,true]:
 			for delay in [-15,-6,-3,0,3,6,15]:

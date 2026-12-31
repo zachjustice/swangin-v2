@@ -18,7 +18,7 @@ func _key(action: String, pad := false) -> String:
 	return book.bindings.name_for(action,pad).to_upper()
 
 
-func _grip_label(pad: bool) -> String:
+func _grapple_label(pad: bool) -> String:
 	if session.quick_hook and session.player.hooked:
 		var showing_pad := session._quick_sources==2 or (pad and session._quick_sources==3)
 		return "RB" if showing_pad else _key("quick_cast")
@@ -43,57 +43,57 @@ func _recovery_hint(x: float,bottom: float,pad: bool):
 	var station := _return_pad if _return_pad>=0 else session.nearest_pad
 	var deck := session._grove.spawn_points[station]
 	var level := maxf(.0,deck.y)
-	var grip := _grip_label(pad)
+	var grapple_key := _grapple_label(pad)
 	var focus := _key("free_look",true) if pad else "C"
-	var low := session.low_grip>.0 or p.position.y<level-.7
-	if low and not pad and not session.grip_blocked and not session.finding_grip():
-		if session.low_grip>.0 and session.quick_hook and p.hooked and p.recovering:
-			_hint(x,bottom,grip,"HOLD LINE",ink,MINT)
+	var low := session.low_recovery_time>.0 or p.position.y<level-.7
+	if low and not pad and not session.recovery_blocked and not session.has_recovery_target():
+		if session.low_recovery_time>.0 and session.quick_hook and p.hooked and p.recovering:
+			_hint(x,bottom,grapple_key,"HOLD LINE",ink,MINT)
 			return
-		if not p.hooked or session.low_grip>.0 or p.anchor.y<level:
+		if not p.hooked or session.low_recovery_time>.0 or p.swing_pivot.y<level:
 			_quick_cast_hint(x,bottom,ink,true)
 			return
 		if session.quick_hook and session.quick_key==KEY_F and p.velocity.y>.0:
-			_hint(x,bottom,grip,"HOLD TO CLIMB",ink,MINT)
+			_hint(x,bottom,grapple_key,"HOLD TO CLIMB",ink,MINT)
 			return
-	if session.low_grip>.0:
+	if session.low_recovery_time>.0:
 		if p.grounded and not p.hooked:
 			if not session.aim_help:
-				_hint(x,bottom,grip,"AIM HIGH & GRAPPLE",ink,EMBER)
-			elif session.grip_blocked:
+				_hint(x,bottom,grapple_key,"AIM HIGH & GRAPPLE",ink,EMBER)
+			elif session.recovery_blocked:
 				_hint(x,bottom,"LS" if pad else "WASD","MOVE FOR A CLEAR CAST",ink,EMBER)
-			elif session.grip_ready():
-				_hint(x,bottom,grip,"HOLD TO GRAPPLE",ink,MINT)
+			elif session.recovery_target_ready():
+				_hint(x,bottom,grapple_key,"HOLD TO GRAPPLE",ink,MINT)
 			else:
-				_hint(x,bottom,focus,"FIND HIGH GRIP",ink)
+				_hint(x,bottom,focus,"FIND HIGH ANCHOR",ink)
 		elif session.aim_help:
-			var ready := session.grip_ready()
-			_hint(x-131,bottom,focus,"FIND HIGH GRIP",ink,MINT if ready else IVORY)
-			_hint(x+106,bottom,grip,"RELEASE & RECAST",ink,MINT if ready else EMBER)
+			var ready := session.recovery_target_ready()
+			_hint(x-131,bottom,focus,"FIND HIGH ANCHOR",ink,MINT if ready else IVORY)
+			_hint(x+106,bottom,grapple_key,"RELEASE & RECAST",ink,MINT if ready else EMBER)
 		else:
-			_hint(x,bottom,grip,"AIM HIGHER & RECAST",ink,EMBER)
+			_hint(x,bottom,grapple_key,"AIM HIGHER & RECAST",ink,EMBER)
 	elif _return_pad>=0 and p.position.y>level-.7:
 		var gap := Vector2(deck.x-p.position.x,deck.z-p.position.z)
 		if p.hooked:
-			_hint(x+111,bottom,grip,"RELEASE",ink,EMBER)
+			_hint(x+111,bottom,grapple_key,"RELEASE",ink,EMBER)
 		if not p.hooked and p.velocity.y<.0 and p.dash_cooldown<=.0 and gap.length()>5.2:
 			_hint(x,bottom,_key("sprint",pad),"DASH TO LAND",ink)
 		else:
 			_hint(x-95 if p.hooked else x,bottom,"LS" if pad else "WASD","STEER TO LAND",ink)
 	elif p.position.y>level-.7:
 		if p.hooked:
-			_hint(x-113,bottom,grip,"RELEASE",ink,EMBER)
+			_hint(x-113,bottom,grapple_key,"RELEASE",ink,EMBER)
 		if p.dash_cooldown<=.0:
 			_hint(x+86 if p.hooked else x,bottom,_key("sprint",pad),"DASH TO LAND",ink)
-	elif p.hooked and p.anchor.y<level:
-		_hint(x,bottom,grip,"AIM HIGHER & RECAST",ink)
+	elif p.hooked and p.swing_pivot.y<level:
+		_hint(x,bottom,grapple_key,"AIM HIGHER & RECAST",ink)
 	elif p.hooked:
 		var reel := "VIEW + X" if pad else ("WHEEL UP" if session.quick_hook else _key("reel_in"))
 		_hint(x-142,bottom,reel,"REEL IN TO CLIMB",ink,EMBER)
-		_hint(x+107,bottom,grip,"RELEASE ON THE RISE",ink)
+		_hint(x+107,bottom,grapple_key,"RELEASE ON THE RISE",ink)
 	else:
-		_hint(x-119,bottom,focus,"FIND HIGH GRIP",ink)
-		_hint(x+99,bottom,grip,"HOLD TO GRAPPLE",ink)
+		_hint(x-119,bottom,focus,"FIND HIGH ANCHOR",ink)
+		_hint(x+99,bottom,grapple_key,"HOLD TO GRAPPLE",ink)
 
 
 func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
@@ -118,10 +118,10 @@ func _climb_hint(x: float,y: float,grip: Duel.Climber.SurfaceGrip,pad: bool):
 func _swing_hint(c: Vector2,bottom: float,pad: bool):
 	var p := session.player as Duel.Climber
 	if session._grove.solo and session.quick_hook and p.hooked and session.quick_key==KEY_F and session._climb_to>p.position.y:
-		_hint(c.x,bottom,_grip_label(pad),"HOLD TO CLIMB",1.,MINT)
+		_hint(c.x,bottom,_grapple_label(pad),"HOLD TO CLIMB",1.,MINT)
 		return
 	if session._grove.solo and session.aim_help and session.quick_hook and p.hooked and (
-			not session.free_look and not session.next_grip.is_finite() and p.hang_time>.7):
+			not session.free_look and not session.recast_target_anchor.is_finite() and p.hang_time>.7):
 		var center := session._grove.spawn_points[0].lerp(session._grove.spawn_points[1],.5)
 		var away := (p.position-center).slide(Vector3.UP)
 		if away.length()>34. and away.dot(-get_viewport().get_camera_3d().basis.z)>10.:
@@ -129,7 +129,7 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 			return
 	if session.quick_miss>.0:
 		var alpha := smoothstep(.0,.16,session.quick_miss)
-		_text("NO CLEAR GRIP" if session._grove.practice else "NO CLEAR BRANCH",Vector2(c.x,bottom),21,Color(EMBER,alpha),true,true)
+		_text("NO CLEAR ANCHOR",Vector2(c.x,bottom),21,Color(EMBER,alpha),true,true)
 		return
 	var kit := p.kit
 	if (kit.firing or kit.aiming or kit.reload_left>.0 or kit.switch_left>.0 or kit.hit_left>.0
@@ -150,7 +150,7 @@ func _swing_hint(c: Vector2,bottom: float,pad: bool):
 		var rising := p.in_window()
 		var alpha := smoothstep(.32,1.,1.-_grapple_hint)*(1.-smoothstep(4.75,5.,session.elapsed))
 		var x := c.x if _learned_switch else c.x-158
-		_hint(x,bottom,_grip_label(pad),"RELEASE TO COAST" if rising else "KEEP HOLDING",
+		_hint(x,bottom,_grapple_label(pad),"RELEASE TO COAST" if rising else "KEEP HOLDING",
 				alpha,EMBER if rising else IVORY)
 		if session.quick_hook and not pad:
 			if _learned_switch:
@@ -176,21 +176,21 @@ func _practice_hint(x: float, y: float, pad: bool, p: Duel.Climber):
 			var jump := "JUMP TO PAD" if rising else "JUMP TO PAD ON THE RISE"
 			_hint(x,y,_key("jump",pad),jump,1.,EMBER if rising else IVORY)
 			return
-		var key := _grip_label(pad)
+		var key := _grapple_label(pad)
 		var action_text := "RELEASE TO COAST" if rising else "HOLD TO SWING"
 		if session._grove.solo and session.elapsed>7.:
 			return
-		var next := session.next_grip.is_finite() or not session.aim_help
+		var next := session.recast_target_anchor.is_finite() or not session.aim_help
 		if session._grove.solo and session.quick_hook and next and (rising or p.hang_time>1.):
 			_hint(x-111,y,key,"KEEP HOLDING",1.)
-			var change := "TILT FOR NEXT GRIP" if pad else "TAP FOR NEXT GRIP"
+			var change := "TILT FOR NEXT ANCHOR" if pad else "TAP FOR NEXT ANCHOR"
 			_hint(x+115,y,"LS" if pad else "W",change if rising else "ON THE RISE",1.,MINT)
 		elif pad and rising and not session.quick_hook:
-			_hint(x,y,key,"RELEASE & PRESS FOR NEXT GRIP",1.,MINT)
-		elif session._grove.solo and session.quick_hook and session.aim_help and not session.next_grip.is_finite():
+			_hint(x,y,key,"RELEASE & PRESS FOR NEXT ANCHOR",1.,MINT)
+		elif session._grove.solo and session.quick_hook and session.aim_help and not session.recast_target_anchor.is_finite():
 			_hint(x,y,key,action_text,1.,EMBER if rising else IVORY)
 		elif session.quick_hook and not pad and (rising or p.hang_time>1.):
-			var transfer := "TAP FOR NEXT GRIP" if rising else "TAP ON THE RISE"
+			var transfer := "TAP FOR NEXT ANCHOR" if rising else "TAP ON THE RISE"
 			_hint(x-117,y,key,action_text,1.,EMBER if rising else IVORY)
 			_hint(x+126,y,"W",transfer,1.,MINT if rising else IVORY)
 		else:

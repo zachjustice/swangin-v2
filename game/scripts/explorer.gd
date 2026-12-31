@@ -206,17 +206,17 @@ func _swing(dt: float):
 	var catch := 0.
 	var taken := 0.
 	if actor.hooked:
-		var grip: Vector3 = actor.bends.grip(actor.anchor) if actor is Climber else actor.anchor
+		var current_anchor: Vector3 = actor.current_anchor() if actor is Climber else actor.swing_pivot
 		if not _held:
 			_handoff = 1.
-		elif _catch_point!=grip:
+		elif _catch_point!=current_anchor:
 			_reach_from = actor.chest().direction_to(_last_hook)
 			_handoff = .0
-		_catch_point = grip
-		_last_hook = actor.anchor
+		_catch_point = current_anchor
+		_last_hook = actor.swing_pivot
 		if _handoff<1.:
 			_handoff = minf(1.,_handoff+dt/.145)
-			var offset := actor.anchor-actor.chest()
+			var offset := actor.swing_pivot-actor.chest()
 			var arc := _reach_from.slerp(offset.normalized(),smoothstep(.0,1.,_handoff))
 			_last_hook = actor.chest()+arc*offset.length()
 		if not _held:
@@ -229,7 +229,7 @@ func _swing(dt: float):
 			_lead = _swing_lead
 		_hold_time += dt
 		_release_time = 0
-		var line := actor.anchor-actor.chest()
+		var line := actor.swing_pivot-actor.chest()
 		var radius := maxf(Actor.MIN_ROPE,line.length())
 		var direction := Vector3.UP if line.is_zero_approx() else line.normalized()
 		var toward := global_basis.inverse()*direction

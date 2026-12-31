@@ -7,7 +7,7 @@ const Dawn := preload("res://scripts/violet_dawn.gd")
 const Limb := preload("res://scripts/violet_limb.gd")
 const Giant := preload("res://scripts/violet_giant.gd")
 const Oak := preload("res://scripts/forest_tree.gd")
-const GRIP_INSET := .014
+const ANCHOR_HINT_INSET := .014
 
 var stem: Sweep
 var anchors: Array[Vector3]
@@ -42,10 +42,10 @@ func _wood(points: Array, radii: Array, kind: Sweep.Kind, sides: int, steps := 3
 	return shape
 
 
-func grow(index: int, spec: Vector4, undergrowth: Garden, grips: Array[Vector3]):
+func grow(index: int, spec: Vector4, undergrowth: Garden, anchor_points: Array[Vector3]):
 	slot = index
 	garden = undergrowth
-	anchors = grips
+	anchors = anchor_points
 	rng.seed = 13781+index*917
 	foliage.seed = 9724+index*518
 	var points := []
@@ -64,14 +64,14 @@ func grow(index: int, spec: Vector4, undergrowth: Garden, grips: Array[Vector3])
 		var inward := -stem.rows[i].center.slide(Vector3.UP).normalized()
 		var angle := stem.angle_at(i,inward)
 		for side in [-1.,0.,1.]:
-			_grip(stem,i,angle+side*1.21)
+			_add_anchor_hint(stem,i,angle+side*1.21)
 			sockets.append(anchors[-1])
 	garden.trunk(stem,slot)
 
 
-func _grip(branch: Sweep, row: int, angle: float):
+func _add_anchor_hint(branch: Sweep, row: int, angle: float):
 	var at := branch.point(row,angle)
-	anchors.append(at.move_toward(branch.rows[row].center,GRIP_INSET))
+	anchors.append(at.move_toward(branch.rows[row].center,ANCHOR_HINT_INSET))
 
 
 func _join(parent: Sweep, row: int, branch: Sweep):
@@ -127,13 +127,13 @@ func bough(site: Vector3, thickness := .0) -> Vector3:
 	_join(stem,base,arm)
 	_haunch(arm,base,turn)
 	for k in [6,9,12,15]:
-		var hold := arm.point(k,PI)
-		if k==12 or absf(hold.x)>6.5:
-			_grip(arm,k,PI)
+		var hint := arm.point(k,PI)
+		if k==12 or absf(hint.x)>6.5:
+			_add_anchor_hint(arm,k,PI)
 	var tine := _fork(arm,divide,tine_lead,turn,radius*(.48+.14*absf(curve)),
 			landing and absf(site.x)<1.)
 	if absf(tine.point(4,PI).x)>6.5:
-		_grip(tine,4,PI)
+		_add_anchor_hint(tine,4,PI)
 	if landing:
 		Limb.heartwood(arm,divide,false)
 		Limb.heartwood(tine,6,true)

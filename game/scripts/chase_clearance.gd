@@ -30,7 +30,7 @@ var _dip := .0
 var _clear_hold := .0
 var _offset := Vector2.ZERO
 var _arc := Vector3.ZERO
-var _grip_bias := Vector2.ZERO
+var _recovery_aim_bias := Vector2.ZERO
 var _perch_arm := Vector3.ZERO
 var _sliding := false
 var _deflected := false
@@ -51,7 +51,7 @@ func _clear_detour():
 	_sliding = false
 	_deflected = false
 	_arc = Vector3.ZERO
-	_grip_bias = Vector2.ZERO
+	_recovery_aim_bias = Vector2.ZERO
 	_perch_arm = Vector3.ZERO
 	_swing_side = .0
 	_dip = .0
@@ -65,7 +65,7 @@ func _frame_limit(local: Vector3, allow_low := false) -> Vector3:
 	var viewport := get_viewport().get_visible_rect().size
 	var width := vertical*minf(1.778,viewport.aspect())
 	var z := maxf(.1,local.z)
-	var lower := .684+.24*smoothstep(.0,.32,_grip_bias.length())
+	var lower := .684+.24*smoothstep(.0,.32,_recovery_aim_bias.length())
 	var limit := Vector3(width*.778*z,vertical*lower*z,z)
 	if _manual and _on_line:
 		var side := width*.38*z
@@ -264,10 +264,10 @@ func _find_arc(origin: Vector3,desired: Vector3,prev: Vector3,soon: Vector3,ahea
 			var runner := session.player as Duel.Climber
 			wide_swing = runner.rope_length+runner.bends.fixed>5.
 			wrapped = wide_swing and not _deflected and not runner.bends.points.is_empty()
-		hook = session.player.anchor-origin
+		hook = session.player.swing_pivot-origin
 		hook.y *= .4
 		hook = hook.normalized()*(1.-smoothstep(4.65,7.45,session.player.rope_length))*1.6
-	var hand := origin.move_toward(session.player.anchor,.81) if wrapped else origin
+	var hand := origin.move_toward(session.player.swing_pivot,.81) if wrapped else origin
 	var slopes := [.12,-.48,.68] if wrapped else [.12,-.48]
 	for j: int in [0,-1,1,-2,2,-3,3,-4,4,5]:
 		var look := direction+TAU*.1*j

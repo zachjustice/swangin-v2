@@ -85,7 +85,7 @@ func _foot(height: float) -> Vector3:
 	return Vector3.INF
 
 
-func _limb(start: Vector3, end: Vector3, kind: Limb, grips: Array) -> Array:
+func _limb(start: Vector3, end: Vector3, kind: Limb, anchor_hints: Array) -> Array:
 	var forward := (end - start).slide(Vector3.UP).normalized()
 	var across := forward.cross(Vector3.UP)
 	var turn := 1. if rng.randf() < .5 else -1.
@@ -107,5 +107,5 @@ func _limb(start: Vector3, end: Vector3, kind: Limb, grips: Array) -> Array:
 	var knots: Array[Vector4] = []
 	for i in path.size():
 		knots.append(_knot(path[i], RADII[kind][i]))
-	limbs.append([knots, grips, kind])
+	limbs.append([knots, anchor_hints, kind])
 	return path

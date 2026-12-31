@@ -69,7 +69,7 @@ func _tree_contact(dt: float, incoming: Vector3):
 		var across := velocity.dot(side)
 		if approach>2. and absf(across)>3. and velocity.length_squared()<incoming.length_squared():
 			var carry := side*signf(across)*minf(approach*.25,3.)
-			if not hooked or carry.dot(chest()-anchor)<=.0:
+			if not hooked or carry.dot(chest()-swing_pivot)<=.0:
 				velocity = (velocity+carry).limit_length(minf(SPEED_LIMIT,incoming.length()))
 		if not hooked and _bark_normal==Vector3.ZERO and _steer.dot(out)<-.15:
 			_end_stride()
@@ -192,14 +192,14 @@ func _constrain_rope(dt: float) -> void:
 				var stride := _steer.slide(down)+down*maxf(.25*_steer.length(),_steer.dot(down))
 				velocity = velocity.move_toward(stride*run_speed,54.*dt)
 			_sweep()
-			rope_length = clampf(chest().distance_to(anchor),rope_length,MAX_ROPE)
+			rope_length = clampf(chest().distance_to(swing_pivot),rope_length,MAX_ROPE)
 			return
 		super(dt)
 		return
 	velocity = rim_velocity(global_position)
 	var start := global_position
 	_sweep()
-	rope_length = clampf(chest().distance_to(anchor),MIN_ROPE,MAX_ROPE)
+	rope_length = clampf(chest().distance_to(swing_pivot),MIN_ROPE,MAX_ROPE)
 	if velocity.y>REEL_SPEED*.99 or start.distance_to(global_position)<safe_margin:
 		_reel_exit = Vector3.INF
 
@@ -254,7 +254,7 @@ func _free_reel(dt: float) -> void:
 
 
 func _line_clear(at: Vector3, dt: float) -> bool:
-	return rope_length>(at+CHEST_OFFSET).distance_to(anchor)+SPEED_LIMIT*dt
+	return rope_length>(at+CHEST_OFFSET).distance_to(swing_pivot)+SPEED_LIMIT*dt
 
 
 func _supported(hit: KinematicCollision3D, tree: Object = null) -> bool:

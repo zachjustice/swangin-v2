@@ -273,7 +273,7 @@ func interpolated_face() -> Vector3:
 
 func interpolated_hand() -> Vector3:
 	var palm := get_global_transform_interpolated()*_grasp
-	return palm+actor.anchor.direction_to(palm)*(.059+.132*smoothstep(.75,1.,_assist))
+	return palm+actor.swing_pivot.direction_to(palm)*(.059+.132*smoothstep(.75,1.,_assist))
 
 
 func _skin(key: StringName, basis: Basis, shift := Vector3.ZERO) -> Transform3D:
@@ -354,7 +354,7 @@ func _gaze(chest: Transform3D, hang: float, dt: float, aim := Vector3.INF):
 	var look := Vector3(0,-_pivot.lag*.58,0)
 	var eye_line := _pivot.threat if _pivot.threat.is_finite() else focus
 	if eye_line.is_finite() or actor.hooked:
-		var target := actor.anchor if actor.hooked else eye_line
+		var target := actor.swing_pivot if actor.hooked else eye_line
 		var direction := to_local(target)-chest*Vector3(0,.33,0)
 		if direction.length_squared()>.2:
 			direction = direction.normalized()
