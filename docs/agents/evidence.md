@@ -4,7 +4,9 @@ Run commands from the repo root. Each new capture needs a unique name under `bui
 
 ## Live play
 
-Run `make run ARGS=--debug-log` and choose a map. Each `PLAY` line contains one JSON record. To save a Sunreach session from launch, use a fresh name in place of `NAME`.
+A human can run `make run ARGS=--debug-log` while screen recording with audio. The recording along with the debug output is a useful tool for feedback. 
+
+Each `PLAY` line contains one JSON record. To save a Sunreach session from launch, use a fresh name in place of `NAME`.
 
 ```sh
 mkdir -p build/evidence
