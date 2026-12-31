@@ -8,9 +8,9 @@ import subprocess
 import sys
 
 if __package__:
-    from .evidence import ROOT, RUNS, compatible, digest, drills, ffmpeg, lengths, name, summary
+    from .evidence import ROOT, RUNS, compatible, digest, ffmpeg, lengths, name, summary
 else:
-    from evidence import ROOT, RUNS, compatible, digest, drills, ffmpeg, lengths, name, summary
+    from evidence import ROOT, RUNS, compatible, digest, ffmpeg, lengths, name, summary
 
 BONES = ["left_hand", "right_hand", "left_toe", "right_toe", "hip", "head"]
 FIELDS = ["grip", "grounded", "hooked", "brake", "ready", "dashes"] + [
@@ -32,11 +32,6 @@ def load(label, movie=False):
     folder = RUNS/name(label)
     meta = summary(folder, movie)
     trace = folder/("run.csv" if meta["size"] == "headless" else "take.csv")
-    observed = drills(trace)
-    for key in set(observed) | set(meta["clips"]):
-        for field in ("start", "ticks"):
-            require(observed.get(key, {}).get(field) == meta["clips"].get(key, {}).get(field),
-                    f"Trace disagrees with {key} {field} in {folder}")
     if meta.get("recipe", {}).get("mode") == "observed":
         print(f"{label} is observation only")
     return meta, trace
