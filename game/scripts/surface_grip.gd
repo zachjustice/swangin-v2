@@ -409,6 +409,7 @@ func _follow_lip(p: Actor, distance: float):
 		if slope.dot(normal)>.18:
 			out = normal.lerp(slope.normalized(),1.-exp(-10.*absf(distance))).normalized()
 	if _shift_hold(p,edge,out,.08):
+		blocked = false
 		var adjust := (p.position+step-lip).dot(normal)-(GAP-RIM_INSET)
 		var limit := absf(distance)*.25
 		step -= normal*clampf(adjust,-limit,limit)
