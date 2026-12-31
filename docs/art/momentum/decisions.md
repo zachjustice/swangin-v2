@@ -6,7 +6,7 @@ Make the ranger’s weight and momentum visible through every hit, hold, launch 
 
 ## Review in the game
 
-Run `make animations`. Play each clip at 1× from behind and from the side. Turn on **Arena** to inspect contact. The button next to **Restart** pauses at the marked moment. Use ← and → to step through it. The viewer counts from frame 1, and the motion lab counts from tick 0.
+Run `make animations`. Play each clip at 1× from behind and from the side. Turn on **Arena** to inspect contact. The button next to **Restart** pauses at the marked moment. Use ← and → to step through it. Viewer frame 1 shows physics tick 0 in the motion lab.
 
 | Clip | Pause at | What to watch |
 | --- | --- | --- |

@@ -12,8 +12,8 @@ For Blender 5.3 previews, use `make -n turntables` to find the command for one r
 
 Run `tools/check.sh cast poses motion` for changes that affect the rig. In the [character renders](../agents/evidence.md#art), inspect the thumb around the loaded rope and straps against the bent torso. Watch the [release into flight](momentum/decisions.md) for clipping.
 
-If a glove slips, check what moves relative to what. For mesh deformation inspect [paw weights](../../blender/explorer_paws.py). If the whole hand moves off the rope, trace the palm through `explorer_arms.gd`, `explorer_rig.gd` and `tether.gd`.
+If a glove slips, check what moves relative to what. For mesh deformation inspect [skinning weights for the paw](../../blender/explorer_paws.py). If the whole hand moves off the rope, trace the palm through `explorer_arms.gd`, `explorer_rig.gd` and `tether.gd`.
 
 ## Props
 
-Trace the model from its Godot placement back to the generator in `blender/`. Preserve the pivot, scale and Motion UVs. Use `make -n assets` to find the affected generator. Running the full target also rebuilds the rangers, scenery models and lighting. Run `make import` after exporting. Check collision, shadows and occlusion from the approach and the reverse route.
+Trace the model from its Godot placement back to the generator in `blender/`. Preserve the pivot, scale and [`Motion` UV layer](../../README.md#asset-contracts). Its coordinates control surface type and animation weight. Use `make -n assets` to find the affected generator. Running the full target also rebuilds the rangers, scenery models and lighting. Run `make import` after exporting. Check collision, shadows and occlusion from the approach and the reverse route.

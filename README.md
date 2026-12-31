@@ -17,11 +17,11 @@ Run `make sunreach ARGS=--clay` for the same meshes and lighting in clay. Add `-
 
 ## Combat
 
-Hold the grapple and aim together to turn and shoot behind you mid-swing. The center reticle controls the weapon. The separate marker shows your target anchor. Leaves let attacks through. Trunks, branches and platforms stop them.
+Hold the grapple and aim together to turn and shoot behind you mid-swing. The weapon reticle at the center of the screen shows where you aim. A separate marker shows the target anchor for your next cast. Leaves let attacks through. Trunks, branches and platforms stop them.
 
 | Action | Keyboard and mouse | Controller |
 |---|---|---|
-| Fire, tap to cut or hold for a heavy swing | Left mouse | RT |
+| Fire a gun, tap for a light sword strike or hold for a heavy sword strike | Left mouse | RT |
 | Aim or guard | Right mouse | LT |
 | Grapple | F or Mouse 4 | LB |
 | Reload | R | X |
@@ -66,9 +66,9 @@ See [AGENTS.md](AGENTS.md) for code pointers and checks. `make check-tools` runs
 
 Select **Standing jump** or **Fall** and choose **Side** to see the [two-foot jump and 14 m drop](docs/art/standing-jump/decisions.md). **Jumping** and **Falling** pause at the apex and during descent.
 
-Select **Running swing** and **Side** for the rope going taut after a running cast, the low pass and the rising release. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
+Select **Running swing** and **Side** to watch the rope go taut after a running cast. Follow the ranger through the bottom of the swing and watch the release on the upswing. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
 
-Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. **Apex** pauses at frame 37. Step forward to frame 60 for the first plant on the downslope.
+Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. **Apex** pauses at frame 37. Step forward to frame 60 for the first foot contact on the downslope.
 
 Compare **Fast release** and **Apex release** with the **Release** button. **Tree impact**, **Wall jump**, **Hang and shimmy** and **Walk off the edge** also have shortcuts to their key moments. See [weight and momentum](docs/art/momentum/decisions.md) for the contact and timing checks.
 
@@ -96,11 +96,11 @@ Run `tools/check.sh weapons actions crossing reversal transfer recast-fire encou
 
 Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to record the same crossing from the chase and side cameras. Each movie follows a quiet pass with the rifle, laser, sword and simulated controller passes. Every pass steers right for 24 ticks while looking back. Compare the short gold rifle tracers with the continuous blue laser. The recorded passes check the flash and tracer against the visible muzzle and the shot endpoint. The headless check repeats all five without steering and tests a left turn into a trunk.
 
-In Violet Reach, `turn.avi` follows a held swing through reversal and release. Use `return.avi` to check the same cable connection from the swivel side.
+In Violet Reach, `turn.avi` follows a held swing through reversal and release. Use `return.avi` to check the same grapple rope attachment from the swivel side.
 
 The **Landing and second cast** movie (`transfer.avi`) follows a backward volley, a running landing and a reload that the second cast interrupts. Use `regrip.avi` to see the magazine and support hand from the side. The separate `recast-fire` check fires on the first tick after the new cast.
 
-Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and heavy finish. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO round against three live bots.
+Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and final heavy sword strike. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO round against three live bots.
 
 Measure live play with `tools/evidence.py profile NAME`. The `Match overlap` line counts physics ticks with at least two simultaneous attacks during the round. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
 
@@ -108,13 +108,13 @@ Measure live play with `tools/evidence.py profile NAME`. The `Match overlap` lin
 
 The [portrait study](docs/art/ranger-heads/index.html) compares the original heads with the Woodcut and Bristle designs across all five rangers.
 
-Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Step through the rope grip to see each paw close and release.
+Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Check hand placement on the grapple rope as each paw closes and releases.
 
 - `make armory` rebuilds the three weapons, moving parts and harness from `blender/armory.py`. `make combat-sounds` uses NumPy and imageio-ffmpeg to generate the spatial effects. Run `make import` after rebuilding.
-- Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. For canopy props, Motion U selects surface and Blender V is 1 − weight.
+- Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. Canopy props store per-vertex data in a UV layer named `Motion`. U selects the surface type. Blender V stores 1 − animation weight, so V = 0 gives full weight.
 - `make violet-assets` rebuilds the Violet Reach plants, leaf and mist maps and distant trees from `blender/violet.py`. Run `make import` afterward. Four giant trunks carry ten climbable stems. The arena builds the solid wood and collision surfaces together in Godot. The 14 landings and 24 main anchor hints are specified in `game/scripts/violet.gd`.
 - `make sunreach-assets` builds the tree, study curves, distant crowns and material maps with Blender. Run `make import` afterward. The 191.69 × 175.97 × 181.91 m timber envelope includes the roots and fine shoots. The exported Heartwood triangles provide the playable surface. The 16 reference footholds and 82 assisted anchor hints in `game/scripts/sunreach.gd` project onto that surface. The branching and root forms draw on [SCATTER](https://www.woodlandtrust.org.uk/about-us/what-we-do/research-and-evidence/scatter-project/), including [laser scans](https://zenodo.org/records/11658042) and [field footage](https://zenodo.org/records/12537511).
-- `make sunreach-pair` replays identical inputs in cel and clay and verifies the flight, chase camera, wind, sun, tether and ranger pose before saving the second frame. The 4K files go in `build/evidence/sunreach-pair/`. To change the output size or sample another swing frame use `ARGS="--size=1920x1080 --frame=399"`. `make sunreach-sheet` uses Blender and `rsvg-convert` to create an A1 production sheet under `build/evidence/sunreach-model/`. `make sunreach-silhouettes` renders eight bare views at 45° intervals.
+- `make sunreach-pair` replays identical inputs in cel and clay and verifies the flight, chase camera, wind, sun, grapple rope and ranger pose before saving the second frame. The 4K files go in `build/evidence/sunreach-pair/`. To change the output size or sample another swing frame use `ARGS="--size=1920x1080 --frame=399"`. `make sunreach-sheet` uses Blender and `rsvg-convert` to create an A1 production sheet under `build/evidence/sunreach-model/`. `make sunreach-silhouettes` renders eight bare views at 45° intervals.
 - The scan assets in `game/assets/forest/reach/` are adapted from [Poly Haven under CC0](https://polyhaven.com/license). `sections.tres` stores 72 radial samples across each of 64 cross sections of [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) in the red and green channels. The four surfaces in `reach_forks.res` are a leader from [Tree Small 02](https://polyhaven.com/a/tree_small_02), a broken stub from Dead Tree Trunk 02 and two reductions of [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01). Long spurs keep the denser mesh. Each surface has a matching list of bud positions for foliage. [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) supplies the color, normal and packed surface maps. These assets ship locally and are independent of the plant generator.
 - Use `make sky` for EXRs, `make surfaces` for the atlas or `make lighting` for both. `make explorers` generates wear before packing surfaces. Run `make import` after asset changes. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
 - `make soundtrack` needs NumPy and `imageio-ffmpeg`.

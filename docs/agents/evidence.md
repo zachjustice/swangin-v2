@@ -4,9 +4,9 @@ Run commands from the repo root. Each new capture needs a unique name under `bui
 
 ## Motion
 
-Use `tools/evidence.py` for both measurements and replay. It checks drill coverage and capture settings before calling the [bundled tools](../../tools/vendor/animation/). For replay it also checks frame offsets. No installed skill is required.
+Use `tools/evidence.py` for both measurements and replay. It checks the capture settings and verifies that the recordings cover the requested scripted actions (drills) before calling the [bundled tools](../../tools/vendor/animation/). For replay it also checks frame offsets. No installed skill is required.
 
-Choose a drill with `tools/evidence.py drills`. Before editing, save a trace (movement and camera data for each simulation tick) and the views needed to judge the change. This running jump example uses chase to judge the move in play and side to inspect the leg exchange. Omit `--drill stride` to capture all drills.
+Choose a drill with `tools/evidence.py drills`. Before editing, save a trace and record the views needed to judge the change. The trace logs movement and camera data at each physics tick. The animation viewer shows one pose per tick, starting at frame 0001 for tick 0. This running jump example uses chase to judge the move in play and side to inspect the leg exchange. Omit `--drill stride` to capture all drills.
 
 ```sh
 tools/evidence.py trace base --drill stride
@@ -22,13 +22,13 @@ tools/evidence.py record new-chase --before chase
 tools/evidence.py record new-side --before side
 ```
 
-Missing drills or unexpected changes in movement, grip, actions or camera settings fail the comparison. To compare saved runs, use `tools/evidence.py scan base next --out build/stride.json`. Use `--observe` only when capturing a baseline that already fails.
+Missing drills or unexpected changes in movement, grip, actions or camera settings fail the comparison. To compare saved runs, use `tools/evidence.py scan base next --out build/stride.json`. Use `--observe` only when recording a reference before the change if the original version already fails.
 
 For an intentional measurement change, specify when and by how much. Repeat the original `trace` with a fresh name and omit `--before`. For a field of view change, append `--allow fov` to both `scan` and `packet`. Compare the `fov` columns in both `run.csv` files against the target. An allowed field can change by any amount or stay unchanged. Once the trace passes, repeat the original recordings with fresh names and omit `--before`.
 
 Capture assertions and input checks still apply with `--allow`. If you change the input scripts, record both versions with the same scripts.
 
-Use `frames` for four consecutive frames or `packet` for synchronized playback. Each `--take` names a version and lists its recordings in camera order.
+Use `frames` for four consecutive frames. Use `packet` to build a synchronized comparison. Each take groups the camera recordings for one version. After each `--take`, give the version name and list its recordings in the same camera order.
 
 ```sh
 tools/evidence.py frames new-chase stride 34
@@ -36,9 +36,9 @@ tools/evidence.py packet jump --drill stride --focus 36 --take Original chase si
 tools/evidence.py brief jump
 ```
 
-- Start with the cached summary from `brief`. Older recordings may lack input details. If you edit markers or limits in `takes.json`, run `tools/evidence.py brief jump --refresh --no-sheets`.
+- Start with the cached comparison summary from `brief`. Older recordings may lack input details. If you edit markers or limits in `takes.json`, run `tools/evidence.py brief jump --refresh --no-sheets`.
 - Watch at normal speed. Check where the force enters, how the rest of the body follows and when the player can redirect the move. Step through contact and the transition out. A wrist trace alone cannot establish finger contact.
-- Tick 0 appears as frame 0001 in the player. Tick 36 is the [default jump's Apex marker](../art/jump/decisions.md). If the arc changes, find where `v_y` crosses zero from above in the new trace. Check the time to apex and the leg exchange there. If defaults move, revisit the [viewer marker](../../tools/animations.gd), [viewer test](../../tests/animation_viewer.gd) and [pose checks](../../tests/motion_poses.gd).
+- Physics tick 36 appears as viewer frame 0037 at the [default jump's Apex marker](../art/jump/decisions.md). If the arc changes, find where `v_y` crosses zero from above in the new trace. Check the time to apex and the leg exchange there. If defaults move, revisit the [viewer marker](../../tools/animations.gd), [viewer test](../../tests/animation_viewer.gd) and [pose checks](../../tests/motion_poses.gd).
 - Movies require FFmpeg or imageio-ffmpeg. For side-by-side image sheets, use Python with Pillow 10.1+ and omit `--no-sheets`. Sheets use the first camera in each take.
 
 ## Art

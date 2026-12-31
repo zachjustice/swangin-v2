@@ -2,13 +2,13 @@
 
 [Original jump study](jump.mp4) · [Original pose sheet](poses.jpg) · [Sprint and swing decisions](../grapple/arc/decisions.md)
 
-Tap **Space** or **A** at 12 m/s for a 3.25 m rise and 9 m of travel in 0.75 seconds on level ground. The original study shows the longer arc. The new jump keeps the single airborne step from take C. The foot pushing off falls behind the hips, then comes through to land. The first high knee sweeps down and back. The legs change places once, with enough room between the boots to see which one passes underneath.
+Tap **Space** or **A** at 12 m/s for a 3.25 m rise and 9 m of travel in 0.75 seconds on level ground. The original study shows the longer arc. As in take C, the legs switch places once in midair. The foot pushing off falls behind the hips, then comes through to land. The first high knee sweeps down and back. Leave enough space between the boots to see which one passes underneath.
 
 In **Settings → Movement & paths**, **Jump Height** adjusts the peak from 2 to 4 m in quarter metres. **Jump Distance** adjusts level travel from 8 to 14 m in half metres. The settings apply at takeoff. A full-speed jump caps the steering target at running speed through the arc. Higher **Air Speed** settings take effect again when the arc ends. Holding jump engages the air brake, and steering, extra momentum and slopes can change where you land. A standing jump uses the original impulse.
 
 ## Play it in Godot
 
-Run `make animations`, select **Running jump** and choose **Side**. Space pauses and the arrow keys step one frame. Toggle **Arena** to check the boots against the fork. The drill holds W from tick 0, taps Space at tick 14 and lets go of W at tick 85. The right boot pushes off at 12 m/s.
+Run `make animations`, select **Running jump** and choose **Side**. Space pauses and the arrow keys step one frame. Toggle **Arena** to check the boots against the fork. The scripted action holds W from physics tick 0, taps Space at tick 14 and lets go of W at tick 85. The right boot pushes off at 12 m/s.
 
 | Viewer frame | What to watch |
 | --- | --- |
