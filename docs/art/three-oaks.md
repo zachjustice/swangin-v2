@@ -20,6 +20,6 @@ In [the leaf shader](../../game/shaders/forest_leaves.gdshader), vertex alpha co
 
 [forest_tree.gd](../../game/scripts/forest_tree.gd) builds both anchors and collision from the branch surfaces in `forest_sweep.gd`. Even with a fixed seed, changing leaf counts in `_bouquet` shifts later random draws and can move colliders. For a visual fix, resize or reorient leaf cards while preserving the random sequence. Give new decoration its own random stream if it would affect playable geometry.
 
-Match deck order in `forest_tree.gd` and `grove.gd`. Keep decks and trusses out of Heartwood shape 0. Use `tools/check.sh swing` for fork landings. Select other relevant cases from `tools/check.sh grove boughs decks traverse homebound view sightlines`.
+Keep deck order consistent between `forest_tree.gd` and `grove.gd`. Keep decks and trusses out of Heartwood shape 0. Use `tools/check.sh swing` for fork landings. Select other relevant cases from `tools/check.sh grove boughs decks traverse homebound view sightlines`.
 
 If [live frame times](../agents/evidence.md#performance) regress, isolate one cost at a time. Look for overlapping leaf cards, extra shadow casters or distant geometry that could use a coarser mesh in `forest_mesh.gd`. Use [render_cost.gd](../../tests/render_cost.gd) for diagnosis and repeat the live profile to confirm the fix.
