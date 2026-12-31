@@ -2,15 +2,17 @@
 
 One player and three bots fight through the canopy. A ranger can swing past a rival, turn and shoot backward, land running, start a reload and abandon it instantly for the next grip. Preserve the speed, steering and weight of that crossing throughout combat.
 
-The two design rounds establish the rules below. Weapon names, individual weapon stats, timings, secondary bindings and edge cases are initial design choices for playtesting. These requirements describe intended behavior. They supersede the instant collision KO and opponent lock-on rules for armed Arena matches.
+The two design rounds establish the rules below. Weapon names, individual weapon stats, timings, secondary bindings and edge cases are initial design choices for playtesting. These requirements describe intended behavior. They supersede the instant collision KO and opponent lock-on rules for armed Arena rounds.
 
-## Match and survival
+<a id="match-and-survival"></a>
+
+## Round and survival
 
 - Spawn every ranger with 100 HP, both rifles, a sword and the automatic rifle drawn. **No health regeneration or healing during a life.** Respawn restores health, ammunition and energy. Ammo pickups are a future feature.
 - At zero HP release the grapple, stop attacks, cancel pending actions and award exactly one KO. The final damaging opponent gets the KO. Resolve same-step hits in contact-time order, breaking exact ties by stable attacker ID. Ignore further damage to a defeated ranger. Credit falls to the last opponent to damage the victim within five seconds. Otherwise record an uncredited death. Other opponents who dealt at least 20 damage in the last ten seconds earn an assist.
 - First to 20 KOs wins by default. Offer 5, 10, 20, 100 and unlimited play. Track KOs, deaths, assists, actual HP removed, current streak and best streak. Reset current streak on death.
-- Respawn after three seconds at a safe available spawn, favoring distance and cover. Show two seconds of protection with a subtle outline. Starting an attack ends protection before resolving damage. A protected collision bounces both rangers harmlessly.
-- Preserve the faster ranger's existing speed advantage requirement of more than 0.5 m/s for a damaging ram. Use the faster ranger's speed at contact. Below 10 m/s deal zero, then interpolate between the values below. Cap at 90. Resolve once per contact and require separation before another ram. Keep collision deflection. Weapon kills never slow the attacker.
+- Respawn after three seconds at a safe available spawn, favoring distance and cover. Show the two-second spawn shield with a subtle outline. Starting an attack ends the spawn shield before resolving damage. If either ranger has a spawn shield, the collision bounces both rangers harmlessly.
+- Preserve the faster ranger's existing speed advantage requirement of more than 0.5 m/s for a damaging ram. Use the faster ranger's speed at contact. Below 10 m/s deal zero, then interpolate between the values below. Cap at 90. Resolve once per contact and require separation before another ram. Keep collision deflection. Earning a KO with a weapon never slows the attacker.
 
 | Speed (m/s) | 10 | 20 | 30 | 40+ |
 |---|---:|---:|---:|---:|
@@ -24,7 +26,7 @@ The two design rounds establish the rules below. Weapon names, individual weapon
 | Laser rifle | Precise sustained tracking | 50 torso damage/s, 4 seconds of continuous fire on a full charge |
 | Sword | Close passes and ambushes | 2.5 m maximum reach, 40 damage per light strike, 70 per heavy strike |
 
-Both rifles use instant hit detection. Follow the animated skeleton with head, torso, arm and leg hitboxes. Apply 2×, 1×, 0.8× and 0.8× respectively to gun damage. Resolve the first surface hit once. Retain fractional damage. Sword and ram damage are fixed. At full health, uninterrupted torso hits kill on rifle shot 17, 1.6 seconds after the first shot, or after 2 seconds of laser contact.
+Both rifles use instant hit detection. Follow the animated skeleton with head, torso, arm and leg hitboxes. Apply 2×, 1×, 0.8× and 0.8× respectively to gun damage. Resolve the first surface hit once. Retain fractional damage. Sword and ram damage are fixed. Against a ranger at full health, uninterrupted torso hits earn a KO on rifle shot 17, 1.6 seconds after the first shot, or after 2 seconds of laser contact.
 
 ### Automatic rifle
 
@@ -37,12 +39,12 @@ Both rifles use instant hit detection. Follow the animated skeleton with head, t
 ### Laser rifle
 
 - Hold fire for an immediate continuous beam. Drain 25% charge per second even on misses. Recompute contact every simulation step and apply damage only for actual contact time. Stop on release, depletion, switch or death. Never apply recoil, aim drift, camera kick or spread.
-- After 1 second without firing, restore 25% per second, including while moving, airborne, grappling or holstered. Partial charges can fire immediately. Completely draining the cell locks firing until full, taking 5 seconds including the delay. Require a new trigger press after lockout. Switching preserves charge and cooldown.
+- After 1 second without firing, recharge the laser at 25% per second, including while moving, airborne, grappling or holstered. Partial charges can fire immediately. Completely draining the cell locks firing until full, taking 5 seconds including the delay. Require a new trigger press after lockout. Switching preserves charge and cooldown.
 - Show a bright narrow core, soft halo, moving contact spot and brief scorch on solid surfaces. Animate vents and charge indicators. Use distinct startup, sustained loop, low charge, shutdown and ready sounds. Keep the target visible through the effect.
 
 ### Sword
 
-- Tap attack for alternating diagonal cuts. Each cut has 0.12 s windup, 0.14 s active and 0.24 s recovery. Hold for 0.35 s to commit to an overhead heavy cut with 0.2 s active and 0.45 s recovery. Begin the ready pose on press. Releasing before the threshold starts the light cut. Show a clear shoulder lift before the heavy blow.
+- Tap attack for alternating diagonal cuts. Each cut has 0.12 s windup, 0.14 s active and 0.24 s of attack recovery. Hold for 0.35 s to commit to an overhead heavy cut with 0.2 s active and 0.45 s of attack recovery. Begin the ready pose on press. Releasing before the threshold starts the light cut. Show a clear shoulder lift before the heavy blow.
 - Sweep the blade between poses, including travel during fast swings. Hit each opponent at most once per strike. End the damaging sweep on solid cover. A miss carries through naturally. A hit produces a short blade check and directional victim reaction.
 - Hold guard between attacks to block sword hits in a 120° forward arc. Rear hits, rounds, beams and rams bypass guard. Allow attacks and guard in the air and on a grapple. Preserve travel velocity, with no automatic lunge or snap to target.
 
@@ -84,7 +86,7 @@ Both rifles use instant hit detection. Follow the animated skeleton with head, t
 
 1. Record the same crossing without attacking and then attacking with each weapon in daylight. Compare route, speed, steering, hand contact and readability at gameplay speed. Demonstrate shooting backward while attached to a different target, on mouse and controller.
 2. Start at 7 loaded and 10 reserve. Interrupt each reload phase by jumping, casting, stepping off a deck and switching. Verify 7/10 every time and no automatic resume. Finish while sprinting and verify 17/0. Repeat from empty and test the final frame.
-3. Verify rifle kill timing, shot count, recoil recovery and head and limb hits. Track a moving target with the laser at 30, 60 and 120 FPS. Verify equal damage over equal contact, zero kick, four-second depletion and five-second recovery even through swaps.
+3. Verify rifle KO timing, shot count, recoil recovery and head and limb hits. Track a moving target with the laser at 30, 60 and 120 FPS. Verify equal damage over equal contact, zero kick, four-second depletion and five-second laser recharge even through swaps.
 4. Repeat each attack through leaves, then through a branch, trunk and platform. Check a camera peeking over cover and a muzzle touching a wall. Verify no damage behind solid cover. Cross a target at 40 m/s with the sword and verify one hit per strike.
-5. Verify no healing after a minute without damage. Check protected spawns, ram thresholds, assists, falls, simultaneous lethal hits, streak reset, respawn inventory and victory at the configured target.
-6. Review close and chase views of shots, reloads, sword contact, flinches and deaths. Run a full four-ranger match with overlapping effects and verify 60 FPS on the project's gameplay benchmark setup.
+5. Verify no healing after a minute without damage. Check spawn shields, ram thresholds, assists, falls, simultaneous lethal hits, streak reset, respawn inventory and victory at the configured target.
+6. Review close and chase views of shots, reloads, sword contact, flinches and deaths. Run a full four-ranger round with overlapping effects and verify 60 FPS on the project's gameplay benchmark setup.
