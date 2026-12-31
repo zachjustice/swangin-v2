@@ -33,7 +33,7 @@ func _observe(f: int):
 		514: _check(not hero.hooked,"early high cast")
 		515:
 			_check(hero.hooked and run.quick_hook and run.quick_key==KEY_F,"missed the high cast at tick 515")
-			held_anchor = hero.anchor
+			held_pivot = hero.swing_pivot
 		585: _check(first_wall>515,"missed the trunk in the first 70 ticks of the hooked turn")
 	if not failed and f>=488:
 		var expected := Basis(Vector3.UP,run._heading()).x if f<504 else Vector3.ZERO
@@ -46,7 +46,7 @@ func _observe(f: int):
 		var yaw := cam.rotation.y-cam._lead_angle
 		_check(absf(angle_difference(yaw,target_yaw))<.0001,"one pixel of immediate manual aim")
 	if f>=515:
-		_check(hero.hooked and hero.anchor==held_anchor,"lost the high grip at %d"%f)
+		_check(hero.hooked and hero.swing_pivot==held_pivot,"lost the high anchor at %d"%f)
 		_check(cam.hero_visible and cam.is_position_in_frustum(hero.chest())
 				and world.session._view_ray(cam.position,hero.chest()).is_empty(),"lost the climber at %d"%f)
 		_check(cam.position.distance_to(last_eye)<1.1 and previous_turn.angle_to(cam.quaternion)<deg_to_rad(6.)

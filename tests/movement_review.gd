@@ -118,23 +118,23 @@ func _swing():
 			continue
 		_check(not hero.dead and hero.hooked==(frame<145),"Unexpected swing state at %d"%frame)
 		if frame==12:
-			first = hero.anchor
+			first = hero.swing_pivot
 		if frame==90:
-			_check(hero.anchor.distance_to(first)>4.,"Missed the transfer")
+			_check(hero.swing_pivot.distance_to(first)>4.,"Missed the transfer")
 		_capture("swing-%03d"%frame)
 
 
 func _flight():
 	var current := world.trace
 	_check(hero.grounded and world.session.can_grapple and not current.visible,
-			"Hovering a grip on the deck should leave the flight path hidden")
+			"Hovering over an anchor on the deck should leave the flight path hidden")
 	_capture("hover-deck")
-	var grip := world.session.aim_point
+	var target_anchor := world.session.target_anchor
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await _ticks(62)
-	_check(hero.hooked and grip.distance_to(hero.anchor)<.01,"Launch at the displayed grip")
-	_check(current.visible and current.segment_count>0 and world.session.grip_available(),
-			"Keep the current swing visible with another grip in reach")
+	_check(hero.hooked and target_anchor.distance_to(hero.swing_pivot)<.01,"Launch at the displayed target anchor")
+	_check(current.visible and current.segment_count>0 and world.session.target_anchor_available(),
+			"Keep the current swing visible with another anchor in reach")
 	_capture("hover-swing")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await _ticks(8)
@@ -207,11 +207,11 @@ func _impact(landing: bool):
 	hero.spawn(Vector3(0,9,10) if landing else Vector3(1,8,0))
 	hero.rotation.y = yaw
 	hero.protection = .0
-	var grip := world.session._ray(hero.chest(),Vector3(0,21,0) if landing else Vector3(-14,19,4))
-	_check(not grip.is_empty(),"No overhead branch for "+label)
-	if grip.is_empty():
+	var hit := world.session._ray(hero.chest(),Vector3(0,21,0) if landing else Vector3(-14,19,4))
+	_check(not hit.is_empty(),"No overhead branch for "+label)
+	if hit.is_empty():
 		return
-	hero.launch_hook(grip.position)
+	hero.launch_hook(hit.position)
 	hero.reel(5.)
 	hero.velocity = Vector3(0,0,-14) if landing else Vector3(-17,6,0)
 	world.camera.start(false)

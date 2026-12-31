@@ -111,12 +111,12 @@ func check_canopy(grove: Grove, state: PhysicsDirectSpaceState3D):
 		var support := state.intersect_ray(PhysicsRayQueryParameters3D.create(
 				point-Vector3.UP*.14,point+Vector3.UP*.14,1))
 		expect(support and support.position.distance_to(point)<.015 and support.shape==0
-				and support.collider.has_meta(&"bark"),"Bark at grip %d"%i)
+				and support.collider.has_meta(&"bark"),"Bark at anchor %d"%i)
 
 	var climber := Climber.new()
 	root.add_child(climber)
 	for route in [[0,3,2,70],[1,16,2,68],[4,3,2,70],[5,16,2,70],[2,3,0,58],[3,16,1,80]]:
-		var grip := grove.anchors[route[1]]
+		var target_anchor := grove.anchors[route[1]]
 		var shelf: Vector3 = Grove.STATIONS[route[2]]
 		var release: int = route[3]
 		climber.spawn(Grove.STATIONS[route[0]])
@@ -124,10 +124,10 @@ func check_canopy(grove: Grove, state: PhysicsDirectSpaceState3D):
 			climber.step(1./60.,Vector3.ZERO,false,Vector3.ZERO,.0)
 		var eye := climber.chest()
 		var hit := state.intersect_ray(PhysicsRayQueryParameters3D.create(
-				eye,grip+eye.direction_to(grip)*.14,1))
-		expect(hit and hit.position.distance_to(grip)<.8 and hit.shape==0
-				and hit.collider.has_meta(&"bark"),"Reach grip %d from start %d"%[route[1],route[0]])
-		climber.launch_hook(grip)
+				eye,target_anchor+eye.direction_to(target_anchor)*.14,1))
+		expect(hit and hit.position.distance_to(target_anchor)<.8 and hit.shape==0
+				and hit.collider.has_meta(&"bark"),"Reach anchor %d from start %d"%[route[1],route[0]])
+		climber.launch_hook(target_anchor)
 		for tick in 200:
 			if tick==release:
 				climber.let_go()

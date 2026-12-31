@@ -29,8 +29,11 @@ var player: Actor
 var actors: Array[Actor] = []
 var kills := 0
 var bot_random := RandomNumberGenerator.new()
-var aim_point := Vector3.ZERO
+var grapple_aim_point := Vector3.ZERO
 var can_grapple := false
+var target_anchor: Vector3:
+	get:
+		return grapple_aim_point if can_grapple else Vector3.INF
 var aiming_orb := false
 
 var _arena
@@ -170,19 +173,19 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 func _update_aim() -> void:
 	var view := _camera.get_camera_transform()
 	var end := view.origin - view.basis.z * (Actor.MAX_ROPE + 15.0)
-	_free_grip(_ray(view.origin,end),end)
+	_aim_at_surface(_ray(view.origin,end),end)
 
 
-func _free_grip(hit: Dictionary, end: Vector3) -> void:
-	aim_point = hit.get("position", end)
+func _aim_at_surface(hit: Dictionary, end: Vector3) -> void:
+	grapple_aim_point = hit.get("position", end)
 	can_grapple = (
 		not player.dead
 		and not hit.is_empty()
-		and player.chest().distance_to(aim_point) <= Actor.MAX_ROPE
+		and player.chest().distance_to(grapple_aim_point) <= Actor.MAX_ROPE
 	)
 	if can_grapple:
-		var blocker := _ray(player.chest(), aim_point)
-		can_grapple = blocker.is_empty() or blocker.position.distance_to(aim_point) < 0.4
+		var blocker := _ray(player.chest(), grapple_aim_point)
+		can_grapple = blocker.is_empty() or blocker.position.distance_to(grapple_aim_point) < 0.4
 	aiming_orb = can_grapple and hit.collider.is_in_group("orb")
 
 
@@ -203,7 +206,7 @@ func _control(delta: float) -> void:
 	if not _hook_held:
 		player.hooked = false
 	elif not player.hooked and can_grapple:
-		player.launch_hook(aim_point)
+		player.launch_hook(target_anchor)
 		if aiming_orb:
 			_cycle_sky()
 	player.reel(_wheel)

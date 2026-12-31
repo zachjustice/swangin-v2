@@ -84,7 +84,7 @@ func play():
 	var finish := 0
 	var last_eye: Vector3 = world.camera.position
 	var saw_pause := false
-	var first_grip := Vector3.INF
+	var first_anchor := Vector3.INF
 	run.scored.connect(func(w,_v,_at):
 		hits+=int(w==0)
 		knockouts+=int(w>=0))
@@ -113,12 +113,12 @@ func play():
 		match f:
 			160:
 				expect(run.state==Duel.ACTIVE,"Menu did not launch the arena")
-				expect(run.can_grapple and run.aiming_grip>=0,"No bark grip on the starting view")
+				expect(run.can_grapple and run.target_anchor_index>=0,"No bark anchor on the starting view")
 			170:
 				expect(p.hooked and world.arena.phase==0,"First cast missed or changed daylight early")
-				first_grip = p.anchor
+				first_anchor = p.current_anchor()
 			255:
-				expect(p.hooked and p.anchor.distance_to(first_grip)>15. and p.velocity.z< -10.,
+				expect(p.hooked and p.current_anchor().distance_to(first_anchor)>15. and p.velocity.z< -10.,
 						"The midair transfer missed or stalled the crossing")
 			296:
 				expect(p.position.z< -3. and world.arena.phase==1,"The crossing missed sunset")
@@ -126,7 +126,7 @@ func play():
 				expect(p.grounded and hits==1 and p.position.z< -20.,"Failed to land the east porch strike")
 			500:
 				if demo:
-					expect(p.hooked and p.velocity.z>5.,"Missed the return grip")
+					expect(p.hooked and p.velocity.z>5.,"Missed the return anchor")
 		if run.state==Duel.WON:
 			finish += 1
 			if finish>=68:

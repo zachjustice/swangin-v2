@@ -6,7 +6,7 @@ const PERCHES := [
 	Vector3(-25, 27, 34), Vector3(-23, 31, -39), Vector3(8, 39, 2.5), Vector3(-6, 41, 5),
 	Vector3(-12, 35, 16), Vector3(-36, 26, -3), Vector3(-54, 40, -7), Vector3(-26, 66, 20)
 ]
-const GRIPS := [
+const ANCHOR_HINTS := [
 	Vector3(0, 19, 13.6), Vector3(0, 19, -12.55), Vector3(0, 19, -36), Vector3(0, 23, 34),
 	Vector3(-15, 26, -53), Vector3(-23, 24, -43), Vector3(-37, 34, -29), Vector3(-29, 34, -26),
 	Vector3(-9.3, 25, 12), Vector3(-6, 27, 26), Vector3(10, 20.6, 17), Vector3(18, 30, 18),
@@ -62,9 +62,9 @@ func _ready():
 		var floor_hit := bark.intersect_segment(perch,perch-Vector3.UP*11.)
 		assert(floor_hit, "Missing foothold "+str(perch))
 		spawn_points.append(floor_hit.position)
-	for grip: Vector3 in GRIPS:
-		var underside := bark.intersect_segment(grip-Vector3.UP*5.6,grip+Vector3.UP*.25)
-		assert(underside, "Missing handhold "+str(grip))
+	for hint: Vector3 in ANCHOR_HINTS:
+		var underside := bark.intersect_segment(hint-Vector3.UP*5.6,hint+Vector3.UP*.25)
+		assert(underside, "Missing anchor below hint "+str(hint))
 		if underside:
 			anchors.append(underside.position)
 	_dress(tree)

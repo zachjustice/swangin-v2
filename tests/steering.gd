@@ -160,14 +160,14 @@ func swing():
 	controls.key(KEY_ALT,true)
 	controls.press(KEY_W)
 	await ticks(40)
-	var anchor := hero.anchor
+	var anchor := hero.swing_pivot
 	var prior := hero.velocity
 	expect(hero.hooked and hero._steer==Vector3.ZERO,"swing forward with no direction held")
 	controls.move(Vector2(PI*.5,.0)/PIXEL)
 	await ticks(1)
 	expect(hero.velocity.x>prior.x+.6 and hero.velocity.z< -6.,"a flick starts a turn without snapping")
 	await ticks(14)
-	expect(hero.velocity.x>7. and hero.anchor==anchor,"turn right without recasting")
+	expect(hero.velocity.x>7. and hero.swing_pivot==anchor,"turn right without recasting")
 	expect(is_zero_approx(hero.swing_turn) and hero.chest().distance_to(anchor)<hero.rope_length+.02,
 			"finish the turn within the rope constraint")
 	controls.key(KEY_ALT,false)
@@ -215,7 +215,7 @@ func straight_cast():
 			clear = clear and hero.hooked and not hero.get_slide_collision_count()
 		var travel := hero.chest()-start_at
 		var side := ahead.cross(Vector3.UP)
-		expect(absf((hero.anchor-start_at).dot(side))>2.,"off-axis grip on blue")
+		expect(absf((hero.swing_pivot-start_at).dot(side))>2.,"off-axis anchor on blue")
 		expect(clear and travel.dot(ahead)>21.,"stay clear through the full arc")
 		if speed>hero.run_speed:
 			expect(absf(travel.dot(side))<3.8,"resist the side pull at %d m/s"%speed)
@@ -277,7 +277,7 @@ func camera_modes():
 		controls.key(KEY_ALT,true)
 		await ticks(38)
 		controls.key(KEY_W,false)
-		var anchor := hero.anchor
+		var anchor := hero.swing_pivot
 		var heading := lens.yaw
 		controls.key(KEY_C,true)
 		await ticks(4)
@@ -288,7 +288,7 @@ func camera_modes():
 		controls.key(KEY_1+i,false)
 		await ticks(2)
 		expect(world.book.swing_view==i and lens.swing_view==i,"switch live view %d"%(i+1))
-		expect(not run.recentering and is_equal_approx(heading,lens.yaw) and hero.anchor==anchor,
+		expect(not run.recentering and is_equal_approx(heading,lens.yaw) and hero.swing_pivot==anchor,
 				"view change leaves the aim and rope alone")
 		for tick in 22:
 			controls.move(Vector2(-.047/PIXEL,.0))
@@ -351,7 +351,7 @@ func arsenal():
 	controls.mouse(MOUSE_BUTTON_LEFT,true)
 	controls.key(KEY_G,true)
 	await ticks(2)
-	expect(hero.hooked and hero.kit.loaded==29,"rebound fire and grip work together")
+	expect(hero.hooked and hero.kit.loaded==29,"rebound fire and grapple work together")
 	controls.key(KEY_G,false)
 	controls.mouse(MOUSE_BUTTON_LEFT,false)
 	keys.reset()
@@ -398,11 +398,11 @@ func arsenal():
 	controls.mouse(MOUSE_BUTTON_LEFT,true)
 	controls.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(26)
-	var anchor := hero.anchor
+	var anchor := hero.swing_pivot
 	var yaw := hero.rotation.y
 	controls.move(Vector2(PI/PIXEL,.0))
 	await ticks(1)
-	expect(absf(angle_difference(lens.yaw,yaw))>3. and hero.hooked and hero.anchor==anchor and
+	expect(absf(angle_difference(lens.yaw,yaw))>3. and hero.hooked and hero.swing_pivot==anchor and
 			hero.kit.firing and hero.kit.aiming and is_zero_approx(hero.swing_turn),
 			"mouse can turn to fire behind without steering off the line")
 	controls.mouse(MOUSE_BUTTON_LEFT,false)

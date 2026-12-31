@@ -149,8 +149,8 @@ func _process(_dt):
 
 func _draw_cable():
 	var hand: Vector3 = rig.hand
-	pin.position = hand.lerp(actor.anchor, minf(hook_time / FLIGHT, 1))
-	var slack := maxf(0.0, actor.rope_length - hand.distance_to(actor.anchor))
+	pin.position = hand.lerp(actor.swing_pivot, minf(hook_time / FLIGHT, 1))
+	var slack := maxf(0.0, actor.rope_length - hand.distance_to(actor.swing_pivot))
 	var sag := Vector3.DOWN * minf(slack * 0.32, 2.2)
 	var line: ImmediateMesh = rope.mesh
 	line.clear_surfaces()

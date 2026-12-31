@@ -6,7 +6,7 @@ const MAX_BENDS := 64
 var points := PackedVector3Array()
 var fixed := .0
 var surface: TriangleMesh
-var anchor: Vector3
+var swing_pivot: Vector3
 var length: float
 var take_up: float
 
@@ -21,8 +21,8 @@ func inherit_path(other):
 	fixed = other.fixed
 
 
-func grip(anchor: Vector3) -> Vector3:
-	return points[0] if points.size() else anchor
+func current_anchor(pivot: Vector3) -> Vector3:
+	return points[0] if points.size() else pivot
 
 
 static func _hit(wood: TriangleMesh, from: Vector3, to: Vector3) -> Dictionary:
@@ -32,23 +32,23 @@ static func _hit(wood: TriangleMesh, from: Vector3, to: Vector3) -> Dictionary:
 	return wood.intersect_segment(from,to-span.normalized()*WIDTH)
 
 
-static func _edge(wood: TriangleMesh, anchor: Vector3, free: Vector3, blocked: Vector3, hit: Dictionary) -> Vector3:
+static func _edge(wood: TriangleMesh, swing_pivot: Vector3, free: Vector3, blocked: Vector3, hit: Dictionary) -> Vector3:
 	for i in 8:
 		var middle := (free+blocked)*.5
-		var contact := _hit(wood,middle,anchor)
+		var contact := _hit(wood,middle,swing_pivot)
 		if contact:
 			hit = contact
 			blocked = middle
 		else:
 			free = middle
-	var contact := Geometry3D.get_closest_point_to_segment(hit.position,anchor,free)
+	var contact := Geometry3D.get_closest_point_to_segment(hit.position,swing_pivot,free)
 	var offset: Vector3 = hit.normal*WIDTH*1.6
 	var pivot: Vector3 = hit.position+offset
 	for i in 6:
-		if not _hit(wood,pivot,anchor):
+		if not _hit(wood,pivot,swing_pivot):
 			if offset.dot(free-blocked)<.0 and _hit(wood,free,pivot):
 				var other: Vector3 = hit.position-offset
-				if not _hit(wood,free,other) and not _hit(wood,other,anchor):
+				if not _hit(wood,free,other) and not _hit(wood,other,swing_pivot):
 					return other
 			return pivot
 		pivot = pivot.lerp(contact,.5)
@@ -57,7 +57,7 @@ static func _edge(wood: TriangleMesh, anchor: Vector3, free: Vector3, blocked: V
 
 func _shift(point: Vector3, delta: float):
 	fixed = maxf(.0,fixed+delta)
-	anchor = point
+	swing_pivot = point
 	length = clampf(length-delta,.12,Actor.MAX_ROPE-fixed)
 	if take_up>.0:
 		take_up = maxf(.0,take_up-delta)
@@ -67,31 +67,31 @@ func _unwind(from: Vector3):
 	while points.size() and not _hit(surface,from,points[-1]):
 		var next := points[-1]
 		points.resize(points.size()-1)
-		_shift(next,-anchor.distance_to(next))
+		_shift(next,-swing_pivot.distance_to(next))
 
 
 func guide(actor: Actor, previous: Vector3):
-	advance(previous,actor.chest(),actor.anchor,actor.rope_length,actor._take_up)
-	actor.anchor = anchor
+	advance(previous,actor.chest(),actor.swing_pivot,actor.rope_length,actor._take_up)
+	actor.swing_pivot = swing_pivot
 	actor.rope_length = length
 	actor._take_up = take_up
 
 
 func advance(previous: Vector3, chest: Vector3, end: Vector3, span: float, slack_length: float):
-	anchor = end
+	swing_pivot = end
 	length = span
 	take_up = slack_length
 	_unwind(chest)
 	for i in 5:
-		var hit := _hit(surface,chest,anchor)
+		var hit := _hit(surface,chest,swing_pivot)
 		if not hit or points.size()>=MAX_BENDS:
 			break
-		var pivot := _edge(surface,anchor,previous,chest,hit)
+		var pivot := _edge(surface,swing_pivot,previous,chest,hit)
 		_unwind(pivot)
-		var paid := anchor.distance_to(pivot)
+		var paid := swing_pivot.distance_to(pivot)
 		if paid<WIDTH or paid+fixed>Actor.MAX_ROPE-.15:
 			break
-		points.append(anchor)
+		points.append(swing_pivot)
 		_shift(pivot,paid)
 	if points.size():
 		length = minf(length,Actor.MAX_ROPE-fixed)
@@ -99,7 +99,7 @@ func advance(previous: Vector3, chest: Vector3, end: Vector3, span: float, slack
 
 func to_hand(actor: Actor, hand: Vector3) -> PackedVector3Array:
 	var chain := points.duplicate()
-	chain.append(actor.anchor)
+	chain.append(actor.swing_pivot)
 	if surface:
 		for i in 3:
 			var contact := _hit(surface,hand,chain[-1])

@@ -124,7 +124,7 @@ static func guide(ui: Canvas):
 	var keys := ui.book.bindings
 	var cast := keys.name_for("quick_cast").to_upper()+" + "
 	var fire := keys.name_for("fire",pad).to_upper()
-	var grip := keys.name_for("grapple",pad).to_upper()
+	var grapple_key := keys.name_for("grapple",pad).to_upper()
 	var reset := "VIEW + Y" if pad else keys.name_for("recall").to_upper()
 	var target: int = ui.session.target if ui._caller==Page.PAUSE else Duel.ROUND_TARGETS[ui.book.goal]
 	var rule := "Most KOs leads." if target==0 else "First to %d KOs wins."%target
@@ -161,14 +161,14 @@ static func guide(ui: Canvas):
 		["LEFT STICK" if pad else "W A S D","Run, climb or steer in the air."],
 		[keys.name_for("sprint",pad),"Press to dash. Hold to sprint."],
 		[keys.name_for("jump",pad),"Jump twice. Grappling restores an air jump."],
-		[grip if pad else _pair(keys,"grapple","grapple_alt",false),"Hold to swing. Release to coast."],
+		[grapple_key if pad else _pair(keys,"grapple","grapple_alt",false),"Hold to swing. Release to coast."],
 		[_pair(keys,"brake","dive",pad),"Hold to brake or dive."],
 		["ON A LEDGE","Up pulls you over. Down lets go."]
 	]
 	if pad:
 		motion.append_array([
 			["VIEW + RB","Hold RB for a forward quick cast."],
-			["KEEP RB HELD","Tilt the left stick again to switch grips."],
+			["KEEP RB HELD","Tilt the left stick again to switch anchors."],
 			["VIEW + X  /  B","Reel in or let out the rope."],
 			["RIGHT STICK","Aim. Turn with a rifle raised to fire behind."],
 			[keys.name_for("free_look",true),"Tap to recenter. Hold for free look."],
@@ -201,11 +201,11 @@ static func guide(ui: Canvas):
 	else:
 		_guide_column(ui,c+Vector2(-576,-184),"COMBAT",combat)
 	_guide_column(ui,c+Vector2(18,-184),"MOVEMENT",motion)
-	var tip := "Aim behind you on a swing to shoot without steering. The mint brackets mark a grip."
+	var tip := "Aim behind you on a swing to shoot without steering. The mint brackets mark your target anchor."
 	if ui.session._grove.solo:
-		tip = "Press "+grip+" toward visible wood. Any solid branch can take a grapple."
+		tip = "Press "+grapple_key+" toward visible wood. Any solid branch can take a grapple."
 	elif ui.session._grove.practice:
-		tip = "Release "+grip+" on the rise. Press it again to catch the next block."
+		tip = "Release "+grapple_key+" on the rise. Press it again to catch the next block."
 	ui._text(tip,c+Vector2(0,239),21,MINT,true,false,TYPE)
 	_row(ui,"BACK",c+Vector2(-548,296),205)
 	var key := c+Vector2(-238,294)
@@ -274,7 +274,7 @@ static func settings(ui: Canvas):
 	if ui._items[ui._selected]=="assist":
 		tip = "Guide grapple casts and ease the right stick near visible rivals."
 		if ui.session._grove.solo:
-			tip = "Guide grapple casts and mark the next grip as you swing."
+			tip = "Guide grapple casts and mark the next anchor as you swing."
 	elif ui._items[ui._selected]=="quality":
 		tip = ["Matches 3D detail to your display size.","Fewer effects and no motion blur for smoother play.","Renders at full resolution. Best on a fast GPU."][ui.book.quality]
 	elif ui._items[ui._selected]=="movement":

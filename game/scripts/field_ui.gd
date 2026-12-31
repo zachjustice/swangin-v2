@@ -147,7 +147,7 @@ func _recovery(dt: float):
 		_fall_time = .0
 		_return_pad = -1
 		return
-	if session.low_grip>0.:
+	if session.low_recovery_time>0.:
 		if p.grounded and not p.hooked:
 			_return_pad = session.nearest_pad
 		_recover_time = minf(.7,_recover_time+dt)
@@ -430,7 +430,7 @@ func _draw():
 		Hud.draw(self)
 		Hud.reticle(self,size*.5)
 		_text("0123456789",Vector2(14,80),48,IVORY,false,true)
-		_grip_marker(Vector2(72,72),14.)
+		_anchor_marker(Vector2(72,72),14.)
 		_ranking(Vector2(16,160))
 		_text("0123456789",Vector2(14,80),25)
 		_text("Victory "+" ".join(TEAM)+" wins",Vector2(14,80),48,IVORY,false,false,HEADLINE)

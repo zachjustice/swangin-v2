@@ -39,7 +39,7 @@ func _harness():
 	_outlet = local
 	if not runner.hooked:
 		return
-	var end := rig.to_local(runner.anchor)
+	var end := rig.to_local(runner.swing_pivot)
 	for label in ["L","R"]:
 		var from := rig._frames[rig._bones["Arm"+label]].origin
 		for joint in ["Elbow","Hand","Grip"]:
@@ -63,7 +63,7 @@ func _clearance(name: String, stage: String):
 	if not runner.hooked:
 		return
 	var reel := rig.armed.gear.reel.transform*Gear.SOCKET
-	var near := Geometry3D.get_closest_point_to_segment(center,reel,rig.to_local(runner.anchor))
+	var near := Geometry3D.get_closest_point_to_segment(center,reel,rig.to_local(runner.swing_pivot))
 	var space := center.distance_to(near)
 	if space < least.get("cable",1.):
 		least.cable = space
@@ -90,7 +90,7 @@ func _aim():
 		runner.kit.aim_dir = -Basis.from_euler(Vector3(slope,bearing,.0)).z
 		runner.grounded = f<40 or f>146
 		runner.hooked = f>=40 and f<125
-		runner.anchor = Vector3(-6,11,-7)
+		runner.swing_pivot = Vector3(-6,11,-7)
 		runner.velocity = Vector3(.0,sin(bearing)*7.,-18.)
 		if f==20:
 			runner.kit.trigger(true)
