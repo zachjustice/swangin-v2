@@ -26,12 +26,12 @@ The two design rounds establish the rules below. Weapon names, individual weapon
 | Laser rifle | Precise sustained tracking | 50 torso damage/s, 4 seconds of continuous fire on a full charge |
 | Sword | Close passes and ambushes | 2.5 m maximum reach, 40 damage per light strike, 70 per heavy strike |
 
-Both rifles use instant hit detection. Follow the animated skeleton with head, torso, arm and leg hitboxes. Apply 2×, 1×, 0.8× and 0.8× respectively to gun damage. Resolve the first surface hit once. Retain fractional damage. Sword and ram damage are fixed. Against a ranger at full health, uninterrupted torso hits earn a KO on rifle shot 17, 1.6 seconds after the first shot, or after 2 seconds of laser contact.
+Both rifles use hitscan. Follow the animated skeleton with head, torso, arm and leg hitboxes. Apply 2×, 1×, 0.8× and 0.8× respectively to gun damage. Resolve the first surface hit once. Retain fractional damage. Sword and ram damage are fixed. Against a ranger at full health, uninterrupted torso hits earn a KO on rifle shot 17, 1.6 seconds after the first shot, or after 2 seconds of laser contact.
 
 ### Automatic rifle
 
 - Hold fire for automatic fire. A tap fires one round. Allow both guns to fire standing, walking, sprinting, jumping, falling, diving or grappling, including during transitions. Stop immediately on release, empty magazine, switch or death. No free chambered round. Give a distinct empty click and reload prompt. Reload manually.
-- Apply a quick rearward stock impulse into the shoulder, muzzle rise, small alternating lateral drift and matching reticle and camera movement per shot. Sustained fire climbs predictably. Allow aim compensation. Ease back after release without undoing player input. Aiming tightens spread. Keep recoil and spread identical across movement states for the same aim mode.
+- Apply a quick rearward stock impulse into the shoulder, muzzle rise, small alternating lateral drift and matching weapon reticle and camera movement per shot. Sustained fire climbs predictably. Allow aim compensation. Ease back after release without undoing player input. Aiming tightens spread. Keep recoil and spread identical across movement states for the same aim mode.
 - Reload in 1.8 seconds with rounds remaining or 2.3 seconds from empty. Show the support hand release and remove the magazine, retrieve and seat a fresh one, operate the bolt release when empty and return to the foregrip. Synchronize clicks with contact. Retain unused rounds.
 - Allow reload while stationary, walking, running or sprinting on a supporting surface. Reject reload while airborne or grappling. A jump, loss of footing, grapple cast, switch, death or fire input cancels it immediately. Movement wins on the completion frame. Restore the previous magazine visually and allow firing any remaining rounds immediately. Require a fresh reload input after landing.
 - Transfer ammunition only on completion. Move the smaller of missing magazine capacity and available reserve. Reject reload with a full magazine or zero reserve. At zero loaded and zero reserve show **Out of ammo** and keep the other weapons available. Switching never replenishes ammunition.
@@ -44,7 +44,7 @@ Both rifles use instant hit detection. Follow the animated skeleton with head, t
 
 ### Sword
 
-- Tap attack for alternating diagonal cuts. Each cut has 0.12 s windup, 0.14 s active and 0.24 s of attack recovery. Hold for 0.35 s to commit to an overhead heavy cut with 0.2 s active and 0.45 s of attack recovery. Begin the ready pose on press. Releasing before the threshold starts the light cut. Show a clear shoulder lift before the heavy blow.
+- Tap attack for alternating diagonal cuts. Each cut has 0.12 s windup, 0.14 s active and 0.24 s of attack recovery. Hold for 0.35 s to commit to a heavy sword strike from overhead with 0.2 s active and 0.45 s of attack recovery. Begin the ready pose on press. Releasing before the threshold starts the light cut. Show a clear shoulder lift before the heavy strike.
 - Sweep the blade between poses, including travel during fast swings. Hit each opponent at most once per strike. End the damaging sweep on solid cover. A miss carries through naturally. A hit produces a short blade check and directional victim reaction.
 - Hold guard between attacks to block sword hits in a 120° forward arc. Rear hits, rounds, beams and rams bypass guard. Allow attacks and guard in the air and on a grapple. Preserve travel velocity, with no automatic lunge or snap to target.
 
@@ -63,8 +63,8 @@ Both rifles use instant hit detection. Follow the animated skeleton with head, t
 | Sprint or dash | Hold or tap Shift | Hold or tap left stick button |
 
 - Preserve dash responsiveness on press when eligible. Keep reel, quick cast, dive, brake, free look and practice reset accessible. Move Q/E reeling to Z/E and practice reset to Backspace. Update quick-cast shortcuts so Q and R never trigger two actions. Resolve controller conflicts, migrate saved bindings, support rebinding and update prompts and tutorials.
-- Allow independent grapple, aim and fire inputs together. Keep grapple guidance separate from the weapon reticle. No opponent lock-on. Apply mild controller sensitivity slowdown near visible targets without snapping or tracking through cover.
-- Use a centered third-person reticle. Hold aim for a closer shoulder view with modest zoom. Keep steering responsive. Trace from camera to aim point, then from muzzle toward that point. Check from the body to the muzzle too, preventing a barrel pushed through cover from bypassing it. Show obstruction feedback at the actual impact point.
+- Allow independent grapple, aim and fire inputs together. Show the target anchor for the next cast with a marker separate from the weapon reticle. No opponent lock-on. Apply mild controller sensitivity slowdown near visible targets without snapping or tracking through cover.
+- Use a centered weapon reticle in third person. Hold aim for a closer shoulder view with modest zoom. Keep steering responsive. Trace from camera to aim point, then from muzzle toward that point. Check from the body to the muzzle too, preventing a barrel pushed through cover from bypassing it. Show obstruction feedback at the actual impact point.
 - **Trunks, woody branches and platforms stop bullets, beams and sword strikes. Leaves and soft foliage let all three through.** Apply this consistently to players and bots, even where camera collision differs. Foliage alone never triggers a solid impact.
 - Allow weapon changes in every movement state. Take 0.4 s to stow and draw, showing both motions. Stop outgoing attacks, guard and reload immediately. Enable the incoming weapon when ready. Preserve ammo, energy and cooldowns. Show stowed weapons on secure mounts.
 
@@ -79,7 +79,7 @@ Both rifles use instant hit detection. Follow the animated skeleton with head, t
 
 ## HUD and opponents
 
-- Show persistent HP, equipped weapon, loaded and reserve rounds or charge and lockout, reload progress, reticle, confirmed hits, headshots, incoming damage direction, KO credit and score. Distinguish low ammo, empty magazine and exhausted reserve. Clear canceled progress immediately.
+- Show persistent HP, equipped weapon, loaded and reserve rounds or charge and lockout, reload progress, weapon reticle, confirmed hits, headshots, incoming damage direction, KO credit and score. Distinguish low ammo, empty magazine and exhausted reserve. Clear canceled progress immediately.
 - Give the three bots distinct preferences for pursuit with the sword, rifle bursts from cover and laser tracking on long crossings. All can switch, seek cover to reload and disengage. Vary reaction time and tracking skill. Enforce the same aim, obstruction, recoil, ammo, energy, movement and damage rules as the player.
 
 ## Release checks
