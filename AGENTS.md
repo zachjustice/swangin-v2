@@ -1,10 +1,10 @@
 # Canopy Adventure
 
-This game is about buttery smooth momentum-based movement in a visually engaging environment. Prioritize details that are visible during gameplay. Make fast movements, weight shifts, and available handholds easy to read. Animations and character reactions to the environment should be realistic and impactful.
+This game is about buttery smooth momentum-based movement in a visually engaging environment. Prioritize details that are visible during gameplay. Make fast movements, weight shifts, and available grapple anchors easy to read. Animations and character reactions to the environment should be realistic and impactful.
 
-Arena only, one player vs three bots. Keep faces expressive, materials weathered and action readable in each arena's own light. No code comments or docstrings (`make lint`).
+Keep faces expressive, materials weathered and action readable in each arena's own light. No code comments or docstrings (`make lint`).
 
-Follow the [delivery guide](docs/agents/delivery.md) to plan, review and test changes. See [capture and comparison](docs/agents/evidence.md) for recordings, renders and publication.
+Follow the [delivery guide](docs/agents/delivery.md) to plan, review and test changes effecting the game (animations, game logic, etc). See [capture and comparison](docs/agents/evidence.md) for recordings of the game, renders and publication.
 
 - $deliver-issue coordinates GitHub scope and integration.
 - $deliver-animation handles motion, timing and contact. Check [approved movement](README.md#development) and use [project measurements and replay](docs/agents/evidence.md#motion).

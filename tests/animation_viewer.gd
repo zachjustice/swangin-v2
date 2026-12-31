@@ -74,7 +74,7 @@ func _run():
 	_expect(not line.visible and cursor==RISING_RELEASE,"release on the next frame")
 	_keypress(KEY_LEFT)
 	_expect(line.visible and rig.interpolated_hand().is_equal_approx(grip),"recover the grip stepping backwards")
-	_check_windup(hero.anchor)
+	_check_windup(hero.swing_pivot)
 	if failures==0:
 		print("Animation viewer passed  ",checks," checks")
 	quit(int(failures>0))
@@ -90,12 +90,12 @@ func _check_cast():
 	var tip := shot*(Vector3.UP*.5)
 	_expect(line.rope.is_visible_in_tree() and (shot*(Vector3.DOWN*.5)).distance_to(hand)<.002,
 			"line starts at the casting hand")
-	_expect(tip.distance_to(line.spark.global_position)<.002 and tip.distance_to(hero.anchor)<hand.distance_to(hero.anchor),
+	_expect(tip.distance_to(line.spark.global_position)<.002 and tip.distance_to(hero.swing_pivot)<hand.distance_to(hero.swing_pivot),
 			"shot travels toward the anchor")
 	_keypress(KEY_RIGHT)
-	_expect(line.spark.global_position.distance_to(hero.anchor)<tip.distance_to(hero.anchor),"shot advances")
+	_expect(line.spark.global_position.distance_to(hero.swing_pivot)<tip.distance_to(hero.swing_pivot),"shot advances")
 	_seek(RUNNING_CAST+ceili(60.*line.SHOT)-1)
-	_expect(line.spark.global_position.distance_to(hero.anchor)<.002,"shot reaches the anchor")
+	_expect(line.spark.global_position.distance_to(hero.swing_pivot)<.002,"shot reaches the anchor")
 	_seek(RUNNING_CAST)
 	_expect(line.rope.global_transform.is_equal_approx(shot),"rewind restores the shot")
 
@@ -105,8 +105,8 @@ func _check_windup(anchor: Vector3):
 	var line := world.lines[0]
 	line._physics_process(0.)
 	hero.hooked = true
-	hero.anchor = anchor
-	rig.hand = hero.chest()-hero.chest().direction_to(hero.anchor)*.4
+	hero.swing_pivot = anchor
+	rig.hand = hero.chest()-hero.chest().direction_to(hero.swing_pivot)*.4
 	rig._grasp = rig.to_local(rig.hand)
 	line._physics_process(1./60.)
 	line._process(0.)

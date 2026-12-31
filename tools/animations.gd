@@ -48,7 +48,7 @@ class Frame:
 		for i in rig._face.get_blend_shape_count():
 			expression.append(rig._face.get_blend_shape_value(i))
 		if line.actor.hooked:
-			anchor = line.actor.anchor
+			anchor = line.actor.swing_pivot
 			length = line.actor.rope_length
 			grasp = rig._grasp
 			assist = rig._assist
@@ -66,7 +66,7 @@ class Frame:
 		line.actor.hooked = anchor.is_finite()
 		line.visible = line.actor.hooked
 		if line.visible:
-			line.actor.anchor = anchor
+			line.actor.swing_pivot = anchor
 			line.actor.rope_length = length
 			rig._grasp = grasp
 			rig._assist = assist

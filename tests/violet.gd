@@ -47,7 +47,7 @@ func layout():
 		var eye := center-center.normalized()*(spec.y+30.)+Vector3.UP*4.
 		var bark := session._ray(eye,center+Vector3.UP*16.)
 		expect(not Grove.out_of_bounds(eye) and bark and bark.collider==tree
-				and session.bark_grip(eye,bark.position).distance_to(bark.position)<.1,
+				and session.bark_anchor(eye,bark.position).distance_to(bark.position)<.1,
 				"giant trunk %d takes a cast from inside the arena"%i)
 	var reached := [0]
 	var cursor := 0
@@ -66,24 +66,24 @@ func layout():
 		for height in [-3.,-1.,.0,1.,2.,4.,6.,9.,12.]:
 			var a := Vector3(offset,height,-21.5)
 			expect(session._ray(a,a+Vector3.BACK*43.).is_empty(),"room below the two central holds")
-	for i in Canopy.Violet.GRIPS.size():
-		var hold: Vector3 = Canopy.Violet.GRIPS[i][1]
+	for i in Canopy.Violet.ANCHOR_HINTS.size():
+		var anchor_hint: Vector3 = Canopy.Violet.ANCHOR_HINTS[i][1]
 		var hint := Vector3.INF
 		for anchor in world.arena.anchors:
-			if anchor.distance_to(hold)<hint.distance_to(hold):
+			if anchor.distance_to(anchor_hint)<hint.distance_to(anchor_hint):
 				hint = anchor
-		expect(hint.distance_to(hold)<.1,"grip %d has a local hint"%i)
-		var below := session.bark_grip(hold+Vector3.DOWN*8.,hint)
-		var side_cast := session.bark_grip(hold+Vector3(-2.,-2.,.0),hint)
-		expect(minf(below.distance_to(hold),side_cast.distance_to(hold))<.1,
-				"grip %d has an exposed bark contact"%i)
+		expect(hint.distance_to(anchor_hint)<.1,"anchor %d has a local hint"%i)
+		var below := session.bark_anchor(anchor_hint+Vector3.DOWN*8.,hint)
+		var side_cast := session.bark_anchor(anchor_hint+Vector3(-2.,-2.,.0),hint)
+		expect(minf(below.distance_to(anchor_hint),side_cast.distance_to(anchor_hint))<.1,
+				"anchor %d has an exposed bark contact"%i)
 		if i>=2:
 			continue
 		for dir in [-1.,1.]:
 			for side in [-.13,.0,.13]:
-				var eye := Vector3(side,hold.y-10.,hold.z+dir*19.)
-				expect(session.bark_grip(eye,hint).distance_to(hold)<.1,
-						"reach a central handhold from both sides")
+				var eye := Vector3(side,anchor_hint.y-10.,anchor_hint.z+dir*19.)
+				expect(session.bark_anchor(eye,hint).distance_to(anchor_hint)<.1,
+						"reach a central anchor from both sides")
 
 
 func loaded_line():
@@ -121,14 +121,14 @@ func crossing():
 	var low := INF
 	var fast_rivals := 0
 	var moving := [false,false,false,false]
-	expect(session.can_grapple and eye.is_position_in_frustum(session.aim_point),"visible opening handhold")
+	expect(session.can_grapple and eye.is_position_in_frustum(session.target_anchor),"visible opening target anchor")
 	for f in Pad.FRAMES:
 		var count := catches.size()
 		pad.crossing(f)
 		await physics_frame
 		if catches.size()>count:
-			var grip := session.bark_grip(hero.chest(),catches[-1])
-			expect(hero.hooked and grip.distance_to(hero.anchor)<.08,"cast ends on real bark")
+			var actual_anchor := session.bark_anchor(hero.chest(),catches[-1])
+			expect(hero.hooked and actual_anchor.distance_to(hero.swing_pivot)<.08,"cast ends on real bark")
 		var distance := eye.position.distance_to(hero.chest())
 		if eye._shoulder>.0:
 			closest_aim = minf(closest_aim,distance)
@@ -180,7 +180,7 @@ func perches():
 		if i>0 and i<session.actors.size():
 			session.actors[i].spawn(points[0]+Vector3.UP*.04)
 		hero.spawn(points[i]+Vector3.UP*.04)
-		var target: Vector3 = Canopy.Violet.GRIPS[directions[i]][1]
+		var target: Vector3 = Canopy.Violet.ANCHOR_HINTS[directions[i]][1]
 		var approach := target-points[i]
 		var heading := atan2(-approach.x,-approach.z)
 		world.camera.start(false)
@@ -190,11 +190,11 @@ func perches():
 			pad.aim(heading,.205)
 			await physics_frame
 		expect(hero.grounded and session.can_grapple and world.camera.is_position_in_frustum(target),
-				"read the handhold from perch %d"%i)
+				"read the target anchor from perch %d"%i)
 		pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
 		pad.press(KEY_W)
 		await ticks(2)
-		expect(hero.hooked and session.bark_grip(hero.chest(),hero.anchor).distance_to(hero.anchor)<.08,
+		expect(hero.hooked and session.bark_anchor(hero.chest(),hero.swing_pivot).distance_to(hero.swing_pivot)<.08,
 				"reach real wood from perch %d"%i)
 		var clear := true
 		for frame in 95:
@@ -211,10 +211,10 @@ func alternatives():
 	await ticks(33)
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await ticks(82)
-	var hold := hero.anchor
+	var pivot := hero.swing_pivot
 	expect(hero.hooked and hero.velocity.z< -12.,"opening mouse cast")
 	await ticks(128)
-	expect(hero.hooked and hero.anchor==hold and hero.velocity.z>14.,"backswing on the same rope")
+	expect(hero.hooked and hero.swing_pivot==pivot and hero.velocity.z>14.,"backswing on the same rope")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 	await ticks(2)
 	expect(not hero.hooked,"mouse release")
@@ -224,7 +224,7 @@ func alternatives():
 	for f in 134:
 		pad.crossing(f)
 		await physics_frame
-	expect(hero.hooked and hero.anchor.distance_to(Canopy.Violet.GRIPS[1][1])<.1,"transfer without aim assist")
+	expect(hero.hooked and hero.swing_pivot.distance_to(Canopy.Violet.ANCHOR_HINTS[1][1])<.1,"transfer without aim assist")
 	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 
 
@@ -235,7 +235,7 @@ func descent():
 	pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
 	pad.press(KEY_F)
 	await ticks(7)
-	expect(hero.hooked and hero.anchor.y>hero.position.y+3.,"recover below the arena")
+	expect(hero.hooked and hero.swing_pivot.y>hero.position.y+3.,"recover below the arena")
 	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 	await ticks(2)
 	world.start(false)

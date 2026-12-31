@@ -141,7 +141,7 @@ func _collision_mark(center: Vector2):
 			draw_line(center-stroke,center+stroke,INK if outline else Color("ff394c"),6. if outline else 3.4,true)
 
 
-func _grip_marker(p: Vector2,r: float):
+func _anchor_marker(p: Vector2,r: float):
 	for side: float in [-1.,1.]:
 		var tip := p+Vector2.RIGHT*r*side
 		var base := tip-Vector2.RIGHT*r*.42*side

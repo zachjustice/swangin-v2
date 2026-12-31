@@ -369,11 +369,11 @@ func _cable(dt: float) -> void:
 	if _runner.hooked:
 		var travel := _runner.hang_time
 		if travel >= Tether.SHOT and travel - dt < Tether.SHOT:
-			_world(BARK, _runner.anchor, -9., _rng.randf_range(.91, 1.08))
+			_world(BARK, _runner.swing_pivot, -9., _rng.randf_range(.91, 1.08))
 		var rate := absf(_last_length - _runner.rope_length) / dt
 		if rate > .4:
 			_reeling = clampf(rate / 12., .24, 1.)
-		var line := _runner.anchor - _runner.chest()
+		var line := _runner.swing_pivot - _runner.chest()
 		var taut := line.length() >= _runner.rope_length - .092
 		if taut and _strain_wait <= 0. and _runner.velocity.length_squared() > 115.:
 			var axis := line.normalized()

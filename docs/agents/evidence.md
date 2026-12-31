@@ -1,5 +1,7 @@
 # Capture and compare changes
 
+**When to use this file**: Follow this guide when capturing, comparing or publishing evidence of changes to the game's appearance, motion, behavior or performance.
+
 Run commands from the repo root. Each new capture needs a unique name under `build/evidence/`. Run one Godot command at a time per worktree. Reuse recordings when the inputs match. Keep the original files so you can reproduce the result.
 
 ## Motion
@@ -59,7 +61,7 @@ Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py pu
 
 ## Performance
 
-Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. Compare stress and match FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
+Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. Compare FPS during the stress test and the round, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
 
 ## Maintaining the comparison tools
 

@@ -120,7 +120,7 @@ func _sample(draw: bool):
 		socket = gear.reel.global_transform*Gear.SOCKET
 		var hilt := world.rigs[0].to_global(gear._tool.origin)
 		var tip := hero.kit.blade[-1] if hero.kit.weapon==Kit.Weapon.SWORD else hero.kit.muzzle
-		var gap := Geometry3D.get_closest_points_between_segments(socket,hero.anchor,hilt,tip)
+		var gap := Geometry3D.get_closest_points_between_segments(socket,hero.swing_pivot,hilt,tip)
 		clearance = minf(clearance,gap[0].distance_to(gap[1]))
 	elif last_socket.is_finite() and line.rope.is_visible_in_tree():
 		var outlet := last_socket.lerp(socket,Engine.get_physics_interpolation_fraction())
@@ -212,7 +212,7 @@ func _take():
 			difference = maxf(difference,hero.velocity.distance_to(velocities[tick]))
 		peak = maxf(peak,hero.velocity.length())
 		if tick==34:
-			anchor = hero.anchor
+			anchor = hero.swing_pivot
 		if tick==119:
 			_weight_shift(rig)
 		if steer>0 and tick==129:
@@ -223,9 +223,9 @@ func _take():
 			var travel := hero.velocity.slide(Vector3.UP).normalized()
 			spacing = minf(spacing,Vector2(boots.dot(travel),boots.y).length())
 		if tick in [34,100,170]:
-			expect(hero.hooked and hero.anchor==anchor,"same grapple throughout the turn")
+			expect(hero.hooked and hero.swing_pivot==anchor,"same grapple throughout the turn")
 		if tick>=95 and tick<161 and hero.hooked:
-			if kit.aim_dir.dot(hero.velocity.normalized())<-.45 and kit.aim_dir.dot(hero.chest().direction_to(hero.anchor))<.8:
+			if kit.aim_dir.dot(hero.velocity.normalized())<-.45 and kit.aim_dir.dot(hero.chest().direction_to(hero.swing_pivot))<.8:
 				backwards += int(kit.firing)
 			action = action or kit.fired or kit.beam or kit.sword_phase==Kit.Phase.ACTIVE
 			var hand := rig._frames[rig._bones.HandR]*Vector3(-.037,-.078,.004)
@@ -311,7 +311,7 @@ func _transfer():
 			wrist = hand
 		match tick:
 			140:
-				first = hero.anchor
+				first = hero.swing_pivot
 				expect(hero.hooked and kit.firing and kit.aim_dir.dot(hero.velocity.normalized())<-.45,"opening backward fire")
 			250:
 				expect(hero.grounded and hero.velocity.length()>11. and kit.loaded==19,"running landing after the volley")
@@ -319,7 +319,7 @@ func _transfer():
 			284:
 				expect(not gear._mag.transform.is_equal_approx(gear._tools[0].transform),"remove the magazine while running")
 			285:
-				expect(hero.hooked and not hero.grounded and hero.anchor.distance_to(first)>3.,"cast to a new branch")
+				expect(hero.hooked and not hero.grounded and hero.swing_pivot.distance_to(first)>3.,"cast to a new branch")
 				expect(kit.reload_left==.0 and kit.loaded==19 and kit.reserve==90,"recast keeps 19/90")
 				expect(gear._mag.transform.is_equal_approx(gear._tools[0].transform),"recast restores the magazine")
 				print("Recast frame ",Engine.get_process_frames()," speed ",hero.velocity.length()," ammo ",kit.loaded,"/",kit.reserve)
@@ -375,7 +375,7 @@ func _reversal():
 		side.make_current()
 		side.near = .04
 		hero.tuning.current_path = false
-	var grip := Vector3.INF
+	var pivot := Vector3.INF
 	var turning := false
 	var started := 0
 	for tick in range(-33,265):
@@ -391,9 +391,9 @@ func _reversal():
 			side.look_at(at)
 		if tick==81:
 			expect(hero.hooked and hero.velocity.z< -12.,"accelerate into the outward swing")
-			grip = hero.anchor
+			pivot = hero.swing_pivot
 		if tick in range(81,210):
-			expect(hero.hooked and hero.anchor==grip,"hold the same grip through reversal")
+			expect(hero.hooked and hero.swing_pivot==pivot,"hold the same swing pivot through reversal")
 			if not turning and hero.velocity.z>=.0:
 				turning = true
 				print("Backswing frame ",Engine.get_process_frames()," speed ",hero.velocity)

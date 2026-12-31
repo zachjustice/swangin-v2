@@ -24,7 +24,7 @@ func _lane(site: int, angle: int, speed: float, hold: int):
 	pad.key(KEY_ALT,false)
 	var travel := hero.chest()-start
 	print("LANE,%d,%d,%d,%d,%d,%.2f,%d,%d,%.2f,%.2f,%.2f"%[
-			site,angle,speed,hold,int(hero.hooked),(hero.anchor-start).dot(side),
+			site,angle,speed,hold,int(hero.hooked),(hero.swing_pivot-start).dot(side),
 			contact,rise,travel.dot(ahead),travel.dot(side),drift])
 
 
@@ -38,7 +38,7 @@ func _switch(site: int, angle: int, moment: int, dash: bool, hold := 7):
 		if tick==moment-2:
 			pad.key(KEY_W,false)
 		await physics_frame
-	var old := hero.anchor
+	var old := hero.swing_pivot
 	var entry := hero.velocity
 	var release := hero.release_velocity()
 	var prior := entry
@@ -69,7 +69,7 @@ func _switch(site: int, angle: int, moment: int, dash: bool, hold := 7):
 			if hold>7:
 				label += "_HELD"
 			print("%s,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f"%[
-					label,site,angle,moment,int(dash),int(hero.hooked and hero.anchor!=old),contact,
+					label,site,angle,moment,int(dash),int(hero.hooked and hero.swing_pivot!=old),contact,
 					entry.length(),release.length(),caught.length(),prior.length(),peak,
 					entry.distance_to(caught),change,rad_to_deg(entry.angle_to(caught)),turn,heading])
 	pad.key(KEY_W,false)

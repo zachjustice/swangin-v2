@@ -1,5 +1,7 @@
 # Deliver a change
 
+**When to use this file**: Follow this guide for changes to the game itself, including gameplay, physics, animations, poses, assets, environments, audio and UI. Skip it for changes outside this scope (i.e. only changes a test, only changing docs).
+
 For a small fix, reproduce the problem, fix it and check both the failing case and a related case that should stay the same.
 
 For larger changes, keep one short note in `build/NAME/`. Track the goal, decisions, evidence and next check. Split independent work when useful, name an owner for each part and review the result together. Reuse a review across skills when the build and criteria match. Honor requested approval points by showing the options and waiting for the user's choice.

@@ -27,7 +27,7 @@ func _expect(ok: bool, label: String):
 func _state() -> Array:
 	return [hero.global_transform,hero.velocity,hero.grounded,hero.get_slide_collision_count(),
 		hero.grip.mode,hero.grip.normal,hero.grip.lip,hero.grip.motion,hero._steer,
-		hero.hooked,hero.anchor,hero.rope_length,hero._take_up,hero.hang_time,hero.released,hero.swing_turn,hero.cast_axis,
+		hero.hooked,hero.swing_pivot,hero.rope_length,hero._take_up,hero.hang_time,hero.released,hero.swing_turn,hero.cast_axis,
 		hero._pending_pull,hero._pull_cooldown,hero._coyote_time,hero._jump_age,hero._air_jump,
 		hero.air_braking,hero.air_brake_left,hero._exhausted,hero._brake_left,hero._jump_cut,hero._landing_left,
 		hero.jump_gravity,hero._stride_left]
@@ -42,7 +42,7 @@ func _compare(label: String, wind := .0, cast := Vector3.INF) -> Path.Forecast:
 	var before := _state()
 	var pull := hero.Pull.TRANSFER if hero.hooked else hero.Pull.NORMAL
 	var path := Path.cast(hero,cast,pull,-INF,hero._steer) if cast.is_finite() else Path.predict(hero,wind)
-	_expect(before==_state(),label+" leaves capsule, grip, rope and brake untouched")
+	_expect(before==_state(),label+" leaves capsule, surface grip, rope and brake untouched")
 	if cast.is_finite():
 		hero.launch_hook(cast,pull)
 	_expect(path.points.size()>1 and path.points[0]==hero.chest(),label+" starts at the chest")
@@ -167,18 +167,18 @@ func _casts():
 		hero.velocity = Vector3.FORWARD*25.
 		hero.tuning.path_time = .5
 		run.aim_help = assist
-		var pivot := run._high.directed(run,KEY_W,Basis.IDENTITY,hero.Pull.NORMAL,Vector3.ZERO)
-		var trial := _compare("fast porch cast, assist "+str(assist),.0,pivot)
-		_expect(trial.steps*Path.INTERVAL>=1.5,"HUD look-ahead cannot shorten a grip trial")
+		var target_anchor := run._anchor_search.directed(run,KEY_W,Basis.IDENTITY,hero.Pull.NORMAL,Vector3.ZERO)
+		var trial := _compare("fast porch cast, assist "+str(assist),.0,target_anchor)
+		_expect(trial.steps*Path.INTERVAL>=1.5,"HUD look-ahead cannot shorten a cast trial")
 		_expect((trial.normal==Vector3.ZERO)==assist,"only assisted casting avoids the early obstruction")
 	hero.tuning.reset()
 	hero.spawn(Duel.Grove.STATIONS[0]-Vector3.UP*.03)
 	hero.grounded = true
-	hero.launch_hook(run._high.directed(run,KEY_W,Basis.IDENTITY))
+	hero.launch_hook(run._anchor_search.directed(run,KEY_W,Basis.IDENTITY))
 	for i in 76:
 		_step()
 	_expect(hero.in_window(),"transfer while release assistance is available")
-	_compare("handoff on the rise",.0,run._high.directed(run,KEY_E,Basis.IDENTITY))
+	_compare("handoff on the rise",.0,run._anchor_search.directed(run,KEY_E,Basis.IDENTITY))
 	hero.spawn(Vector3(74,26,11))
 	hero._coyote_time = .0
 	hero.launch_hook(hero.chest()+Vector3.UP*13.)
@@ -207,8 +207,8 @@ func _casts():
 		var label := "wall" if at==OAK else "rim"
 		_expect(hero.grip.mode==(Mode.WALL if at==OAK else Mode.LEDGE),label+" catch")
 		_expect(Path.predict(hero).points.is_empty(),label+" has no unassisted flight")
-		var target := run._high.recover(run)
-		_expect(target.is_finite(),label+" has a usable pivot")
+		var target := run._anchor_search.recover(run)
+		_expect(target.is_finite(),label+" has a usable target anchor")
 		hero.launch_hook(target)
 		var cast := _compare(label+" launch")
 		_expect(cast.points.size()>5,label+" cast clears the supporting surface")
@@ -216,7 +216,7 @@ func _casts():
 	hero._coyote_time = .0
 	hero.velocity = Vector3(1.1,-20.7,-2.1)
 	hero.tuning.path_time = .5
-	hero.launch_hook(run._high.recover(run))
+	hero.launch_hook(run._anchor_search.recover(run))
 	var catch := _compare("reel from a dive",-1.)
 	_expect(catch.points.size()==11 and hero.hooked,"half-second forecast with manual reel")
 	hero.tuning.reset()
@@ -236,13 +236,13 @@ func _momentum():
 	hero.launch_hook(hero.chest()+Vector3.UP*12.)
 	hero._pull_cooldown = .0
 	hero.velocity = Vector3.FORWARD*18.
-	_compare("transfer moving away from the new grip",.0,hero.chest()+Vector3(9,8,6))
+	_compare("transfer moving away from the new anchor",.0,hero.chest()+Vector3(9,8,6))
 	hero.spawn(Vector3(74,26,11))
 	hero._coyote_time = .0
 	hero.velocity = Vector3.FORWARD*14.
 	hero.launch_hook(hero.chest()+Vector3(9,8,6),hero.Pull.TRANSFER)
 	_step()
-	_expect(hero._pending_pull>.0 and hero.rope_length>hero.chest().distance_to(hero.anchor),
+	_expect(hero._pending_pull>.0 and hero.rope_length>hero.chest().distance_to(hero.swing_pivot),
 			"interrupt an active catch during payout")
 	_compare("recast during payout",.0,hero.chest()+Vector3(-9,8,6))
 	for steer in [Vector3.RIGHT,Vector3.BACK,Vector3.FORWARD.rotated(Vector3.UP,.28)*.5]:
@@ -259,11 +259,11 @@ func _momentum():
 	hero.velocity = Vector3.BACK*18.
 	hero._steer = Vector3.BACK
 	var facing := Basis(Vector3.UP,PI)
-	var point := run._high.directed(run,KEY_W,facing,hero.Pull.NORMAL,Vector3.ZERO)
+	var point := run._anchor_search.directed(run,KEY_W,facing,hero.Pull.NORMAL,Vector3.ZERO)
 	hero.launch_hook(point)
 	hero.cast_axis = Vector3.BACK
 	_step()
-	_compare("holding forward against the pull of an offset grip")
+	_compare("holding forward against the pull of an offset swing pivot")
 
 
 func _turnaround():
@@ -311,7 +311,7 @@ func _turnaround():
 	hero.velocity = Vector3.FORWARD*19.45
 	var steep := Path.predict(hero)
 	trace.update_path(run)
-	_expect(trace.returning and absf(steep.points[trace.segment_count].y-hero.anchor.y)<.1,
+	_expect(trace.returning and absf(steep.points[trace.segment_count].y-hero.swing_pivot.y)<.1,
 			"keep the almost vertical reversal even while drifting sideways")
 	hero.spawn(Vector3(74,26,11))
 	hero.launch_hook(hero.chest()+Vector3.UP*1.5)
@@ -393,10 +393,14 @@ func _paths():
 	var obstacle := trace.hit_normal
 	_expect(segments>0 and obstacle!=Vector3.ZERO and trace.blocked,
 			"a trunk in the current path warns of an impact")
-	run.aim_point = run._high.recover(run)
+	var ray_end := hero.chest()+Vector3.UP*80.
+	run._aim_at_surface({},ray_end)
+	_expect(run.grapple_aim_point==ray_end and not run.target_anchor.is_finite(),
+			"a missed ray keeps its aim point without selecting an anchor")
+	run.grapple_aim_point = run._anchor_search.recover(run)
 	run.can_grapple = true
 	trace.update_path(run)
-	_expect(run.aim_point.is_finite() and run.grip_available() and trace.segment_count==segments
+	_expect(run.target_anchor==run.grapple_aim_point and run.target_anchor_available() and trace.segment_count==segments
 			and trace.hit_normal==obstacle and trace.blocked,"aiming leaves the current flight warning intact")
 	hero.tuning.current_path = false
 	trace.update_path(run)

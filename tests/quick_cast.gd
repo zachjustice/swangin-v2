@@ -68,8 +68,8 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 		hero.velocity = Basis(Vector3.UP,yaw)*Vector3.FORWARD*speed
 	var entering := hero.velocity.length()
 	var from := hero.chest()
-	var bearing: Vector3 = Basis(Vector3.UP,run._heading())*run._high.DIRECTIONS[key].normalized()
-	var previous := hero.anchor if hero.hooked else Vector3.INF
+	var bearing: Vector3 = Basis(Vector3.UP,run._heading())*run._anchor_search.DIRECTIONS[key].normalized()
+	var previous := hero.swing_pivot if hero.hooked else Vector3.INF
 	var first := 0
 	var rise := 0
 	var floor_hit := false
@@ -80,9 +80,9 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 	for tick in range(1,91):
 		await physics_frame
 		if tick==1:
-			caught = hero.hooked and hero.anchor!=previous
+			caught = hero.hooked and hero.swing_pivot!=previous
 			if previous.is_finite() and run.quick_miss>.0 and not hero.dead:
-				_expect(hero.hooked and hero.anchor==previous,"an empty recast keeps the old line")
+				_expect(hero.hooked and hero.swing_pivot==previous,"an empty recast keeps the old line")
 		if tick==hold:
 			pad.key(key,false)
 		if not first and hero.get_slide_collision_count():
@@ -108,7 +108,7 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 	elif "--sweep" not in args and "--sides" not in args:
 		_expect(caught and not lost and not blocked,"clear the dip "+label)
 		_expect(advance>12. and drift<6.,"follow the requested bearing "+label)
-		_expect(run.bark_grip(from,hero.anchor).distance_to(hero.anchor)<.1,"catch real bark "+label)
+		_expect(run.bark_anchor(from,hero.swing_pivot).distance_to(hero.swing_pivot)<.1,"catch real bark "+label)
 		if dash:
 			_expect(entering>20. and rise>0 and drift<advance*.1,"redirect a fast handoff before the lip "+label)
 		elif switch:
@@ -117,7 +117,7 @@ func _cast(site: int, angle: int, key: Key, hold := 7, speed := .0, switch := 0,
 			_expect(not first,"keep the fork route clear after the release cue")
 			if dash or speed==25.:
 				_expect(advance>26. and drift<5.,"carry momentum past the fork on the requested bearing")
-	return hero.anchor
+	return hero.swing_pivot
 
 
 func _manual(site: int):
@@ -126,11 +126,11 @@ func _manual(site: int):
 	pad.move(Vector2(.0,(world.camera.pitch-.35)/PIXEL))
 	await _ticks(2)
 	hero.velocity = (Vector3.BACK if site==1 else Vector3.FORWARD)*25.
-	var point := run.aim_point
-	_expect(run.grip_available(),"manual target visible from station %d"%site)
+	var point := run.target_anchor
+	_expect(run.target_anchor_available(),"manual target visible from station %d"%site)
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
 	await _ticks(1)
-	_expect(hero.hooked and hero.anchor.distance_to(point)<.01,"respect the reticle at speed")
+	_expect(hero.hooked and hero.swing_pivot.distance_to(point)<.01,"respect the reticle at speed")
 	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
 
 
@@ -141,15 +141,15 @@ func _interrupt(site: int, turn: int, recast: int, delay: int, key: Key):
 	await _ticks(recast-2)
 	pad.key(KEY_W,false)
 	await _ticks(2)
-	var opening := hero.anchor
+	var opening := hero.swing_pivot
 	pad.move(Vector2(-deg_to_rad(turn)/PIXEL,.0))
 	pad.press(KEY_W)
 	await _ticks(delay)
-	var pivot := hero.anchor
+	var pivot := hero.swing_pivot
 	var label := "%d degrees, %s after %d ticks"%[turn,OS.get_keycode_string(key),delay]
 	_expect(hero.hooked and pivot!=opening,"turn before interrupting "+label)
 	var from := hero.chest()
-	var bearing: Vector3 = Basis(Vector3.UP,run._heading())*run._high.DIRECTIONS[key].normalized()
+	var bearing: Vector3 = Basis(Vector3.UP,run._heading())*run._anchor_search.DIRECTIONS[key].normalized()
 	pad.press(key)
 	var first := 0
 	for tick in range(1,91):
@@ -157,7 +157,7 @@ func _interrupt(site: int, turn: int, recast: int, delay: int, key: Key):
 		if not first and hero.get_slide_collision_count():
 			first = tick
 	var advance := (hero.chest()-from).dot(bearing)
-	_expect(hero.hooked and hero.anchor!=pivot and not hero.dead and advance>3.,"redirect "+label)
+	_expect(hero.hooked and hero.swing_pivot!=pivot and not hero.dead and advance>3.,"redirect "+label)
 	_expect(not first,"clear the interrupted transfer %s (hit at %d)"%[label,first])
 	pad.key(KEY_ALT,false)
 
@@ -195,12 +195,12 @@ func _cost():
 		pad.press(KEY_W)
 		await _ticks(24)
 		for tick in 24:
-			var previous := hero.anchor
+			var previous := hero.swing_pivot
 			var clock := Time.get_ticks_usec()
 			pad.press(KEY_E if tick%2==0 else KEY_Z)
 			await physics_frame
 			times.append(Time.get_ticks_usec()-clock)
-			casts += int(hero.anchor!=previous)
+			casts += int(hero.swing_pivot!=previous)
 		pad.key(KEY_ALT,false)
 	times.sort()
 	print("Switches %d/%d, frame median %d p95 %d worst %d us"%[
@@ -227,8 +227,8 @@ func _play():
 			await _manual(site)
 		var center := await _cast(0,0,KEY_W,7,25.)
 		for angle in [-5,5]:
-			var grip := await _cast(0,angle,KEY_W,12,25.)
-			_expect(grip.distance_to(center)<.1,"stable pivot with small bearing changes")
+			var anchor := await _cast(0,angle,KEY_W,12,25.)
+			_expect(anchor.distance_to(center)<.1,"stable anchor with small bearing changes")
 		await _cast(1,-20,KEY_W,3,18.)
 		await _cast(2,20,KEY_W,7,18.)
 		await _cast(2,20,KEY_W,7,25.)

@@ -158,7 +158,7 @@ func sunreach():
 	pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
 	pad.press(KEY_W)
 	await shot("sunreach-transfer",Page.PLAY,96)
-	check(game.session.player.hooked and game.session.next_grip.is_finite(),"show the second grip")
+	check(game.session.player.hooked and game.session.recast_target_anchor.is_finite(),"show the forward recast target anchor")
 	pad.press(KEY_ESCAPE)
 	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 	await shot("sunreach-pause",Page.PAUSE)
@@ -308,13 +308,13 @@ func tour(capture_profiles: bool):
 	check(game.trace.visible and game.trace.segment_count>0,"show the first swing")
 	check(game.hud._jump_ready and game.hud._jump_visible==1.,"jump restored on a live cast")
 	await shot("transfer",Page.PLAY,56)
-	var first := game.session.player.anchor
+	var first := game.session.player.swing_pivot
 	pad.key(KEY_W,true)
 	for tick in 7:
 		await process_frame
 	pad.key(KEY_W,false)
 	await shot("chain",Page.PLAY,15)
-	check(game.session.player.hooked and first.distance_to(game.session.player.anchor)>6.,"follow the switch cue")
+	check(game.session.player.hooked and first.distance_to(game.session.player.swing_pivot)>6.,"follow the switch cue")
 	check(game.hud._learned_switch and game.hud._quick_casts==2,"switch leaves the second release cue")
 	for tick in 146:
 		if game.session.player.in_window():
