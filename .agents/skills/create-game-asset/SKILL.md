@@ -9,7 +9,7 @@ Check the project's art direction, production constraints and review workflow. I
 
 ## Choose a direction
 
-For an open design, study real subjects and relevant games. Credit the references and explain which observations inform the design. Compare distinct sketches in the intended view. Vary the shape language, composition, lighting or material contrast to test different ways of directing attention.
+For an open design, study real subjects and relevant games. Credit the references and explain which observations inform the design. Sketch a few fundamentally different ways to direct attention through shape, composition, lighting or material contrast. Compare the rough sketches in the intended view and refine only the strongest.
 
 Judge the result at play speed, scale and lighting. For a time-sensitive cue, compare the first moment a player can recognize it with the last moment they can respond. If the gap is too short, try simplifying competing shapes or bringing the cue into view earlier.
 

@@ -2,7 +2,11 @@
 
 This game is about buttery smooth momentum-based movement in a visually engaging environment. Prioritize details that are visible during gameplay. Make fast movements, weight shifts, and available grapple anchors easy to read. Animations and character reactions to the environment should be realistic and impactful.
 
-Arena only, one player vs three bots. Keep faces expressive, materials weathered and action readable in each arena's own light. No code comments or docstrings (`make lint`).
+Maps set only the environment and whether three bots join the player. All maps share the full arsenal, controls, movement, animations, camera behavior and grapple physics.
+
+Keep faces expressive, materials weathered and action readable in each arena's own light. No code comments or docstrings (`make lint`).
+
+Keep updates brief. Share decisions that affect the result, findings that change the plan and visual milestones.
 
 For changes to the game itself, follow the [delivery guide](docs/agents/delivery.md) to plan, review and test the work. Use [capture and comparison](docs/agents/evidence.md) when recording, comparing or publishing game evidence. Skip both guides for docs-only or tests-only changes.
 

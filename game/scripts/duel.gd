@@ -499,6 +499,13 @@ func _movement() -> Vector3:
 	return wish.normalized()
 
 
+func _reel_axis() -> float:
+	var wind := float(_pressed.has(KEY_E)) - float(_pressed.has(KEY_Z))
+	if controller and wind==0.:
+		wind = controller.wind
+	return wind
+
+
 func _control(delta: float) -> void:
 	var hero := player as Climber
 	if _reset:
@@ -550,9 +557,7 @@ func _control(delta: float) -> void:
 	if _wheel!=.0:
 		hero.cast_axis = Vector3.ZERO
 		hero.reel(_wheel)
-	var wind := float(_pressed.has(KEY_E)) - float(_pressed.has(KEY_Z))
-	if controller and wind==0.:
-		wind = controller.wind
+	var wind := _reel_axis()
 	reel_input = wind
 	if hero.recovering:
 		var landed := hero.grounded and hero.position.y>=-hero.floor_snap_length

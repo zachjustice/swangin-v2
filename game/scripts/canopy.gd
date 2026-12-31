@@ -12,6 +12,7 @@ const SwingTrace := preload("res://scripts/swing_trace.gd")
 const Interface := preload("res://scripts/field_ui.gd")
 const Controller := preload("res://scripts/controller.gd")
 const Display := preload("res://scripts/display.gd")
+const PlayLog := preload("res://scripts/play_log.gd")
 const Logbook := preload("res://scripts/logbook.gd")
 const Audio := preload("res://scripts/soundscape.gd")
 const OPEN_VIEW := [7.,15.,26.,39.,72.,Chase.HORIZON]
@@ -32,6 +33,7 @@ var rigs: Array[Explorer] = []
 var lines: Array[Tether] = []
 var trace := SwingTrace.new()
 var sounds: Audio
+var play_log: PlayLog
 var quitting := false
 var _launched: Duel.Actor
 var _reveal := 0.
@@ -119,6 +121,9 @@ func _ready():
 		combat_effects.setup(session)
 	_capture(false)
 	_apply_settings()
+	if "--debug-log" in OS.get_cmdline_user_args():
+		play_log = PlayLog.new(session,camera,rigs[0])
+		add_child(play_log)
 	if arena.practice or arena is Violet:
 		start(false)
 	if profiling:
@@ -407,6 +412,8 @@ func _physics_process(dt: float):
 			lines[0].obscure(camera.hero_occlusion)
 			for surface: MeshInstance3D in rig.skeleton.get_children():
 				surface.set_instance_shader_parameter("occlusion",camera.hero_occlusion)
+	if play_log:
+		play_log.finish_tick()
 
 
 func shutdown(code := 0):

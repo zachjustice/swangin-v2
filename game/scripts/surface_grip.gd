@@ -252,7 +252,7 @@ func _travel(p: Actor, step: Vector3) -> Vector3:
 func _stand(p: Actor):
 	release()
 	p.velocity = Vector3.DOWN*4.
-	p.move_and_slide()
+	p.slide_body()
 	p.grounded = p.is_on_floor()
 	p.velocity = Vector3.ZERO
 

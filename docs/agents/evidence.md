@@ -6,6 +6,21 @@ Use this guide when capturing, comparing or publishing evidence of changes to th
 
 Run commands from the repo root. Each new capture needs a unique name under `build/evidence/`. Run one Godot command at a time per worktree. Reuse recordings when the inputs match. Keep the original files so you can reproduce the result.
 
+## Live play
+
+A human can run `make run ARGS=--debug-log` while screen recording with audio. The recording along with the debug output is a useful tool for feedback. 
+
+Each `PLAY` line contains one JSON record. To save a Sunreach session from launch, use a fresh name in place of `NAME`.
+
+```sh
+mkdir -p build/evidence
+make run ARGS="--sunreach --no-save --debug-log" | sed -n 's/^PLAY //p' > build/evidence/NAME.jsonl
+```
+
+The session record identifies the build and physics rate. Each active tick pairs the inputs before movement with the resulting ranger, camera, rope and contact data. Positions are in meters, speed in meters per second and camera rotation in radians.
+
+For an interrupted run, find `release` in `events`. Follow `first_contact` and `landing`, then check `speed`, `lost_footing` and `grip_change` over the next few ticks. A ranger can touch down running and catch a ledge moments later.
+
 ## Motion
 
 Use `tools/evidence.py` for both measurements and replay. It checks the capture settings and verifies that the recordings cover the requested scripted actions (drills) before calling the [bundled tools](../../tools/vendor/animation/). For replay it also checks frame offsets. No installed skill is required.

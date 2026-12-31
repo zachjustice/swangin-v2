@@ -17,6 +17,7 @@ var dash_cooldown := 0.0
 var dead := false
 var death_left := 0.0
 var grounded := false
+var last_slide_tick := -1
 var ragdoll_active := false
 var hooked := false
 var swing_pivot := Vector3.ZERO
@@ -169,6 +170,11 @@ func _jump_from_ground(_dt: float, _dashing: bool) -> void:
 
 
 func _sweep() -> void:
+	slide_body()
+
+
+func slide_body() -> void:
+	last_slide_tick = Engine.get_physics_frames()
 	move_and_slide()
 
 
