@@ -11,8 +11,10 @@ REVIEW = $(CAPTURE) --disable-render-loop
 
 .PHONY: run animations canyon violet violet-assets violet-replay editor import check bundle benchmark profile record stills playtest motion-record combat-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack armory combat-sounds
 
+PLAY_ARGS = $(ARGS) $(if $(filter --debug-log,$(ARGS)),--debug-build=$(shell git describe --always --dirty --exclude '*' 2>/dev/null || echo unknown))
+
 run: import
-	"$(GODOT)" --path game
+	"$(GODOT)" --path game $(if $(ARGS),-- $(PLAY_ARGS))
 
 animations: import
 	"$(GODOT)" --path game --script ../tools/animations.gd -- --no-save --raw-render
@@ -26,7 +28,7 @@ SUNREACH_PASS = $(CAPTURE) --windowed --resolution 1280x720 --script ../tools/su
 
 .PHONY: sunreach sunreach-assets sunreach-silhouettes sunreach-sheet sunreach-plate sunreach-pair
 sunreach: import
-	"$(GODOT)" --path game -- --sunreach --no-save $(ARGS)
+	"$(GODOT)" --path game -- --sunreach --no-save $(PLAY_ARGS)
 
 sunreach-assets: | build/home
 	$(GENERATE) blender/sunreach.py
