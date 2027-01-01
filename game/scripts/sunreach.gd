@@ -43,7 +43,6 @@ func _ready():
 	changes_sky = false
 	add_child(valley)
 	add_child(forest)
-	add_child(outposts)
 	add_child(ridge)
 	add_child(air)
 	var tree := (load("res://assets/models/sunreach.glb") as PackedScene).instantiate()

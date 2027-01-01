@@ -2,7 +2,6 @@ extends Node3D
 
 const Valley := preload("res://scripts/valley.gd")
 const Forest := preload("res://scripts/forest.gd")
-const Outposts := preload("res://scripts/outposts.gd")
 const Ridge := preload("res://scripts/ridge.gd")
 const Thermal := preload("res://scripts/thermal.gd")
 const STATIONS := Forest.Giant.STATIONS + Forest.Stand.PERCHES
@@ -15,7 +14,6 @@ var anchors: Array[Vector3] = []
 var rope_surface: TriangleMesh
 var valley := Valley.new()
 var forest := Forest.new()
-var outposts := Outposts.new()
 var ridge := Ridge.new()
 var air := Thermal.new()
 var phase := 0

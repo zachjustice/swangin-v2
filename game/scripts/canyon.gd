@@ -60,7 +60,6 @@ func _ready():
 	forest.follow_sun(valley.sun)
 	for i in anchors.size():
 		anchors[i] += GROVE_OFFSET
-	add_child(outposts)
 	add_child(ridge)
 	add_child(air)
 	air.position.y = 30.

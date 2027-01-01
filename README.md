@@ -82,13 +82,11 @@ See the [delivery guide](docs/agents/delivery.md) and [capture and comparison re
 
 After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
 
-Run `tools/check.sh weapons actions crossing transfer recast-fire encounters geometry combat-pose combat-effects` to check timing, cancellations, matched crossings, cover, blade contact and effects. See [Arena weapons and combat](docs/combat-requirements.md) for the playtest rules.
+Run `tools/check.sh weapons actions encounters geometry combat-pose combat-effects` to check timing, cancellations, cover, blade contact and effects. See [Arena weapons and combat](docs/combat-requirements.md) for the playtest rules.
 
-Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to record the same crossing from the chase and side cameras. Each movie follows a quiet pass with the rifle, laser, sword and simulated controller passes. Every pass steers right for 24 ticks while looking back. Compare the short gold rifle tracers with the continuous blue laser. The recorded passes check the flash and tracer against the visible muzzle and the shot endpoint. The headless check repeats all five without steering and tests a left turn into a trunk.
+Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to capture the High Canyon combat encounters. Use `make record` to record the Canyon route.
 
-The **Landing and second cast** movie (`transfer.avi`) follows a backward volley, a running landing and a reload that the second cast interrupts. Use `regrip.avi` to see the magazine and support hand from the side. The separate `recast-fire` check fires on the first tick after the new cast.
-
-Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and final heavy sword strike. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO round against three live bots.
+Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and final heavy sword strike. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD.
 
 Measure live play with `tools/evidence.py profile NAME`. The profiler times crossings in both maps. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
 

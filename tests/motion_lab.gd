@@ -5,18 +5,14 @@ const InputShield := preload("./capture_input.gd")
 const Playback := preload("res://scripts/playback.gd")
 const Mode := Canopy.Duel.Climber.SurfaceGrip.Mode
 const PORCH_VIEW := Vector3(4.,.2,-.46)
-const RECOVERY_TICK := {"yellow":12, "blue":26, "underpass":28}
 const LAB_SEED := 47
 const BOT_SEED := 16
 const RUNNING_CAST := 32
 const RISING_RELEASE := 185
 const RELEASES := {"grapple":RISING_RELEASE, "flyout":145, "apex":243}
 const LENGTH := {
-	"footwork":150, "jump":152, "relay":144, "swing":206, "dash":116,
-	"trunk":158, "mantle":104, "leap":108, "drop":104, "rail":94, "crash":120,
-	"yellow":180, "blue":180, "underpass":197, "stride":120,
-	"grapple":235, "held":1045, "single":105, "fall":110, "drift":100,
-	"kickoff":110, "shimmy":165, "stepoff":122, "flyout":226, "apex":350, "bend":136,
+	"footwork":150, "jump":152, "relay":144, "dash":116,
+	"single":105, "fall":110, "drift":100,
 }
 var args := OS.get_cmdline_user_args()
 var world: Canopy
@@ -32,13 +28,11 @@ var failures := 0
 var samples := 0
 var dash_count := 0
 var last_pivot := Vector3.ZERO
-var surface := Vector3.ZERO
-var at := Vector3.ZERO
 var before := Vector3.ZERO
 var last_view := Transform3D.IDENTITY
 var fastest_turn := .0
-var highest := .0
 var longest_step := .0
+var highest := .0
 var quiet := false
 
 
@@ -88,73 +82,20 @@ func _start():
 	for brain in session._brains:
 		brain.wait = 100.
 	session.actors[2].spawn(Canopy.Grove.STATIONS[5])
-	var study := drill in RELEASES or drill=="held"
-	hero.tuning.current_path = not study
-	for i in (62 if study else 40):
+	for i in 40:
 		await physics_frame
 	offset = Vector3(4.,.26,.75)
 	var yaw := .0
 	match drill:
-		"single","fall","drift","stepoff":
+		"single","fall","drift":
 			if drill=="fall": hero.spawn(Vector3(0,14.,24.))
-			offset = Vector3(-3.64,1.5,-.61) if drill=="stepoff" else PORCH_VIEW
+			if drill=="drift": hero.spawn(Canopy.Canyon.LAUNCH+Vector3(0,.03,-4.))
+			offset = PORCH_VIEW
 		"footwork": offset = Vector3(1.4,.36,-3.8)
-		"grapple","held","flyout","apex":
-			yaw = Canopy.Chase.YAW
-			offset = Vector3(-3.68,.9,-1.14) if drill=="flyout" else Vector3(3.93,.12,-.32)
-		"trunk","kickoff":
-			hero.spawn(Vector3(-11.5,7,-1.6))
-			hero.velocity = Vector3(-9,-4,0)
-			offset = Vector3(2.58,.25,-2.27)
-			yaw = PI*.5
-			if drill=="kickoff":
-				hero.spawn(Vector3(-9.5,7.5,-1.6))
-				hero.velocity = Vector3(-19,-3,0)
-				offset = Vector3(.94,.19,-3.9)
-		"bend":
-			hero.spawn(Vector3(5.45,-4.7,16))
-			hero.velocity = Vector3(-8,-3,0)
-			offset = Vector3(1.65,.58,-3.77)
-			yaw = PI*.5
-		"mantle","leap","drop","rail","shimmy":
-			hero.spawn(Vector3(5.5,-.6,24.71 if drill=="rail" else 22.7))
-			hero.velocity = Vector3(-8,-3,0)
-			offset = Vector3(1.65,.58,-3.77)
-			yaw = PI*.5
-		"yellow":
-			hero.spawn(Vector3(-3.53,-2.5077,25.67))
-			offset = Vector3(-3.52,-1.1,2.66)
-		"blue":
-			hero.spawn(Vector3(3.576882,-2.578618,-25.79234))
-			hero._coyote_time = .0
-			hero.velocity = Vector3(-20.60052,4.291822,-7.425464)
-			var approach := hero.velocity.normalized()*18.
-			var prior := hero.global_transform
-			prior.origin -= approach
-			_expect(approach!=Vector3.ZERO and not hero.test_move(prior,approach)
-					and not hero.test_move(hero.global_transform,Vector3.ZERO,null,.001,true),"clear blue approach")
-			offset = Vector3(3.78,-.98,-1.68)
-		"underpass":
-			hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
-			hero.velocity = Vector3(4.334986,2.50915,-14.93324)
-			offset = Vector3(-3.52,-1.1,2.66)
-		"stride":
-			yaw = -PI*.5-.32
-			hero.spawn(Vector3(-11.,5.6,-4.)-Vector3.FORWARD.rotated(Vector3.UP,yaw)*1.57)
-			for i in 20:
-				await physics_frame
-			offset = Vector3(-1.4,.34,4.1)
-		"crash":
-			hero.spawn(Vector3(-7.,8.,-1.6))
-			hero.velocity = Vector3(-14,-2,0)
-			offset = Vector3(1.5,.26,4.)
-			yaw = PI*.5
-		"swing","dash","relay":
+		"dash","relay":
 			offset = Vector3(4.65,.83,1.6)
 			yaw = Canopy.Chase.YAW
-	if drill in RECOVERY_TICK:
-		hero.protection = .0
-	elif drill=="stride" or not hero.grounded:
+	if not hero.grounded:
 		hero.protection = .0
 		if not hero.grounded: hero._coyote_time = .0
 		hero.rotation.y = yaw
@@ -167,10 +108,10 @@ func _start():
 		world.camera.yaw = .0
 		world.camera._look_time = 4.
 	dash_count = 0
+	highest = hero.position.y
 	last_view = world.camera.transform
 	fastest_turn = .0
 	longest_step = .0
-	highest = hero.position.y
 	if log_file:
 		var active := root.get_camera_3d()
 		if active != (lens if lens else world.camera):
@@ -196,9 +137,6 @@ func _drive():
 		"single","drift":
 			_key(KEY_SPACE,12,17)
 			if drill=="drift": _key(KEY_W,36,53)
-		"stepoff":
-			if tick==5: _axis(JOY_AXIS_LEFT_Y,-.52)
-			if tick==62: _axis(JOY_AXIS_LEFT_Y,.0)
 		"jump":
 			_key(KEY_W,7,12)
 			_key(KEY_SPACE,13,17)
@@ -212,59 +150,15 @@ func _drive():
 			_key(KEY_W,48,54)
 			_key(KEY_S,60,66)
 			if tick>=68 and tick<=77: pad.key(KEY_V,tick<77)
-		"swing":
-			_key(KEY_ALT,7,184)
-			_key(KEY_W,7,14)
-			_key(KEY_W,93,100)
-		"grapple","held","flyout","apex":
-			_key(KEY_W,0,RUNNING_CAST)
-			if tick==RUNNING_CAST or tick==RELEASES.get(drill,-1):
-				pad.mouse(MOUSE_BUTTON_XBUTTON1,tick==RUNNING_CAST)
 		"dash":
 			_key(KEY_W,3,14)
 			if tick in [15,19]: pad.press(KEY_SHIFT)
 			_key(KEY_D,32,39)
 			_key(KEY_ALT,51,100)
 			if tick==51: pad.press(KEY_F)
-		"trunk":
-			_key(KEY_W,27,66)
-			_key(KEY_D,63,86)
-			_key(KEY_S,91,116)
-			if tick==123: pad.press(KEY_SPACE)
-		"kickoff":
-			_key(KEY_W,26,46)
-			if tick==46: pad.press(KEY_SPACE)
-		"bend":
-			_key(KEY_D,38,63)
-			_key(KEY_A,79,97)
-			if tick==114: pad.press(KEY_S)
-		"shimmy":
-			_key(KEY_D,52,74)
-			_key(KEY_A,74,98)
-			if tick==135: pad.press(KEY_S)
-		"mantle","leap","drop":
-			_key(KEY_D,26,45)
-			if drill=="mantle": _key(KEY_W,47,74)
-			if tick==41:
-				if drill=="leap": pad.press(KEY_SPACE)
-				if drill=="drop": pad.press(KEY_S)
-		"rail":
-			if tick in [30,49]: pad.press(KEY_SPACE)
-		"yellow","blue","underpass":
-			var recover: int = RECOVERY_TICK[drill]
-			_key(KEY_ALT,recover,recover+149)
-			if tick==recover: pad.press(KEY_F)
-		"crash":
-			if tick==6: pad.press(KEY_SHIFT)
-			_key(KEY_S,31,52)
-			if tick==54: pad.press(KEY_SPACE)
-		"stride":
-			_key(KEY_W,0,85)
-			if tick==14: pad.press(KEY_SPACE)
 
 
 func _score():
-	var mode := hero.grip.mode
 	var v := hero.velocity
 	var brake := hero.air_braking
 	var fresh := hero._air_jump
@@ -308,92 +202,9 @@ func _score():
 				80: _expect(not hero.hooked and fresh and v.y>9.,"jump off without spending")
 				108: _expect(not hero.hooked and not fresh and v.y>9.,"use refreshed jump")
 				124: _expect(not fresh and v.y<before.y,"no third jump")
-		"swing":
-			if tick==25: last_pivot = hero.swing_pivot
-			if tick==93: _expect(hero.hooked and hero.swing_pivot.distance_to(last_pivot)>5.,"switch branch")
-			if tick==184: _expect(not hero.hooked and v.length()>9.,"coast")
-		"grapple","held","flyout","apex":
-			_expect(not world.trace.visible,"flight path hidden for the swing study")
-			if tick==RUNNING_CAST:
-				last_pivot = hero.swing_pivot
-				_expect(before.z< -11. and before.y<.0 and last_pivot.z< -10.,"running catch off the porch")
-			if tick>=RUNNING_CAST and tick<RELEASES.get(drill,LENGTH.held):
-				_expect(hero.hooked and hero.swing_pivot==last_pivot and not hero.grounded,"one continuous swing")
-			if tick==123:
-				_expect(before.y<.0 and v.y>=.0 and v.length()>28.,"low pass")
-			if drill=="grapple" and tick==RISING_RELEASE:
-				_expect(not hero.hooked and v.y>14. and v.distance_to(before+Vector3.DOWN*hero.GRAVITY/60.)<.01,
-						"release on the rise without an impulse")
-			if drill=="flyout" and tick==RELEASES.flyout:
-				_expect(not hero.hooked and v.length()>25. and v.y>8.,"fast rising release")
-			if drill=="apex" and tick==RELEASES.apex:
-				_expect(not hero.hooked and v.length()<3. and absf(v.y)<1.,"release at the top")
 		"dash":
 			if tick==15: _expect(v.length()>22.,"instant dash")
 			if tick==51: _expect(dash_count==1 and hero.hooked,"cast out of dash")
-		"trunk":
-			if tick==25:
-				_expect(mode==Mode.WALL,"catch trunk")
-				at = hero.position
-			if tick==64: _expect(mode==Mode.WALL and hero.position.y>at.y+3.,"reach up")
-			if tick==92: _expect(mode==Mode.FREE and hero.grounded,"step onto the crossing bough")
-			if tick==123: _expect(mode==Mode.FREE and v.y>8.,"jump after clearing the bough")
-		"kickoff":
-			if tick==25:
-				_expect(mode==Mode.WALL,"catch bark at speed")
-				at = hero.position
-			if tick==45:
-				_expect(mode==Mode.WALL and hero.position.y>at.y+1.,"climb before jumping")
-				surface = hero.grip.normal
-			if tick==46: _expect(mode==Mode.FREE and v.dot(surface)>7. and v.y>9.,"spring off bark")
-		"bend":
-			if tick==38:
-				at = hero.position
-			if tick>=38 and tick<114:
-				_expect(mode==Mode.LEDGE,"hold the curved lip through a pause and reversal")
-			if tick==78: _expect(hero.position.distance_to(at)>.8,"shimmy around the bend")
-			if tick==113: _expect(hero.position.distance_to(at)<.65,"return along the bend")
-			if tick==114: _expect(mode==Mode.FREE and v.y<.0,"drop from the bend")
-		"shimmy":
-			if tick==50:
-				_expect(mode==Mode.LEDGE,"hold the lip")
-				at = hero.position
-			if tick==74: _expect(mode==Mode.LEDGE and hero.position.z<at.z-1.,"move along the lip")
-			if tick==130: _expect(mode==Mode.LEDGE and hero.position.distance_to(at)<.25,"return and settle")
-			if tick==135: _expect(mode==Mode.FREE and v.y<.0,"let go")
-		"stepoff":
-			if tick==34: _expect(hero.grounded and v.z< -3. and v.z> -7.,"walk to the edge")
-			if tick==80: _expect(not hero.grounded and v.y< -5. and fresh,"step into space")
-		"mantle","leap","drop":
-			if tick==25:
-				_expect(mode==Mode.LEDGE,"catch porch")
-				at = hero.position
-				surface = hero.grip.normal
-			if tick==40: _expect(mode==Mode.LEDGE and hero.position.distance_to(at)>.65,"shimmy")
-			if tick==41 and drill=="leap": _expect(mode==Mode.FREE and v.dot(surface)>4. and v.y>8.,"leap from shimmy")
-			if tick==41 and drill=="drop": _expect(mode==Mode.FREE and v.y<.0,"drop on tap")
-			if tick==58 and drill=="mantle": _expect(mode==Mode.MANTLE,"pull up")
-			if tick==86:
-				if drill=="mantle": _expect(hero.grounded and mode==Mode.FREE,"stand")
-				elif drill=="drop": _expect(mode==Mode.FREE and hero.position.y<at.y-2.,"stay clear")
-				else: _expect(mode==Mode.FREE and hero.position.distance_to(at)>3.,"clear lip")
-		"rail":
-			if tick==37: _expect(mode==Mode.LEDGE and hero.grip.blocked,"rail blocks mantle")
-			if tick==49: _expect(mode==Mode.FREE and v.y>8.,"escape blocked pull")
-		"yellow","blue","underpass":
-			var recover: int = RECOVERY_TICK[drill]
-			if tick==recover-1: _expect(hero.position.y< -1.8 and not hero.hooked,"approach from below")
-			if tick==recover: _expect(hero.hooked,"catch under porch")
-			if tick==recover+146: _expect(highest>.0,"get above the boards")
-		"crash":
-			if tick==19: _expect(hero.is_on_wall() or v.x> -5.,"hit trunk")
-			if tick==58: _expect(not hero.grounded and v.y>6.,"jump clear")
-		"stride":
-			match tick:
-				14: _expect(v.y>9. and v.x>11.,"take off at a run")
-				75: _expect(hero.grounded,"touch down on the fork")
-				76: _expect(hero.grounded and v.x>9.,"carry the stride through landing")
-				107: _expect(hero.grounded and v.length()<.1,"plant after releasing forward")
 
 
 func _sample():

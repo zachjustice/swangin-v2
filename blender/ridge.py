@@ -283,55 +283,6 @@ def bluff():
     m.export((88,0,0),contact_radius=1.28)
 
 
-def cascade():
-    m = Form('cascade')
-    def stream(i, base, direction, span, reach, radius, soft, froth=.0):
-        def sheet(u,v):
-            drip = v*v
-            advance = span*(.39*v+.64*sin(v**.55*pi*.53))
-            width = radius*(1.+.63*drip+.21*sin(21*v+i))
-            x = direction*drip+(u-.5)*2.*width+.074*sin(v*31.+i)
-            y = -drip*reach+.079*sin(8*u+v*41.+i)
-            if froth>.0:
-                y += froth*sin(v*pi)
-            return base+V((x,y,advance+width*(2.*u-1.)**2*.16))
-        def paint(u,v):
-            return (soft,(i*7%27+1)/29.,min(1.,froth*1.31))
-        m.grid(4,32 if reach>24. else 16,sheet,paint,lambda u,v:u,lambda u,v:v,flip=True)
-    for i in range(15):
-        side = (i-6.)*.481
-        radius = rng.uniform(.23,.489)*(.71 if i<3 else 1.)
-        if i<3:
-            side -= .57
-        if i>10:
-            side += .412
-        base = V((15.+side,-18.565+rng.uniform(-.16,.068),8.271+rng.uniform(-.39,.39)))
-        direction = side*.17+rng.uniform(-.61,.61)
-        span = rng.uniform(7.91,10.17)
-        reach = rng.uniform(35.,50.)
-        soft = rng.uniform(.69,1.)
-        if i>10:
-            span -= rng.uniform(.18,1.4)
-            radius *= .78
-        if i<3:
-            reach,span = 17.,rng.uniform(6.2,7.92)
-        stream(i,base,direction,span,reach,radius,soft)
-    for i in range(5):
-        base = V((12.94+i*1.27,-18.78,8.06+rng.uniform(-.25,.23)))
-        stream(i+31,base,((i-2.)*.39),7.66,rng.uniform(26.5,38.42),
-               rng.uniform(.78,1.17),.36)
-    for i in range(7):
-        x = 10.58+i*.395
-        base = V((x,-30.89+rng.uniform(-.12,.14),14.8+rng.uniform(-.5,.5)))
-        stream(15+i,base,(i-4)*.46,rng.uniform(4.65,6.28),
-               rng.uniform(17.4,32.76),rng.uniform(.16,.49),rng.uniform(.49,.85))
-    for i in range(16):
-        base = V((11.74+rng.uniform(-1.24,1.03),-31.11,15.47+rng.uniform(-.97,.68)))
-        stream(22+i,base,rng.uniform(-1.64,1.13),rng.uniform(.5,2.21),
-               1.4,rng.uniform(.11,.21),.51,rng.uniform(.53,1.73))
-    m.export((0.,-43.,0.))
-
-
 def trunk(t, mature):
     z = sin(t*11.2+.41)*.118-.037
     bend = -.33*t if not mature else .63*sin(t*8.68)+.73*t-2.08*t**4
@@ -407,5 +358,4 @@ evergreen()
 evergreen(True)
 shoulder()
 bluff()
-cascade()
 save("ridge")

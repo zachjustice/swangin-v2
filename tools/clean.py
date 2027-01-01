@@ -10,7 +10,7 @@ OUTPUTS = {
     ".": ("*.log", "Notices.txt"),
     "checks": ("*.log", "results.tsv"),
     "motion": ("run.csv", "take.csv", "take.avi", "rally.avi", "violet.avi"),
-    "gauntlet": ("bout.avi", "frames.csv", "basin[0-9].png"),
+    "gauntlet": ("bout.avi", "canyon.avi", "frames.csv", "basin[0-9].png"),
     "gauntlet/screens": (),
     "traversal": (),
     "explorer": (),

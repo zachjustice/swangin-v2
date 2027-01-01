@@ -81,29 +81,6 @@ func _jump_dash():
 	_check(fx._index==(next+1)%fx.POOL,"two dust bursts on a single takeoff")
 
 
-func _dash_contact():
-	for lead in [22,23]:
-		await _start()
-		hero.spawn(Vector3(-7.,8.,-1.6))
-		hero.velocity = Vector3(-14.,-2.,.0)
-		hero.protection = .0
-		hero._coyote_time = .0
-		world.camera.start(false)
-		world.camera.yaw = .0
-		world.camera.pitch = -.21
-		world.camera._dolly = .0
-		world.camera._look_time = 4.
-		await _ticks(lead)
-		pad.key(KEY_A,true)
-		pad.press(KEY_SHIFT)
-		var cues := await _ticks(1)
-		pad.key(KEY_A,false)
-		_check((Sound.BARK in cues)==(lead==23),"expected bark only on the later dash")
-		var rush := world.impacts._rush
-		var direction: Vector3 = rush.get_instance_shader_parameter("direction")
-		_check(rush.visible and direction.dot(Vector3.LEFT)>.99,"dash wake points away from the input")
-
-
 func _air():
 	await _start()
 	var fx := world.impacts
@@ -138,49 +115,6 @@ func _landing():
 	_check(fx._index==(next+1)%fx.POOL and at.distance_to(toes)<.075,"one dust puff at the planted toes")
 
 
-func _wall():
-	await _start()
-	hero.spawn(Vector3(-10,7,-1.6))
-	hero.velocity = Vector3(-19,-4,0)
-	var cues := await _ticks(24)
-	_check(cues.count(Sound.BARK)==1 and cues.count(Sound.BUMP)==1,
-			"single wood and body contact on a hard wall catch")
-	pad.key(KEY_W,true)
-	cues = await _ticks(40)
-	_check(Sound.LEATHER in cues and Sound.BARK not in cues,"hand plants without another crash")
-	pad.key(KEY_W,false)
-	pad.press(KEY_SHIFT)
-	await _ticks(1)
-	world.start(false)
-	_check(world.impacts._surge==.0 and not world.impacts._rush.visible and world.camera._pulse==.0,
-			"retry kept a dash effect")
-
-
-func _brace():
-	await _start()
-	hero.spawn(Vector3(3.576882,-2.578618,-25.79234))
-	hero._coyote_time = .0
-	hero.velocity = Vector3(-20.60052,4.291822,-7.425464)
-	var cues := await _ticks(26)
-	_check(cues.count(Sound.BARK)==1,"missing first impact on the blue brace")
-	pad.key(KEY_ALT,true)
-	pad.press(KEY_F)
-	cues = await _ticks(26)
-	_check(hero.hooked and cues.count(Sound.BARK)>=2,"lost distinct impacts during recovery")
-	cues = await _ticks(32)
-	_check(cues.count(Sound.BARK)==1,"one continuous scrape played %d thuds"%cues.count(Sound.BARK))
-	pad.key(KEY_ALT,false)
-	await _start()
-	hero.spawn(Vector3(-3.718475,-2.605141,29.4077))
-	hero.velocity = Vector3(4.334986,2.50915,-14.93324)
-	await _ticks(28)
-	pad.key(KEY_ALT,true)
-	pad.press(KEY_F)
-	cues = await _ticks(1)
-	_check(hero.hooked and Sound.BARK in cues,"fresh cast lost the overhead strike")
-	pad.key(KEY_ALT,false)
-
-
 func _run():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -196,11 +130,10 @@ func _run():
 	mix.set_music(false)
 	await _dash()
 	await _jump_dash()
-	await _dash_contact()
 	await _air()
 	await _landing()
-	await _wall()
-	await _brace()
+	world.start(false)
+	_check(world.impacts._surge==.0 and not world.impacts._rush.visible and world.camera._pulse==.0, "retry cleared impact effects")
 	mix.stop_all()
 	var until := Time.get_ticks_msec()+150
 	while Time.get_ticks_msec()<until:

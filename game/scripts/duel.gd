@@ -443,10 +443,6 @@ func finish_blend(duration: float) -> float:
 	return smoothstep(VICTORY_HOLD-duration,VICTORY_HOLD,_round_end)
 
 
-func doorway() -> float:
-	return _grove.outposts.doorway(player.position)
-
-
 func preview_cast():
 	if not aim_help or not quick_hook or not player.hooked or free_look:
 		recast_target_anchor = Vector3.INF

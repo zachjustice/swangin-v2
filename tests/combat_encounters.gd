@@ -30,8 +30,9 @@ func _stage(distance: float):
 	for brain in session._brains:
 		brain.wait = 100.
 	world.arena.changes_sky = false
-	hero.spawn(Vector3(0,.05,25.7))
-	rival.spawn(Vector3(0,.05,25.7-distance))
+	var floor := Canopy.Canyon.LAUNCH+Vector3(0,.05,2.)
+	hero.spawn(floor)
+	rival.spawn(floor+Vector3.FORWARD*distance)
 	hero.protection = .0
 	rival.protection = .0
 	rival.rotation.y = PI
@@ -306,6 +307,7 @@ func _play():
 	root.add_child(preload("./capture_input.gd").new())
 	if world.sounds:
 		world.sounds.set_music(false)
+	world.arena.practice = false
 	session = world.session
 	hero = session.player
 	rival = session.actors[2]

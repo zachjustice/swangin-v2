@@ -7,7 +7,6 @@ const VIEW_NAMES := ["Steady","Banked","Look ahead"]
 const MAX_PITCH := deg_to_rad(89.5)
 const HORIZON := 1200.
 const ARM := 5.14
-const DOOR_SHOULDER := .187
 const SHOULDER := 1.86
 const EYE := 2.12
 const LENS := 57.
@@ -43,7 +42,6 @@ var _dolly := 1.
 var _blend := .0
 var _script := false
 var _priming := false
-var _door := 0.
 
 
 func setup(run: Duel):
@@ -61,7 +59,6 @@ func setup(run: Duel):
 	_eye_guard.shape = SphereShape3D.new()
 	_eye_guard.collision_mask = _guard.collision_mask
 	_probe_ray.collision_mask = _guard.collision_mask
-	refresh_shelters()
 	current = true
 	_lens.dof_blur_far_enabled = true
 	_lens.dof_blur_far_distance = 2.84
@@ -187,7 +184,6 @@ func start(animate := true):
 	_axial = .0
 	_dolly = 1.
 	_on_line = false
-	_door = .0
 	_air_turn = .0
 	_clear_detour()
 	distance = 5.75
@@ -220,14 +216,13 @@ func recenter():
 	_fall_room = .0
 	var p := session.player
 	var dir := p.position-session.recenter_goal()
-	_door = session.doorway()
 	var radius := Vector2(dir.x,dir.z).length()
 	yaw = atan2(dir.x,dir.z) if radius>1. else p.rotation.y
 	pitch = clampf(atan2(-dir.y-1.64,maxf(dir.length()+4.2,3.))-.04,-.63,.6)
 	if p.position.y< -1.42 or p.position.y>11. or session.low_recovery_time>.0:
 		pitch = clampf(atan2(-dir.y-1.74,maxf(radius,.5)),-1.27,1.37)
 		if radius>4.:
-			yaw += asin(lerpf(.94,DOOR_SHOULDER,_door)/radius)
+			yaw += asin(.94/radius)
 	elif absf(p.position.z)>18. and (p.grounded or (p.velocity.y>.0 and p.position.y<4.5)):
 		pitch = maxf(pitch,PITCH)
 	session.recentering = true
@@ -408,11 +403,6 @@ func _physics_process(dt: float):
 	_fall_room = lerpf(_fall_room,falling,1.-exp(-dt*8.))
 	height -= 1.78*_fall_room+1.03*_backswing+.70*_overhang
 	camera_arm += .94*_fall_room+1.45*_backswing
-	var threshold := session.doorway()
-	_door = move_toward(_door,threshold,dt*6.)
-	shoulder = lerpf(shoulder,DOOR_SHOULDER,_door)
-	height = lerpf(height,1.49,_door)
-	camera_arm = lerpf(camera_arm,3.21,_door)
 	camera_arm = lerpf(camera_arm,2.24+.55*smoothstep(.28,1.32,pitch),zoom)
 	shoulder = lerpf(shoulder,.69,zoom)
 	height = lerpf(height,1.69,zoom)

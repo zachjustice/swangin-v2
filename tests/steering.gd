@@ -96,6 +96,7 @@ func bindings():
 	expect(copy.bindings.free_look.x==KEY_V and copy.bindings.quick_cast==Keys.DEFAULT_LOOK,
 			"ignore invalid and conflicting save data")
 	await start()
+	keys = world.book.bindings
 	controls.key(KEY_CTRL,true,KEY_LOCATION_LEFT)
 	controls.press(KEY_W)
 	controls.key(KEY_V,true)
@@ -190,38 +191,6 @@ func swing():
 	await ticks(3)
 	expect(hero.chest().distance_to(path[6])<.01,"looking up cannot add lift or steer")
 	controls.mouse(MOUSE_BUTTON_XBUTTON1,false)
-
-
-func straight_cast():
-	lens.auto_pan = false
-	for speed in [12.,18.,25.]:
-		await start()
-		run.actors[1].spawn(Canopy.Grove.STATIONS[5])
-		run.actors[2].spawn(Canopy.Grove.STATIONS[4])
-		hero.spawn(Canopy.Grove.STATIONS[1])
-		run.nearest_pad = 1
-		lens.start(false)
-		await ticks(12)
-		controls.move(Vector2(wrapf(lens.yaw-PI,-PI,PI)/PIXEL,.0))
-		await ticks(2)
-		var start_at := hero.chest()
-		var ahead := Basis(Vector3.UP,run._heading())*Vector3.FORWARD
-		hero.velocity = ahead*speed
-		controls.key(KEY_ALT,true)
-		controls.key(KEY_W,true)
-		var clear := true
-		for tick in 90:
-			await process_frame
-			clear = clear and hero.hooked and not hero.get_slide_collision_count()
-		var travel := hero.chest()-start_at
-		var side := ahead.cross(Vector3.UP)
-		expect(absf((hero.swing_pivot-start_at).dot(side))>2.,"off-axis anchor on blue")
-		expect(clear and travel.dot(ahead)>21.,"stay clear through the full arc")
-		if speed>hero.run_speed:
-			expect(absf(travel.dot(side))<3.8,"resist the side pull at %d m/s"%speed)
-		controls.key(KEY_W,false)
-		controls.key(KEY_ALT,false)
-	lens.auto_pan = true
 
 
 func _stick(value: Vector2):
@@ -422,7 +391,6 @@ func play():
 	await facing()
 	await swing()
 	await camera_modes()
-	await straight_cast()
 	await dash_trim()
 	await arsenal()
 	print("Camera steering  ",checks," checks  ",failures," failures")

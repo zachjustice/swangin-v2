@@ -141,7 +141,7 @@ func _flight():
 	_check(not hero.hooked and current.segment_count>0,"Release keeps the flight path")
 	_capture("hover-release")
 
-	hero.spawn(Vector3(2.6,-6.9,-4.3))
+	hero.spawn(Vector3(2.6,57.,-4.3))
 	hero._coyote_time = .0
 	hero.protection = .0
 	hero.velocity = Vector3(1,-20,-2)
@@ -160,7 +160,7 @@ func _flight():
 	pad.key(KEY_D,false)
 	pad.key(KEY_V,false)
 	await _ticks(1)
-	hero.spawn(Vector3(20,-20,0))
+	hero.spawn(Vector3(20,50,0))
 	hero.protection = .0
 	hero._coyote_time = .0
 	hero.velocity = Vector3.DOWN*2.

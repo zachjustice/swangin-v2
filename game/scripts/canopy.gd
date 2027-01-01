@@ -34,7 +34,6 @@ var trace := SwingTrace.new()
 var sounds: Audio
 var play_log: PlayLog
 var quitting := false
-var _launched: Duel.Actor
 var _reveal := 0.
 var headless := DisplayServer.get_name()=="headless"
 var profiling := OS.get_cmdline_user_args().has("--profile-arena")
@@ -142,7 +141,6 @@ func _switch_arena(next: Grove):
 	arena = next
 	_mount_arena()
 	session.change_arena(arena)
-	camera.refresh_shelters()
 	_apply_settings()
 
 
@@ -336,9 +334,8 @@ func _rollover():
 		sounds.rollover()
 
 
-func _scored(winner: int, victim: int, _at: Vector3):
+func _scored(winner: int, _victim: int, _at: Vector3):
 	if winner==0:
-		_launched = session.actors[victim]
 		book.knockouts += 1
 		book.best = maxi(book.best,session.record)
 
@@ -355,18 +352,12 @@ func _physics_process(dt: float):
 	if hero.dead:
 		camera._fall(hero,dt)
 	session.resolve_combat()
-	if _launched and (hero.dead or not _launched.dead):
-		_launched = null
-	var flight := _launched.chest() if _launched else Vector3.INF
-	arena.outposts.track_player(camera.position,hero.chest(),flight)
 	if session.state==Duel.ACTIVE and session.intro<=.0:
 		session._update_aim()
 		if arena.solo and hud.visible:
 			session.preview_cast()
 	trace.update_path(session)
-	arena.outposts.stir(session.actors,dt)
 	var view := camera.to_local(hero.chest())
-	arena.outposts.finish.set_shader_parameter("climber",view)
 	if not arena.solo:
 		arena.forest.groundcover.set_shader_parameter("climber",view)
 	arena.valley.portrait(1. if session.state in [Duel.READY,Duel.WON] else smoothstep(.0,.71,session.intro))

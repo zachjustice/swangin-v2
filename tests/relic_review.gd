@@ -81,10 +81,9 @@ func _review():
 			var ridge := preload("res://scripts/ridge.gd").new()
 			root.add_child(ridge)
 			ridge.needles.set_shader_parameter("wind",.0)
-			ridge.water.set_shader_parameter("stream",.0)
 			match spec[0]:
 				"bluff": ridge.bluff(Vector3.ZERO,.0,1.)
-				"watch_rock": ridge.outcrop(Vector3.ZERO,.0,1.)
+				"watch_rock": ridge.piece(preload("res://assets/models/watch_rock.glb"),ridge.crag,Vector3.ZERO)
 				"fir": ridge.piece(ridge.FIR,ridge.needles,Vector3.ZERO)
 				"crooked_fir": ridge.piece(ridge.CROOK,ridge.needles,Vector3.ZERO)
 			prop = ridge

@@ -50,8 +50,8 @@ Capture assertions and input checks still apply with `--allow`. If you change th
 Use `frames` for four consecutive frames. Use `packet` to build a synchronized comparison. Each take groups the camera recordings for one version. After each `--take`, give the version name and list its recordings in the same camera order.
 
 ```sh
-tools/evidence.py frames new-chase stride 34
-tools/evidence.py packet jump --drill stride --focus 36 --take Original chase side --take Candidate new-chase new-side --no-sheets
+tools/evidence.py frames new-chase jump 34
+tools/evidence.py packet jump --drill jump --focus 36 --take Original chase side --take Candidate new-chase new-side --no-sheets
 tools/evidence.py brief jump
 ```
 
@@ -72,13 +72,13 @@ tools/evidence.py sheet grip before after --views hand-grip hand-grip-back
 
 Open `build/evidence/grip/sheet.jpg`. The original close-ups include `hand-grip.png` and `hand-grip-back.png` in each character run.
 
-Use `tools/evidence.py review NAME` for scenery and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery views such as the assets under `gauntlet/relics/` under `build/evidence/NAME/` after a world review. Compare saved images when wind or shading varies between renders.
+Use `tools/evidence.py review NAME` for scenery and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery and prop views in `build/evidence/NAME/gauntlet/relics/` after a world review. Compare saved images when wind or shading varies between renders.
 
 Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py publish NAME` to copy that gallery into `docs/review/` without rendering again. Inspect the diff.
 
 ## Performance
 
-Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. For both the stress test and the round, compare FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
+Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. For both map crossings, compare FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
 
 ## Maintaining the comparison tools
 

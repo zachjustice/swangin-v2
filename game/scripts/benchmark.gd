@@ -164,9 +164,10 @@ func profile():
 	session = world.session
 	var args := OS.get_cmdline_user_args()
 	if "--performance" in args:
-		world.display.apply(world.Display.Profile.PERFORMANCE)
+		world.book.quality = world.Display.Profile.PERFORMANCE
 	if "--native" in args:
-		world.display.apply(world.Display.Profile.NATIVE)
+		world.book.quality = world.Display.Profile.NATIVE
+	world.display.apply(world.book.quality)
 	print("Metal shader loading ",OS.get_environment("GODOT_MTL_SHADER_LOAD_STRATEGY"))
 	print("Times in ms. Columns for each series are mean, p50, p95, p99, max, percent over 16.67 ms.")
 	get_tree().process_frame.connect(observe)
