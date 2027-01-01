@@ -97,8 +97,7 @@ static func title(ui: Canvas):
 	var center := Vector2(ui.size.x*.25,ui.size.y*.5)
 	_wordmark(ui,"CANOPY",center+Vector2(0,-143),117)
 	_wordmark(ui,"ADVENTURE",center+Vector2(0,-71),76)
-	var labels := ["THREE OAKS  ·  ARENA","HIGH CANYON  ·  PRACTICE","VIOLET REACH  ·  ARENA","SUNREACH  ·  SOLO",
-			"HOW TO PLAY","SETTINGS","QUIT"]
+	var labels := ["HIGH CANYON  ·  PRACTICE","SUNREACH  ·  SOLO","HOW TO PLAY","SETTINGS","QUIT"]
 	for i in labels.size():
 		var p := center+Vector2(-139,-16+45*i)
 		_row(ui,labels[i],p,292,"",27,45.)
@@ -286,7 +285,7 @@ static func settings(ui: Canvas):
 		tip = "Follow your path when you stop moving the camera."
 	elif ui._items[ui._selected]=="bindings":
 		tip = "Change keyboard, mouse and controller bindings."
-	elif ui.session._grove.practice:
+	elif ui._caller==Page.PAUSE and ui.session._grove.practice:
 		tip = "Changes last until you leave "+ui.session._grove.title+"."
 	elif ui._caller==Page.PAUSE:
 		tip = "Round target and rivals apply to the next round."

@@ -17,20 +17,6 @@ var water := ShaderMaterial.new()
 var _meshes := {}
 var basin: Basin
 var tower: Outposts
-var _watch_rock: MeshInstance3D
-
-const MOUNTS := [
-	[Vector3(-58.1,-10.,-65.7),1.17,1.07],
-	[Vector3(40.8,-16.2,-57.9),.17,.91],
-	[Vector3(83.,5.7,-8.4),-1.49,1.13],
-	[Vector3(73.,-13.,26.6),2.68,.77],
-	[Vector3(42.3,-2.6,83.),4.89,1.39],
-	[Vector3(.81,-27.,63.3),2.49,.76],
-	[Vector3(-47.72,-12.1,62.4),-1.85,1.06],
-	[Vector3(-74.8,4.3,26.4),.48,.93],
-	[Vector3(-78.2,-12.5,-12.4),2.81,1.16],
-]
-
 
 func _init():
 	crag.shader = preload("res://shaders/crag.gdshader")
@@ -46,23 +32,6 @@ func _source(model: PackedScene) -> Mesh:
 		_meshes[model] = input.find_children("*","MeshInstance3D",true,false)[0].mesh
 		input.free()
 	return _meshes[model]
-
-
-func build():
-	basin = Basin.new()
-	basin.name = "Basin"
-	add_child(basin)
-	basin.build()
-	outcrop(WATCH,-.32,1.06)
-	for mount in MOUNTS:
-		bluff(mount[0],mount[1],mount[2])
-	basin.seal()
-
-
-func weather(_haze: Color, _energy: float, phase: Vector3, sun: DirectionalLight3D):
-	var light := (_watch_rock.global_basis.inverse()*sun.global_basis.z).normalized()
-	var dusk := phase.x*sqrt(phase.x)
-	_watch_rock.set_instance_shader_parameter("sunset",Vector4(light.x,light.y,light.z,dusk))
 
 
 func piece(model: PackedScene,surface: Material,point: Vector3,yaw := .0,factor := 1.) -> MeshInstance3D:
@@ -157,7 +126,6 @@ func bluff(point: Vector3, yaw: float, factor: float):
 
 func outcrop(point: Vector3, yaw: float, factor: float):
 	var rock := piece(ROCK,crag,point,yaw,factor)
-	_watch_rock = rock
 	piece(FALL,water,point,yaw,factor)
 	tower = Outposts.new()
 	add_child(tower)

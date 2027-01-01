@@ -1,8 +1,6 @@
 # Canopy Adventure
 
-[![Three Oaks round](docs/swing.jpg)](docs/review/explorer-match.mp4)
-
-Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→. [Explore Sunreach solo](#sunreach) or fight three bots in Three Oaks or Violet Reach. In the arenas everyone starts with 100 HP, an automatic rifle, a laser and a sword. The default round ends at 20 KOs. You can also choose 5, 10, 100 or unlimited.
+Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→, then pick [High Canyon](#high-canyon) for practice with three training partners or [Sunreach](#sunreach) to explore solo.
 
 ## Sunreach
 
@@ -39,24 +37,14 @@ Reload on solid footing, even at a sprint. Leaving the ground, casting, switchin
 
 A ram deals 15–90 damage at speeds from 10 to 40 m/s if you are more than 0.5 m/s faster. A spawn shield on either ranger turns a ram into a bounce. Health only returns on respawn, after three seconds. Attacking ends the two-second spawn shield early.
 
-## First swing
+## High Canyon
 
-From the yellow porch, hold **Left Alt** (Mac **Option**) and tap **W**. Release Alt on the amber upswing to reach the fork. For the blue porch, keep Alt down, tap W again and release on the next rise. Mint marks possible first contact, red an obstacle. A ring doesn’t guarantee footing.
-
-Eight oaks ring the four central trees. To reach the eastern oak, start at yellow facing the fork. Hold **Alt**, tap **D**, then tap **W** about 1½ seconds later. Release on the next rise, 1.3–1.5 seconds after **W**, to land on the mossy branch. Face yellow and repeat with two **W** taps to swing back.
+Hold **Left Alt** (Mac **Option**) and tap **W** from the launch pad to grab the first block. Tap **W** again on each rise, then jump from the final upswing to reach the far pad.
 
 - Tap directions to cast, hold to steer. Alt+F rescues you from below. Use Alt+Z or Alt+E for a diagonal and Alt+T for a high anchor. Reel a quick cast with the wheel. On a controller, hold View + RB and tilt the left stick to recast. Release Alt after jumping before recasting or respawning.
 - On gamepad, hold LB to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
 - Tap **Space** or **A** at a full run for a 3.25 m rise and 9 m of travel on level ground. Hold Jump to engage the air brake. Adjust **Jump Height** and **Jump Distance** separately in **Settings → Movement & paths**.
 - `make canyon` starts High Canyon practice without saving. Release Alt and press Backspace to reset. See **How to Play** for controls.
-
-## Violet Reach
-
-Choose **Violet Reach** on the title screen to play in the rainforest at first light, or run `make violet` to play without saving.
-
-For the first 55 m crossing, hold **Left Alt** (**Left Option** on Mac) and tap **W** from the mossy branch. Tap **W** again about 1.6 seconds later. Release the modifier on the next rise and hold **V** briefly to land across the gap. Turn around to take the same two anchors home. If you slip, try **Alt+F** before the lower branches are out of reach.
-
-After `make import`, run `tools/check.sh violet violet-bout` for the crossing, backswing, recovery and a full round with three bots. Record the round trip with `make violet-replay MOTION_DIR=build/evidence/NAME`. Use `tools/evidence.py profile NAME --violet` for live frame times. Choose a fresh name for each run.
 
 ## Development
 
@@ -84,7 +72,7 @@ open -n -W --env "HOME=$profile" --stdout "$profile/launch.log" --stderr "$profi
 cat "$profile/launch.log" "$profile/errors.log"
 ```
 
-Check for `Metal shader loading lazy`, a changed ranger, movement and a clean exit. Subtract the printed start time from each Unix timestamp. The probe sends Right after the first draw, then Enter and W. It reports the next drawn picker frame and the first active frame after the ranger moves 20 cm. Input can register while the title fades in. For replay timings, replace `--launch` with `--short` or `--match`. Match the hook, knockout and restore ticks to the rows in `profile/frames.csv` under the game data directory.
+Check for `Metal shader loading lazy`, a changed ranger, movement and a clean exit. Subtract the printed start time from each Unix timestamp. The probe sends Right after the first draw, then Enter and W. It reports the next drawn picker frame and the first active frame after the ranger moves 20 cm. Input can register while the title fades in. For replay timings, replace `--launch` with `--short`. Match the hook ticks to the rows in `profile/frames.csv` under the game data directory.
 
 ### Gameplay evidence
 
@@ -94,17 +82,15 @@ See the [delivery guide](docs/agents/delivery.md) and [capture and comparison re
 
 After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
 
-Run `tools/check.sh weapons actions crossing reversal transfer recast-fire encounters geometry violet-geometry combat-pose combat-effects` to check timing, cancellations, matched crossings, cover, blade contact and effects. See [Arena weapons and combat](docs/combat-requirements.md) for the playtest rules.
+Run `tools/check.sh weapons actions crossing transfer recast-fire encounters geometry combat-pose combat-effects` to check timing, cancellations, matched crossings, cover, blade contact and effects. See [Arena weapons and combat](docs/combat-requirements.md) for the playtest rules.
 
 Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to record the same crossing from the chase and side cameras. Each movie follows a quiet pass with the rifle, laser, sword and simulated controller passes. Every pass steers right for 24 ticks while looking back. Compare the short gold rifle tracers with the continuous blue laser. The recorded passes check the flash and tracer against the visible muzzle and the shot endpoint. The headless check repeats all five without steering and tests a left turn into a trunk.
-
-In Violet Reach, `turn.avi` follows a held swing through reversal and release. Use `return.avi` to check the same grapple rope attachment from the swivel side.
 
 The **Landing and second cast** movie (`transfer.avi`) follows a backward volley, a running landing and a reload that the second cast interrupts. Use `regrip.avi` to see the magazine and support hand from the side. The separate `recast-fire` check fires on the first tick after the new cast.
 
 Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and final heavy sword strike. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD. Use `make rally MOTION_DIR=build/evidence/NAME` for a separate five-KO round against three live bots.
 
-Measure live play with `tools/evidence.py profile NAME`. The `Match overlap` line counts physics ticks with at least two simultaneous attacks during the round. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
+Measure live play with `tools/evidence.py profile NAME`. The profiler times crossings in both maps. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
 
 ### Asset contracts
 
@@ -114,9 +100,7 @@ Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare
 
 - `make armory` rebuilds the three weapons, moving parts and harness from `blender/armory.py`. `make combat-sounds` uses NumPy and imageio-ffmpeg to generate the spatial effects. Run `make import` after rebuilding.
 - Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. Canopy props store per-vertex data in a UV layer named `Motion`. U selects the surface type. Blender V stores 1 − animation weight, so V = 0 gives full weight.
-- `make violet-assets` rebuilds the Violet Reach plants, leaf and mist maps and distant trees from `blender/violet.py`. Run `make import` afterward. Four giant trunks carry ten climbable stems. The arena builds the solid wood and collision surfaces together in Godot. The 14 landings and 24 main anchor hints are specified in `game/scripts/violet.gd`.
 - `make sunreach-assets` builds the tree, study curves, distant crowns and material maps with Blender. Run `make import` afterward. The 191.69 × 175.97 × 181.91 m timber envelope includes the roots and fine shoots. The exported Heartwood triangles provide the playable surface. The 16 reference footholds and 82 assisted anchor hints in `game/scripts/sunreach.gd` project onto that surface. The branching and root forms draw on [SCATTER](https://www.woodlandtrust.org.uk/about-us/what-we-do/research-and-evidence/scatter-project/), including [laser scans](https://zenodo.org/records/11658042) and [field footage](https://zenodo.org/records/12537511).
 - `make sunreach-pair` replays identical inputs in cel and clay and verifies the flight, chase camera, wind, sun, grapple rope and ranger pose before saving the second frame. The 4K files go in `build/evidence/sunreach-pair/`. To change the output size or sample another swing frame use `ARGS="--size=1920x1080 --frame=399"`. `make sunreach-sheet` uses Blender and `rsvg-convert` to create an A1 production sheet under `build/evidence/sunreach-model/`. `make sunreach-silhouettes` renders eight bare views at 45° intervals.
-- The scan assets in `game/assets/forest/reach/` are adapted from [Poly Haven under CC0](https://polyhaven.com/license). `sections.tres` stores 72 radial samples across each of 64 cross sections of [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) in the red and green channels. The four surfaces in `reach_forks.res` are a leader from [Tree Small 02](https://polyhaven.com/a/tree_small_02), a broken stub from Dead Tree Trunk 02 and two reductions of [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01). Long spurs keep the denser mesh. Each surface has a matching list of bud positions for foliage. [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) supplies the color, normal and packed surface maps. These assets ship locally and are independent of the plant generator.
 - Use `make sky` for EXRs, `make surfaces` for the atlas or `make lighting` for both. `make explorers` generates wear before packing surfaces. Run `make import` after asset changes. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
 - `make soundtrack` needs NumPy and `imageio-ffmpeg`.

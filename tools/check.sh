@@ -43,7 +43,6 @@ check_at() {
 }
 
 suite() {
-    check grove tests/smoke 'Grove smoke test.'
     check hardware tests/relic_review 'Model review passed'
     check outposts tests/relic_review 'Model review passed' -- --outpost
     check lookouts tests/relic_review 'Model review passed' -- --lookouts
@@ -78,9 +77,7 @@ suite() {
     check combat-pose tests/combat_pose 'Armed poses passed' -- --no-save
     check actions tests/combat_actions 'Live combat actions  ' -- --no-save
     check geometry tests/combat_geometry 'Combat geometry  ' -- --no-save
-    check violet-geometry tests/combat_geometry 'Combat geometry  ' -- --no-save --violet
     check crossing tests/combat_crossing 'Armed crossings  0 failures' -- --no-save
-    check reversal tests/combat_crossing 'Armed crossings  0 failures' -- --no-save --violet --reversal
     check transfer tests/combat_crossing 'Armed transfer  0 failures' -- --no-save --transfer
     check recast-fire tests/combat_crossing 'Armed transfer  0 failures' -- --no-save --transfer --immediate
     check encounters tests/combat_encounters 'Armed encounters  0 failures' -- --no-save
@@ -90,9 +87,6 @@ suite() {
     check canyon tests/canyon 'High Canyon  ' -- --canyon --no-save
     check_at 30 play-log tests/play_log 'Play log passed' -- --sunreach --bare --no-save --debug-log --debug-build=test
     check sunreach tests/sunreach 'Sunreach 0 failures' -- --sunreach --bare --no-save
-    check violet tests/violet 'Violet Reach  ' -- --violet --no-save
-    check violet-bout tests/bout 'RESULT Regular' -- --regular --arena=violet --seed=16 --no-save
-    check shared tests/classic_gameplay 'Gameplay passed'
     check recovery tests/replay 'Recorder collected'
     check match tests/replay 'Recorder collected' -- --demo
     check rally tests/rally 'Rally  0 differences' -- --no-save

@@ -57,7 +57,7 @@ func change(to: Page):
 	_boxes.clear()
 	_show_scores = false
 	match page:
-		Page.TITLE: _items.assign(["play","canyon","violet","sunreach","guide","options","quit"])
+		Page.TITLE: _items.assign(["canyon","sunreach","guide","options","quit"])
 		Page.PLAY:
 			_items.clear()
 			if from!=Page.PAUSE or not session.started:

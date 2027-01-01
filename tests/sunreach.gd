@@ -778,10 +778,10 @@ func play():
 	await manual_turn(true)
 	await gentle_climb()
 	world._action("home")
-	world._action("play")
+	world._action("canyon")
 	for i in 10:
 		await physics_frame
-	expect(not world.arena.solo and not hero.solo,"return to Three Oaks")
+	expect(not world.arena.solo and not hero.solo,"return to High Canyon")
 	for runner in world.session.actors:
 		expect(runner.visible,"restore arena rivals")
 	print("Sunreach ",failures," failures")

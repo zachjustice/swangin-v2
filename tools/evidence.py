@@ -329,10 +329,10 @@ def profile(folder, scene=None):
     data = {}
     if shutil.which("pmset"):
         data["power"] = subprocess.check_output(["pmset", "-g", "batt"], text=True).splitlines()[0]
-    for test in ((scene,) if scene else ("stress", "match")):
+    for test in ((scene,) if scene else ("canyon", "sunreach")):
         target = folder / test
         flags = f"--no-save --profile-dir=res://../{target}"
-        if test != "stress":
+        if test == "sunreach":
             flags += f" --{test}"
         log = run(folder / f"{test}.log", ["make", "profile", "RESOLUTION=1920x1080 --no-focus --always-on-top",
                                          f"ARGS={flags}"], "Samples written to ")
@@ -390,10 +390,9 @@ def main():
     strip.add_argument("name")
     strip.add_argument("drill")
     strip.add_argument("tick", type=int)
-    timing = sub.add_parser("profile", help="Time a live stress test and match at 1080p")
+    timing = sub.add_parser("profile", help="Time live crossings of High Canyon and Sunreach at 1080p")
     timing.add_argument("name")
     location = timing.add_mutually_exclusive_group()
-    location.add_argument("--violet", dest="scene", action="store_const", const="violet", help="Time two live crossings of Violet Reach")
     location.add_argument("--sunreach", dest="scene", action="store_const", const="sunreach", help="Time two circuits of the Sunreach tree")
     args = parser.parse_args()
     if hasattr(args, "handler"):

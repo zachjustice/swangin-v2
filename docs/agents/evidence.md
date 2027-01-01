@@ -72,7 +72,7 @@ tools/evidence.py sheet grip before after --views hand-grip hand-grip-back
 
 Open `build/evidence/grip/sheet.jpg`. The original close-ups include `hand-grip.png` and `hand-grip-back.png` in each character run.
 
-Use `tools/evidence.py review NAME` for [Three Oaks](../art/three-oaks.md) and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery views such as `gauntlet/scenery/fork.png` under `build/evidence/NAME/` after a world review. Compare saved images when wind or shading varies between renders.
+Use `tools/evidence.py review NAME` for scenery and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery views such as the assets under `gauntlet/relics/` under `build/evidence/NAME/` after a world review. Compare saved images when wind or shading varies between renders.
 
 Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py publish NAME` to copy that gallery into `docs/review/` without rendering again. Inspect the diff.
 

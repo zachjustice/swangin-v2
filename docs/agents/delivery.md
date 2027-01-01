@@ -24,5 +24,5 @@ Run `make import` in each new worktree and after asset changes. Check the [READM
 
 - Use `tools/check.sh --list` to find automated checks. Run the relevant ones with `tools/check.sh ID ...`.
 - Use `tools/evidence.py drills` to find repeatable actions to [record and compare](evidence.md). Use `make animations` to inspect poses in Godot.
-- For gameplay changes, inspect a replay of the affected route (`make rally` for Three Oaks) and [verify 60 FPS in live play](evidence.md#performance).
+- For gameplay changes, inspect a replay of the affected route and [verify 60 FPS in live play](evidence.md#performance).
 - For menus, use `make interface ARGS=--current RESOLUTION=800x450` or `make interface` for all sizes.

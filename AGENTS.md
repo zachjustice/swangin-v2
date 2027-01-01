@@ -12,16 +12,15 @@ For changes to the game itself, follow the [delivery guide](docs/agents/delivery
 
 - $deliver-issue coordinates GitHub scope and integration.
 - $deliver-animation handles motion, timing and contact. Check [approved movement](README.md#development) and use [project measurements and replay](docs/agents/evidence.md#motion).
-- [$create-game-asset](.agents/skills/create-game-asset/SKILL.md) guides visual design. For implementation, see [rangers and props](docs/art/models.md) or [Three Oaks scenery](docs/art/three-oaks.md).
+- [$create-game-asset](.agents/skills/create-game-asset/SKILL.md) guides visual design. For implementation, see [rangers and props](docs/art/models.md).
 
 Godot 4.8 → `game/scenes/main.tscn` → `game/scripts/canopy.gd`.
 
 - `duel.gd` handles rounds and input. See `duel_aim.gd` for targeting, `duel_bots.gd` for tactics.
-- `climber.gd` sequences movement. See `climber_flight.gd` for jumps and steering, `climber_contact.gd` for collisions. [Cloud Circuit](docs/classic/README.md) shares `match.gd` and `actor.gd`.
+- `climber.gd` sequences movement. See `climber_flight.gd` for jumps and steering, `climber_contact.gd` for collisions.
 - `chase.gd` steers before `chase_arm.gd` places the camera using `chase_clearance.gd` probes.
 - `field_ui.gd` routes input. Drawing lives in `field_{menu,hud,hints,canvas}.gd`.
 - `explorer.gd` sequences poses. See `explorer_{rig,arms,legs}.gd` for bone transforms.
-- For Three Oaks geometry, check [deck order, anchors and collision](docs/art/three-oaks.md#preserve-the-route).
 - Match `swing_trace.gdshader` array sizes to `SwingPath.MAX_STEPS + 1` and `SwingTrace.MARK_SLOTS`.
 - For exported models, edit [generators](README.md#asset-contracts) in `blender/`. **`make assets` overwrites .blend and .glb files.**
 

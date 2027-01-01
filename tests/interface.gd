@@ -125,30 +125,8 @@ func canyon():
 	pad.press(KEY_ESCAPE)
 	await shot("canyon-pause",Page.PAUSE)
 	click(game.hud._items.find("home"))
-	await shot("return-to-oaks",Page.TITLE,28)
-	check(not game.arena.practice and not paused,"return from practice")
-
-
-func violet():
-	var quality := game.book.quality
-	var ssr := game.display.environment.ssr_enabled
-	click(game.hud._items.find("violet"))
-	await shot("violet-reach",Page.PLAY,38)
-	check(game.arena is Canopy.Violet and game.session.target>0,"start a Violet Reach match")
-	pad.key(KEY_TAB,true)
-	await shot("violet-score",Page.PLAY)
-	pad.key(KEY_TAB,false)
-	pad.press(KEY_ESCAPE)
-	await shot("violet-pause",Page.PAUSE)
-	click(game.hud._items.find("retry"))
-	await shot("violet-retry",Page.PLAY,35)
-	check(game.arena is Canopy.Violet and game.session.player.grounded,"restart on the same bough")
-	pad.press(KEY_ESCAPE)
-	await process_frame
-	click(game.hud._items.find("home"))
-	await shot("violet-return",Page.TITLE,28)
-	check(game.arena.title=="Three Oaks" and not paused,"return from Violet Reach")
-	check(ssr==game.display.environment.ssr_enabled and quality==game.book.quality,"restore the graphics profile")
+	await shot("return-to-title",Page.TITLE,28)
+	check(game.arena is Canopy.Canyon and not paused,"return from practice")
 
 
 func sunreach():
@@ -169,68 +147,6 @@ func sunreach():
 	click(game.hud._items.find("home"))
 	await shot("sunreach-return",Page.TITLE,28)
 	check(not game.arena.solo and not paused,"return from Sunreach")
-
-
-func combat():
-	game.start(false)
-	for pilot in game.session._brains:
-		pilot.wait = 90.
-	for i in 25:
-		await process_frame
-	var kit := game.session._kit(0)
-	kit.loaded = 7
-	kit.reserve = 10
-	pad.mouse(MOUSE_BUTTON_RIGHT,true)
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
-	await shot("rifle-low",Page.PLAY,4)
-	check(kit.loaded==6 and kit.aiming,"aimed tap consumes one round")
-	pad.mouse(MOUSE_BUTTON_RIGHT,false)
-	pad.press(KEY_R)
-	await shot("rifle-reload",Page.PLAY,54)
-	check(kit.reload_left>.0 and kit.loaded==6,"reload stays provisional")
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
-	await shot("rifle-interrupted",Page.PLAY,2)
-	check(kit.reload_left==.0 and kit.loaded==5,"firing clears progress")
-	kit.loaded = 0
-	await shot("rifle-empty",Page.PLAY)
-	kit.reserve = 0
-	await shot("out-of-ammo",Page.PLAY)
-	pad.press(KEY_2)
-	await shot("draw",Page.PLAY,12)
-	await shot("laser",Page.PLAY,14)
-	check(kit.weapon==1 and kit.charge==1.,"laser available with the rifle exhausted")
-	kit.charge = .11
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
-	await shot("laser-low",Page.PLAY)
-	await shot("laser-locked",Page.PLAY,31)
-	check(kit.locked and kit.charge==.0,"empty cell locks")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
-	pad.press(KEY_3)
-	pad.mouse(MOUSE_BUTTON_RIGHT,true)
-	await shot("guard",Page.PLAY,34)
-	check(kit.guarding,"sword guard")
-	pad.mouse(MOUSE_BUTTON_RIGHT,false)
-	pad.mouse(MOUSE_BUTTON_LEFT,true)
-	await shot("heavy-ready",Page.PLAY,16)
-	await shot("heavy-strike",Page.PLAY,10)
-	check(kit.heavy,"holding commits to heavy strike")
-	pad.mouse(MOUSE_BUTTON_LEFT,false)
-	await shot("heavy-recover",Page.PLAY,18)
-	pad.press(KEY_1)
-	kit.hp = 22.
-	kit.loaded = 17
-	await shot("last-magazine",Page.PLAY,28)
-	kit.hit_dir = -game.camera.basis.x
-	kit.hit_left = .28
-	kit.hit_power = .78
-	kit.headshot = true
-	kit.confirmed_left = .18
-	await shot("incoming-and-headshot",Page.PLAY,2)
-	game.start(false)
-	for i in 25:
-		await process_frame
 
 
 func tour(capture_profiles: bool):
@@ -292,129 +208,6 @@ func tour(capture_profiles: bool):
 	await shot("paths-entry",Page.OPTIONS)
 	settings("back")
 	await process_frame
-	await process_frame
-	click(0)
-	await shot("start",Page.PLAY,60)
-	check(game.session.can_grapple,"opening bark catch")
-	check(not game.trace.visible,"aiming from the porch leaves the path hidden")
-	await combat()
-	pad.key(KEY_ALT,true)
-	pad.key(KEY_W,true)
-	for tick in 7:
-		await process_frame
-	pad.key(KEY_W,false)
-	await shot("quick",Page.PLAY,19)
-	check(game.session.quick_hook and game.session.player.hooked,"Alt+W launch")
-	check(game.trace.visible and game.trace.segment_count>0,"show the first swing")
-	check(game.hud._jump_ready and game.hud._jump_visible==1.,"jump restored on a live cast")
-	await shot("transfer",Page.PLAY,56)
-	var first := game.session.player.swing_pivot
-	pad.key(KEY_W,true)
-	for tick in 7:
-		await process_frame
-	pad.key(KEY_W,false)
-	await shot("chain",Page.PLAY,15)
-	check(game.session.player.hooked and first.distance_to(game.session.player.swing_pivot)>6.,"follow the switch cue")
-	check(game.hud._learned_switch and game.hud._quick_casts==2,"switch leaves the second release cue")
-	for tick in 146:
-		if game.session.player.in_window():
-			break
-		await process_frame
-	check(game.session.player.in_window(),"reach the second upswing")
-	await shot("coast",Page.PLAY,4)
-	pad.key(KEY_ALT,false)
-	game.start(false)
-	game.session.player.spawn(Canopy.Grove.STATIONS[5]+Vector3.UP*.1)
-	game.session.nearest_pad = 5
-	game.camera.recenter()
-	await shot("recover",Page.PLAY,46)
-	check(game.hud._recover_time>.0,"recovery hint below the porch")
-	pad.key(KEY_ALT,true)
-	pad.key(KEY_F,true)
-	await shot("climb",Page.PLAY,12)
-	check(game.session.quick_hook and game.session.player.velocity.y>.0,"Alt+F climbs")
-	pad.key(KEY_F,false)
-	pad.press(KEY_SPACE)
-	await shot("release-cast",Page.PLAY,2)
-	check(game.session.quick_cast_needs_release() and game.hud._recover_time>.0,"release Alt before another recovery")
-	pad.press(KEY_F)
-	await process_frame
-	check(not game.session.player.hooked,"F cannot undo a rope jump with Alt still down")
-	pad.key(KEY_ALT,false)
-	await shot("recover-again",Page.PLAY,1)
-	check(not game.session.quick_cast_needs_release(),"Alt release restores the recovery chord")
-	pad.key(KEY_ALT,true)
-	pad.press(KEY_F)
-	await process_frame
-	check(game.session.quick_hook and game.session.player.hooked,"fresh Alt+F catches again")
-	pad.key(KEY_ALT,false)
-	game.start(false)
-	await shot("manual-start",Page.PLAY,32)
-	pad.press(KEY_SPACE)
-	await shot("first-jump",Page.PLAY,21)
-	pad.press(KEY_SPACE)
-	await shot("spent-jump",Page.PLAY,6)
-	check(not game.hud._jump_ready,"spent jump shows an empty leaf")
-	pad.key(KEY_ALT,true)
-	pad.press(KEY_W)
-	await shot("restored-jump",Page.PLAY,6)
-	check(game.hud._jump_ready and game.hud._jump_flash>0.,"grapple refills the leaf")
-	pad.key(KEY_ALT,false)
-	game.start(false)
-	for tick in 32:
-		await process_frame
-	pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
-	await shot("swing",Page.PLAY,62)
-	pad.key(KEY_C,true)
-	pad.press(KEY_2)
-	await shot("camera-modes",Page.PLAY)
-	check(game.camera.swing_view==Canopy.Chase.SwingView.BANKED,"show selected swing camera")
-	pad.press(KEY_3)
-	pad.key(KEY_C,false)
-	await shot("look-ahead",Page.PLAY)
-	check(game.camera.swing_view==Canopy.Chase.SwingView.LOOK_AHEAD,"keep mode after letting go")
-	pad.key(KEY_C,true)
-	pad.press(KEY_1)
-	pad.key(KEY_C,false)
-	pad.key(KEY_CTRL,true,KEY_LOCATION_LEFT)
-	pad.move(Vector2(120.,0.))
-	await shot("free-look",Page.PLAY)
-	check(game.session.free_look and game.session.player.hooked,"look around on a held line")
-	pad.key(KEY_CTRL,false,KEY_LOCATION_LEFT)
-	pad.key(KEY_TAB,true)
-	await shot("scores",Page.PLAY)
-	pad.key(KEY_TAB,false)
-	pad.press(KEY_ESCAPE)
-	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
-	await shot("pause",Page.PAUSE)
-	click(3)
-	await shot("edit",Page.OPTIONS)
-	settings("movement")
-	await shot("pause-movement",Page.MOVEMENT)
-	pad.press(KEY_DOWN)
-	var accel := tuning.air_accel
-	pad.press(KEY_LEFT)
-	check(paused and tuning.air_accel<accel,"adjust while paused")
-	pad.press(KEY_RIGHT)
-	check(is_equal_approx(tuning.air_accel,accel),"undo paused adjustment")
-	pad.press(KEY_ESCAPE)
-	check(paused and game.hud.page==Page.OPTIONS,"back to paused settings")
-	pad.press(KEY_ESCAPE)
-	await process_frame
-	await process_frame
-	click(1)
-	await shot("restart",Page.PLAY,30)
-	check(game.session.target==20,"default round target")
-	game.session.target = 100
-	game.session.scores.assign([98,99,91,93])
-	game.session.falls.assign([100,106,98,105])
-	game.session.scores[1] = game.session.target-1
-	game.session._eliminate(game.session.player,game.session.actors[1])
-	await shot("hundred",Page.PLAY)
-	await shot("defeat",Page.FINISH,110)
-	click(0)
-	await shot("rematch",Page.PLAY,30)
-	await victory()
 
 
 func graphics(capture_profiles: bool):
@@ -449,16 +242,6 @@ func graphics(capture_profiles: bool):
 	check(game.display.profile==original,"graphics round trip")
 
 
-func victory():
-	game.session.scores[0] = game.session.target-1
-	game.session._eliminate(game.session.actors[1],game.session.player)
-	await shot("victory",Page.FINISH,116)
-	var face := game.camera.unproject_position(game.rigs[0].interpolated_face())
-	check(face.x<game.hud.size.x*.86,"winner has no room for ears and cheeks")
-	click(1)
-	await shot("records",Page.TITLE,28)
-
-
 func inspect():
 	if DisplayServer.get_name()=="headless":
 		push_error("The interface test needs a display")
@@ -483,16 +266,9 @@ func inspect():
 		check(size==root.size,"requested "+str(size))
 		await title()
 		await canyon()
-		await violet()
 		await sunreach()
 		if current or size in SIZES:
 			await tour(size==sizes[0])
-		else:
-			pad.press(KEY_LEFT)
-			check(game.rigs[0].species=="fox","fox portrait")
-			game.start(false)
-			await victory()
-			pad.press(KEY_RIGHT)
 		if failed:
 			break
 	print("Interface review  ",shots," views  ", "failed" if failed else "passed")

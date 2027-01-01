@@ -2,7 +2,6 @@ extends Node
 
 const Controls := preload("res://scripts/playback.gd")
 const SunreachPass := preload("res://scripts/sunreach_pass.gd")
-const VioletPass := preload("res://scripts/violet_pass.gd")
 const Duel := preload("res://scripts/duel.gd")
 const DEV_OUTPUT := "res://../build/gauntlet/"
 const APP_OUTPUT := "user://profile/"
@@ -10,11 +9,6 @@ const FRAME_MS := 1000./60.
 var world
 var session: Duel
 var ticks := 0
-var total_hits := 0
-var total_hooks := 0
-var total_returns := 0
-var overlap := 0
-var peak_gunners := 0
 var sample := false
 var phase := ""
 var loop := 0
@@ -95,102 +89,27 @@ func observe():
 	data.append(row)
 
 
-func bout(pad: Controls):
-	phase = "entry"
-	session.bot_random.seed = 16
-	world.start(true)
-	for f in range(84,1244):
-		await get_tree().physics_frame
-		ticks += 1
-		pad.run(f)
-		match f:
-			160: phase = "leap"
-			245: phase = "transfer"
-			295: phase = "porch strike"
-			350: phase = "turn"
-			417: phase = "low swing"
-			519: phase = "winch"
-			576: phase = "branches"
-			697: phase = "respawn"
-			854: phase = "side route"
-			1104: phase = "recovery"
-
-
-func canopy(pad: Controls):
-	phase = "ramp"
-	world.start(false)
-	for f in 476:
-		await get_tree().physics_frame
-		ticks += 1
-		if f==18:
-			pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
-		if f==44:
-			phase = "high canopy"
-		if f>42 and f<253:
-			pad.move(Vector2(-14.,-5.7 if f<120 else .0))
-		if f==207:
-			pad.key(KEY_Z,true)
-		if f==253:
-			phase = "crown chase"
-			pad.key(KEY_Z,false)
-			pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
-			pad.key(KEY_D,true)
-			pad.press(KEY_SHIFT)
-		if f>253 and f<310:
-			pad.move(Vector2(12.,11.))
-		if f==306:
-			pad.key(KEY_D,false)
-			pad.press(KEY_C)
-		if f==341:
-			pad.mouse(MOUSE_BUTTON_XBUTTON1,true)
-		if f>349:
-			pad.move(Vector2(13.,-8.))
-	pad.mouse(MOUSE_BUTTON_XBUTTON1,false)
-
-
-func showcase(pad: Controls):
-	session.bot_random.seed = Controls.SHOWCASE_SEED
-	var finish := 0
-	for f in Controls.SHOWCASE_FRAMES:
-		await get_tree().physics_frame
-		ticks += 1
-		pad.demo(f)
-		match f:
-			83: phase = "entry"
-			163: phase = "first swing"
-			246: phase = "porch volley"
-			352: phase = "landing"
-			417: phase = "return fire"
-			505: phase = "transfer"
-			615: phase = "approach"
-			727: phase = "pursuit"
-		var gunners := attackers()
-		peak_gunners = maxi(peak_gunners,gunners)
-		overlap += int(gunners>=2)
-		if session.state==Duel.WON:
-			phase = "results"
-			finish += 1
-			if finish>=68:
-				break
-	print("Match overlap ",overlap," ticks, peak ",peak_gunners," attackers, scores ",session.scores)
-
-
 func crossing() -> bool:
-	var pad := VioletPass.new(get_tree().root,world)
-	session.bot_random.seed = 16
-	phase = "overlook"
+	var pad := Controls.new(get_tree().root,world)
 	world.start(false)
-	await pad.overlook()
-	var landed := false
-	var hero := session.player
-	for f in VioletPass.FRAMES:
-		ticks += 1
-		phase = pad.crossing(f)
+	phase = "launch pad"
+	for i in 60:
 		await get_tree().physics_frame
-		if f==262:
-			landed = hero.grounded and hero.position.distance_to(world.arena.spawn_points[1])<2.5
-	var home := hero.grounded and hero.position.distance_to(world.arena.spawn_points[0])<2.5
-	return landed and home and session.peak_speed>19. and session.scores[0]>0
+	var hero := session.player
+	phase = "crossing"
+	for f in 555:
+		ticks += 1
+		if f==3:
+			pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
+		if f in [3,101,199,297,395]:
+			pad.press(KEY_W)
+		if f==460:
+			pad.press(KEY_SPACE)
+		if f==464:
+			pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
+		await get_tree().physics_frame
+	phase = "far pad"
+	return hero.grounded and world.Canyon.FAR_PAD.grow(.1).has_point(hero.position)
 
 
 func circuit() -> bool:
@@ -244,11 +163,6 @@ func profile():
 	RenderingServer.viewport_set_measure_render_time(viewport,true)
 	session = world.session
 	var args := OS.get_cmdline_user_args()
-	var violet := "--violet" in args
-	if violet and ("--match" in args or "--launch" in args):
-		push_error("Use --violet alone for crossings. The --match and --launch profiles start on the title screen.")
-		world.shutdown(1)
-		return
 	if "--performance" in args:
 		world.display.apply(world.Display.Profile.PERFORMANCE)
 	if "--native" in args:
@@ -269,7 +183,7 @@ func profile():
 		" quality ",world.Display.LABELS[world.display.profile],
 		" sync ",DisplayServer.window_get_vsync_mode()," device ",RenderingServer.get_video_adapter_name())
 	var sunreach := "--sunreach" in args
-	phase = "overlook" if violet or sunreach else "title"
+	phase = "overlook" if sunreach else "title"
 	sample = true
 	wall_start = Time.get_ticks_usec()
 	for i in 90:
@@ -278,26 +192,13 @@ func profile():
 	for arg in args:
 		if arg.begins_with("--passes=") and arg.substr(9).is_valid_int():
 			passes = clampi(arg.substr(9).to_int(),1,20)
-	var pad := Controls.new(root,world)
-	session.grappled.connect(func(_at): total_hooks+=1)
-	session.scored.connect(func(w,_v,_at): total_hits+=int(w==0))
-	session.restored.connect(func(i): total_returns+=int(i==0))
-	var full_match := "--match" in args
-	var crossed := true
-	if violet or sunreach:
-		for j in passes:
-			loop = j
-			var success := await circuit() if sunreach else await crossing()
-			crossed = crossed and success
-	elif full_match:
-		await showcase(pad)
-	else:
-		for j in passes:
-			loop = j
-			await bout(pad)
-			await canopy(pad)
+	var complete := true
+	for j in passes:
+		loop = j
+		var crossed := await circuit() if sunreach else await crossing()
+		complete = complete and crossed
 	sample = false
-	print("Elapsed ",(Time.get_ticks_usec()-wall_start)*.000001,"s  knockouts ",total_hits,"  grapples ",total_hooks,"  returns ",total_returns)
+	print("Elapsed ",(Time.get_ticks_usec()-wall_start)*.000001," s")
 	for tag in frames:
 		report(tag,frames[tag])
 	report("ALL",data)
@@ -320,13 +221,6 @@ func profile():
 	for row in data:
 		file.store_csv_line(PackedStringArray(row))
 	file.close()
-	var complete := total_hits>=passes and total_hooks>=3*passes and total_returns>=passes
-	if sunreach:
-		complete = total_hooks>=6*passes and crossed
-	elif violet:
-		complete = total_hooks>=4*passes and total_hits>=passes and crossed
-	elif full_match:
-		complete = session.state==Duel.WON and session.winner==0 and total_hits==5 and overlap>=30
 	if not complete:
 		push_error("Benchmark did not exercise the complete arena")
 	world.shutdown(0 if complete else 1)
