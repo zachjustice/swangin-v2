@@ -23,7 +23,8 @@ def engine(p):
 
 
 class Canopy:
-    def __init__(self,shadow=False):
+    def __init__(self,shadow=False,clear_fork=True):
+        self.clear_fork = clear_fork
         self.points = []
         self.faces = []
         self.uv = []
@@ -36,7 +37,7 @@ class Canopy:
         if self.cover:
             c = center
             chance = .56 if cell<8 else .081
-            if abs(c.x-22.)<24. and abs(c.z+49.)<17.:
+            if self.clear_fork and abs(c.x-22.)<24. and abs(c.z+49.)<17.:
                 slot = ((c.x-17.)/9.9)**2+((c.y-7.1)/3.72)**2+((c.z+46.)/4.35)**2
                 gap = ((c.x-29.)/14.)**2+((c.y-9.2)/4.12)**2+((c.z+54.)/6.56)**2
                 slot = min(slot,gap)

@@ -47,6 +47,46 @@ func layout():
 			expect(not hero.test_move(Transform3D(Basis.IDENTITY,start),along*28.),"hollow at "+str(angle))
 
 
+func tree_span(tree: Node, direction: Vector3) -> Vector3:
+	var span := Vector3(-INF,INF,-INF)
+	for label in ["Heartwood","Branchlets","Twigs","Foliage","LeafShadows","LeafVolume"]:
+		var part := tree.get_node(label) as MeshInstance3D
+		var points: PackedVector3Array = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for point: Vector3 in part.global_transform*points:
+			span.x = maxf(span.x,direction.dot(point))
+			span.y = minf(span.y,point.y)
+			span.z = maxf(span.z,point.y)
+	return span
+
+
+func redwood():
+	var neighbor := arena.forest.get_node("Redwood") as Node3D
+	var trunk := neighbor.get_node("Heartwood") as MeshInstance3D
+	var body := arena.forest.get_node("RedwoodBark") as StaticBody3D
+	var shape := body.get_child(0).shape as ConcavePolygonShape3D
+	expect(trunk.global_transform.is_equal_approx(body.global_transform),"redwood contact frame")
+	expect(trunk.mesh.get_faces()==shape.get_faces(),"redwood contact triangles")
+	for label in ["Branchlets","Twigs","Foliage","LeafShadows"]:
+		var part := neighbor.get_node(label) as MeshInstance3D
+		expect(part.get_instance_shader_parameter(&"part_for_camera")==false,"redwood camera clearance "+label)
+	var direction := (neighbor.global_position-Vector3(-21,0,0)).normalized()
+	var first := tree_span(arena.timber.get_parent(),direction)
+	var second := tree_span(neighbor,-direction)
+	var gap := -second.x-first.x
+	expect(gap>1.,"wind clearance "+str(gap))
+	expect(absf((first.z-first.y)-(second.z-second.y))<5.,"similar tree heights")
+	var center := neighbor.global_position
+	var start := center+Vector3(19,-12,0)
+	var hit := world.session._ray(start,center)
+	var rope := arena.rope_surface.intersect_segment(start,center)
+	expect(hit and hit.collider==body and rope and hit.position.distance_to(rope.position)<.01,
+			"redwood rope contact")
+	expect(hit and world.session.bark_anchor(start,hit.position).is_finite(),"redwood anchor")
+	expect(not arena.needs_reset(center+direction*60.),"room beyond redwood")
+	expect(arena.needs_reset(center+direction*130.) and arena.needs_reset(center+Vector3.DOWN*65.),
+			"redwood reset")
+
+
 func marker_checks():
 	var branches: Dictionary = arena.BOUGHS.data.duplicate(true)
 	var hints := arena.ANCHOR_HINTS.duplicate()
@@ -809,6 +849,7 @@ func play():
 	for runner in world.session.actors:
 		expect(runner.visible==(runner==hero),"only the ranger is visible")
 	layout()
+	redwood()
 	marker_checks()
 	for pan in [true,false]:
 		for perch in [0,11]:

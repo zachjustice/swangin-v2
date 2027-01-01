@@ -127,25 +127,43 @@ func _ready():
 	var tree := (load("res://assets/models/sunreach.glb") as PackedScene).instantiate()
 	forest.add_child(tree)
 	timber = tree.get_node("Heartwood")
-	bark = timber.mesh.generate_triangle_mesh()
-	rope_surface = bark
-	var body := StaticBody3D.new()
-	body.name = "Heartwood"
-	body.set_meta(&"bark",bark)
-	var solid := CollisionShape3D.new()
-	solid.shape = timber.mesh.create_trimesh_shape()
-	body.add_child(solid)
-	forest.add_child(body)
+	bark = _solid(timber,"Heartwood")
+	var redwood := (load("res://assets/models/redwood.glb") as PackedScene).instantiate() as Node3D
+	redwood.name = "Redwood"
+	redwood.position = REDWOOD
+	forest.add_child(redwood)
+	var trunk := redwood.get_node("Heartwood") as MeshInstance3D
+	_solid(trunk,"RedwoodBark")
+	var faces := timber.mesh.get_faces()
+	faces.append_array(trunk.global_transform*trunk.mesh.get_faces())
+	rope_surface = TriangleMesh.new()
+	rope_surface.create_from_faces(faces)
 	var problem := resolve_markers(BOUGHS.data,ANCHOR_HINTS)
 	if not problem.is_empty():
 		push_error(problem)
 		return
-	_dress(tree)
+	_dress([tree,redwood])
+	for label in ["Branchlets","Twigs","Foliage","LeafShadows"]:
+		var part := redwood.get_node(label) as MeshInstance3D
+		part.set_instance_shader_parameter(&"part_for_camera",false)
 	add_child(skyline)
 	skyline.setup(valley)
 
 
-func _dress(tree: Node):
+func _solid(part: MeshInstance3D, label: String) -> TriangleMesh:
+	var surface := part.mesh.generate_triangle_mesh()
+	var body := StaticBody3D.new()
+	body.name = label
+	body.set_meta(&"bark",surface)
+	var solid := CollisionShape3D.new()
+	solid.shape = part.mesh.create_trimesh_shape()
+	body.add_child(solid)
+	forest.add_child(body)
+	body.global_transform = part.global_transform
+	return surface
+
+
+func _dress(trees: Array):
 	var options := OS.get_cmdline_user_args()
 	var wood := ShaderMaterial.new()
 	wood.shader = preload("res://shaders/sunreach_bark.gdshader")
@@ -154,37 +172,38 @@ func _dress(tree: Node):
 	wood.set_shader_parameter(&"sun",skyline.SUN.normalized())
 	wood.set_shader_parameter(&"breakers",skyline.BREAKERS)
 	wood.set_shader_parameter(&"clay","--clay" in options or "--blockout" in options)
-	timber.material_override = wood
+	skyline.wind.append(wood)
 	var brush := wood.duplicate() as ShaderMaterial
 	brush.set_shader_parameter(&"brush",true)
-	for part: MeshInstance3D in [tree.get_node("Branchlets"),tree.get_node("Twigs")]:
-		part.material_override = brush
-		if part.name=="Twigs":
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	forest.foreground.append(brush)
 	skyline.wind.append(brush)
-	var crown := tree.get_node("Foliage") as MeshInstance3D
 	var leaves := ShaderMaterial.new()
 	leaves.shader = preload("res://shaders/sunreach_leaves.gdshader")
 	leaves.set_shader_parameter(&"sprays",preload("res://assets/sunreach/sprays.png"))
 	leaves.set_shader_parameter(&"sun",skyline.SUN.normalized())
 	leaves.set_shader_parameter(&"breakers",skyline.BREAKERS)
 	leaves.set_shader_parameter(&"clay","--clay" in options)
-	crown.material_override = leaves
-	crown.visible = "--bare" not in options and "--blockout" not in options
-	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shade := tree.get_node("LeafShadows") as MeshInstance3D
-	shade.material_override = leaves
-	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	shade.visible = crown.visible
 	forest.groundcover = leaves
 	skyline.wind.append(leaves)
-	var mass := tree.get_node("LeafVolume") as MeshInstance3D
 	var leaf := StandardMaterial3D.new()
 	leaf.albedo_color = Color("909490")
-	mass.material_override = leaf
-	mass.visible = "--blockout" in options and "--bare" not in options
-	skyline.wind.append(wood)
+	for tree: Node in trees:
+		(tree.get_node("Heartwood") as MeshInstance3D).material_override = wood
+		for part: MeshInstance3D in [tree.get_node("Branchlets"),tree.get_node("Twigs")]:
+			part.material_override = brush
+			if part.name=="Twigs":
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var crown := tree.get_node("Foliage") as MeshInstance3D
+		crown.material_override = leaves
+		crown.visible = "--bare" not in options and "--blockout" not in options
+		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shade := tree.get_node("LeafShadows") as MeshInstance3D
+		shade.material_override = leaves
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		shade.visible = crown.visible
+		var mass := tree.get_node("LeafVolume") as MeshInstance3D
+		mass.material_override = leaf
+		mass.visible = "--blockout" in options and "--bare" not in options
 
 
 func reset_sky():

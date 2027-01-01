@@ -1,3 +1,4 @@
+instance uniform bool part_for_camera = true;
 uniform vec3 climber = vec3(0.,0.,1.);
 uniform vec3 palm;
 uniform vec3 cable;
@@ -11,7 +12,7 @@ vec2 fork_gust(vec3 p, vec2 plane, float time) {
 }
 
 float part_shoots(vec3 view, vec3 up) {
-	if (climber.z>-.45 || view.z<climber.z-2.9) {
+	if (!part_for_camera || climber.z>-.45 || view.z<climber.z-2.9) {
 		return .0;
 	}
 	vec3 delta = view-climber*clamp(dot(view,climber)/dot(climber,climber),.0,1.);
