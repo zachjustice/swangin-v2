@@ -107,7 +107,7 @@ The pull up from a ledge hang onto the surface above.
 ### Competition
 
 **Arena**:
-A place where rangers compete, such as Three Oaks or Violet Reach.
+A place where rangers compete, such as High Canyon.
 
 **Round**:
 A free-for-all contest in one arena between a player and three bots, each controlling a ranger.

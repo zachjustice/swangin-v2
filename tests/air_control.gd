@@ -301,8 +301,10 @@ func tuning():
 
 
 func angled_landings():
-	var grove := preload("res://scripts/grove.gd").new()
+	var grove := preload("res://scripts/forest.gd").new()
 	root.add_child(grove)
+	var anchors: Array[Vector3] = []
+	grove.build(anchors,8219)
 	await physics_frame
 	for route in [
 		[Vector3(2.576008,4.717427,-2.343076),Vector3(10.82702,-7.75766,-8.141657),Vector3(.371238,0,-.928538),14],

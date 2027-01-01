@@ -3,13 +3,13 @@ extends SceneTree
 const Game := preload("res://scripts/canopy.gd")
 const FRAMES := 68
 const TRIALS := [
-	"Reference", "No ridge", "No basin", "No mist", "No particles",
+	"Reference", "No ridge", "No particles",
 	"No rigs", "No foliage", "No cast shadows", "No AO", "No shafts",
 	"No glow", "No SSR", "No contacts", "No motion blur", "2 shadows", "Shadow edges", "2x MSAA", "No TAA",
 	"90% internal", "82% internal", "2x and 90%", "Reference"
 ]
 const RETINA := ["Native", "Bilinear", "FSR", "MetalFX", "MetalFX time", "FSR2", "MetalFX 2x", "FSR 2x", "MetalFX high", "MetalFX low", "FSR high", "MetalFX time low"]
-const COST := ["Reference", "No decks", "No trees", "No brush","Short range", "No rigs", "No rig shadows", "Medium AO", "Coarse AO", "Medium AO 2x", "2x MSAA","Reference"]
+const COST := ["Reference", "No trees", "No brush","Short range", "No rigs", "No rig shadows", "Medium AO", "Coarse AO", "Medium AO 2x", "2x MSAA","Reference"]
 var world: Game
 var view: RID
 var nodes: Dictionary
@@ -33,7 +33,8 @@ func choose(tag: String):
 	var e := light.environment
 	for key in nodes:
 		for elt in nodes[key]:
-			elt.visible = tag!=key
+			if elt:
+				elt.visible = tag!=key
 	light.sun.shadow_enabled = tag!="No cast shadows"
 	light.sun.shadow_contact_shadows_allow = tag!="No contacts"
 	light.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if tag=="2 shadows" else base_shadow
@@ -99,7 +100,8 @@ func main():
 	RenderingServer.viewport_set_measure_render_time(view,true)
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
-	world.display.apply(Game.Display.Profile.NATIVE)
+	world.book.quality = Game.Display.Profile.NATIVE
+	world.display.apply(world.book.quality)
 	current_scene = world
 	var arena := world.arena
 	var light := arena.valley
@@ -130,10 +132,9 @@ func main():
 			if instance.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
 				shade.append(instance)
 	nodes = {
-		"No rigs": world.rigs, "No shafts": [light.get_node("Shafts")],
-		"No mist": [arena.ridge.basin.get_node("Veil")], "No foliage": leaves,
-		"No basin": [arena.ridge.basin], "No particles": [arena.air],
-		"No ridge": [arena.ridge], "No decks": [arena.outposts],
+		"No rigs": world.rigs, "No shafts": [light.get_node_or_null("Shafts")],
+		"No foliage": leaves, "No particles": [arena.air],
+		"No ridge": [arena.ridge],
 		"No trees": timber, "No brush": brush
 	}
 	if "--portrait" not in args:

@@ -61,21 +61,7 @@ class Brain:
 
 
 func _view_ray(eye: Vector3, to: Vector3) -> Dictionary:
-	var hit := _ray(eye,to)
-	var site := _grove.outposts
-	if hit and hit.collider==site.faded_post and site.pole_fade>.5:
-		var query := PhysicsRayQueryParameters3D.create(eye,to,1,[site.faded_post.get_rid()])
-		return get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit or hit.collider!=site.cutaway:
-		return hit
-	var plane := _grove.outposts.sight
-	if plane.distance_to(hit.position)<.125:
-		return hit
-	var start := plane.distance_to(eye)-.125
-	var end := plane.distance_to(to)-.125
-	if end>=.0 or start<=.0:
-		return hit
-	return _ray(eye.lerp(to,start/(start-end)),to)
+	return _ray(eye,to)
 
 
 func _sightlines():

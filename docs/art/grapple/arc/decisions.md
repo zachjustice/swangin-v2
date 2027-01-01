@@ -10,7 +10,7 @@ These are the choices approved for [issue 12](https://github.com/zachjustice/swa
 | Knee delay | Both knees lift together with a small lead. The chosen 34 ms sample corresponds to two ticks between the thighs crossing 45°. Preserve the high final tuck. | Running swing, frames 0140, 0142, 0146 and 0185 |
 | Release | Open the hands on input. Carry the tuck briefly into flight before unfolding. | Running swing, frames 0186–0200 |
 | Held reversals | Keep both hands planted under continuous load. Let the legs lower and trail through each change of direction. | Held swing, frames 0246, 0489, 0732 and 0975 |
-| Recast | Keep the boots moving smoothly through the new cast in free flight. | [Swing pose checks](../../../../tests/swing_poses.gd), cast, release and recast at ticks 32, 42 and 45 |
+| Recast | Keep the boots moving smoothly through the new cast in free flight. | [Sunreach movement checks](../../../../tests/sunreach.gd) and the Recast clip in the viewer |
 
 Watch at normal speed in gameplay and from the side. Use `make animations` to step the recorded clips. At 60 Hz, viewer frame 0001 is physics tick 0. These frame numbers describe the recorded inputs. Swing speed and rope length determine pose timing in play.
 

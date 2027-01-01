@@ -441,6 +441,22 @@ func _test():
 	var grove := Duel.Grove.new()
 	var camera := Camera3D.new()
 	root.add_child(grove)
+	grove.spawn_points.assign(Duel.Grove.STATIONS)
+	grove.add_child(grove.forest)
+	grove.forest.build(grove.anchors,8219)
+	grove.add_child(grove.valley)
+	grove.add_child(grove.ridge)
+	grove.add_child(grove.air)
+	var roof := StaticBody3D.new()
+	roof.position = grove.spawn_points[0]+Vector3(-3.052,2.577,1.61)
+	roof.rotation.y = PI*.5
+	var support := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(3.877,.312,2.805)
+	support.shape = slab
+	support.rotation.x = .289
+	roof.add_child(support)
+	grove.add_child(roof)
 	root.add_child(camera)
 	root.add_child(run)
 	root.add_child(trace)

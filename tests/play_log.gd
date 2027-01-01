@@ -115,7 +115,7 @@ func play():
 	world._action("home")
 	world.start(false)
 	await physics_frame
-	expect(output.latest.map==world.arena.title and output.latest.weapon=="RIFLE","switch from Sunreach to Three Oaks")
+	expect(output.latest.map==world.arena.title and output.latest.weapon=="RIFLE","switch from Sunreach to High Canyon")
 	OS.remove_logger(output)
 	if not failed:
 		print("Play log passed")

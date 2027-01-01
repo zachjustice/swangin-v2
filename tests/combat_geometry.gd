@@ -159,11 +159,10 @@ func fire(label: String, attacker: int, weapon: int, start: Vector3, end: Vector
 func forest():
 	run.rigs = []
 	var found := {}
-	var violet := world.arena is Canopy.Violet
 	for node in world.arena.forest.find_children("*","StaticBody3D",true,false):
 		var body := node as StaticBody3D
 		if body.name==&"BranchTips" and not found.has("branch"):
-			var layer := Duel.Grove.Forest.Oak.TWIG_LAYER if violet else Duel.Grove.Forest.Oak.LENS_LAYER
+			var layer := Duel.Grove.Forest.Oak.LENS_LAYER
 			expect(body.collision_layer==layer,"branch surface uses the intended weapon mask")
 			var shape := body.get_child(0) as CollisionShape3D
 			if surface("branch",body,shape.shape.get_faces(),true):
@@ -176,13 +175,12 @@ func forest():
 			var deck := body.get_child(1) as CollisionShape3D
 			if deck and surface("deck",body,deck.shape.get_faces(),true):
 				found.deck = true
-	var foliage := "Leaflets" if violet else "Leaves"
+	var foliage := "Leaves"
 	for mesh in world.arena.forest.find_children(foliage,"MeshInstance3D",true,false):
 		if surface("leaves",mesh,mesh.mesh.get_faces(),false):
 			found.leaves = true
 			break
-	if not violet:
-		expect(found.has("deck"),"platform sample")
+	expect(found.has("deck"),"platform sample")
 	expect(found.has("leaves"),"soft foliage sample")
 	expect(found.has("branch") and found.has("trunk"),"woody branch and trunk sample")
 

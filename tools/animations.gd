@@ -1,20 +1,12 @@
 extends "../tests/motion_lab.gd"
 
 const CLIPS := {
-	"idle":"Idle", "walk":"Walk", "single":"Standing jump", "jump":"Double jump", "fall":"Fall",
-	"grapple":"Running swing", "held":"Held swing", "swing":"Recast",
-	"dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle",
-	"stride":"Running jump", "crash":"Tree impact", "kickoff":"Wall jump", "shimmy":"Hang and shimmy",
-	"bend":"Curved ledge",
-	"stepoff":"Walk off the edge", "flyout":"Fast release", "apex":"Apex release",
+	"idle":"Idle", "walk":"Walk", "footwork":"Walk and run", "single":"Standing jump",
+	"jump":"Double jump", "fall":"Fall", "drift":"Air steering", "dash":"Dash",
+	"grapple":"Swing and release", "held":"Held swing", "relay":"Swing and jump",
 }
-const EXTRA := {"idle":120, "walk":82, "flyout":268}
-const CUES := {
-	"stride":["Apex",36],
-	"crash":["Impact",17], "kickoff":["Push off",46], "shimmy":["Reverse",74],
-	"bend":["Pause",68], "stepoff":["Step off",48],
-	"grapple":["Release",RELEASES.grapple], "flyout":["Release",RELEASES.flyout], "apex":["Release",RELEASES.apex],
-}
+const EXTRA := {"idle":120, "walk":82, "grapple":235, "held":300}
+const CUES := {"single":["Apex",41], "dash":["Dash",15], "grapple":["Release",RISING_RELEASE]}
 const SPEEDS := [.1,.25,.5,1.]
 
 class Stage extends Control:
@@ -139,6 +131,9 @@ func _run():
 					elif world.controller.move==Vector3.ZERO:
 						_axis(JOY_AXIS_LEFT_X,.0)
 						_axis(JOY_AXIS_LEFT_X,.41)
+				"grapple","held":
+					if f==RUNNING_CAST or (drill=="grapple" and f==RISING_RELEASE):
+						pad.mouse(MOUSE_BUTTON_XBUTTON1,f==RUNNING_CAST)
 				_: _drive()
 			await physics_frame
 			frames.append(Frame.new(world.rigs[0],world.lines[0]))
@@ -227,13 +222,13 @@ func _snap(angle: float, elevation: float):
 
 
 func _side():
-	if drill in ["single","fall","stepoff","crash","kickoff","shimmy","bend","flyout","apex"]:
+	if drill in ["single","fall","drift"]:
 		var angles := Basis.looking_at(profiles[drill]).get_euler()
 		yaw = angles.y
 		pitch = angles.x
 		_fit()
 	else:
-		_snap(-PI/2 if drill in ["grapple","held","stride"] else PI/2,0.)
+		_snap(-PI/2 if drill in ["grapple","held"] else PI/2,0.)
 
 
 func _fit():

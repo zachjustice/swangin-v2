@@ -18,6 +18,7 @@ The run targets import automatically. If Godot is outside your PATH, set `export
 | `make canyon` | High Canyon practice without saving |
 | `make run ARGS=--no-save` | The main menu without saving |
 | `make editor` | The project in the Godot editor |
+| `make record` | Record the High Canyon route to `build/gauntlet/canyon.avi` |
 | `make animations` | The animation viewer. Space pauses and ←/→ step through frames. |
 
 In Sunreach, hold Left Alt (Option on Mac) and tap W to cast. Tap W again on the rise to transfer. Release Alt and press Backspace to reset.
@@ -44,7 +45,7 @@ Run `make check` for the full suite, including import and tool checks.
 | `make sunreach-pair ARGS="--size=1920x1080 --frame=399"` | Compare the same swing in cel and clay under `build/evidence/sunreach-pair/`. |
 | `tools/evidence.py profile NAME --sunreach` | Measure live frame times over two circuits. Keep the window visible. |
 | `tools/evidence.py drills` | List scripted movements for recording and comparison. |
-| `tools/evidence.py trace NAME --drill stride` | Save a running jump trace under `build/evidence/NAME/`. |
+| `tools/evidence.py trace NAME --drill single` | Save a standing jump trace under `build/evidence/NAME/`. |
 
 Replace `NAME` with a fresh name for each capture. See [capture and comparison](docs/agents/evidence.md) for replay, video dependencies and performance checks.
 

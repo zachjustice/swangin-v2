@@ -9,7 +9,7 @@ GENERATE = HOME="$(TOOL_HOME)" BLENDER_USER_RESOURCES="$(TOOL_HOME)/blender" "$(
 CAPTURE = "$(GODOT)" --path game --no-focus --disable-vsync --fixed-fps 60
 REVIEW = $(CAPTURE) --disable-render-loop
 
-.PHONY: run animations canyon violet violet-assets violet-replay editor import check bundle benchmark profile record stills playtest motion-record combat-record rally interface review character sheets assets lighting sky surfaces explorers turntables soundtrack armory combat-sounds
+.PHONY: run animations canyon editor import check bundle benchmark profile record playtest motion-record combat-record interface review character sheets assets lighting sky surfaces explorers turntables soundtrack armory combat-sounds
 
 PLAY_ARGS = $(ARGS) $(if $(filter --debug-log,$(ARGS)),--debug-build=$(shell git describe --always --dirty --exclude '*' 2>/dev/null || echo unknown))
 
@@ -49,9 +49,6 @@ sunreach-plate: | build/home
 	$(SUNREACH_SVG) -f pdf -o $(SUNREACH_SHEET)/Sunreach.pdf $(SUNREACH_SHEET)/Sunreach.svg
 	$(SUNREACH_SVG) -d 254 -p 254 -o $(SUNREACH_SHEET)/Sunreach.png $(SUNREACH_SHEET)/Sunreach.svg
 	$(SUNREACH_SVG) -w 1812 -o $(SUNREACH_SHEET)/preview.png $(SUNREACH_SHEET)/Sunreach.svg
-
-violet: import
-	"$(GODOT)" --path game -- --violet --no-save
 
 editor:
 	"$(GODOT)" --path game --editor
@@ -94,10 +91,7 @@ profile: import
 
 record: import
 	mkdir -p build/gauntlet
-	$(CAPTURE) --write-movie "$(CURDIR)/build/gauntlet/bout.avi" --script ../tests/replay.gd -- --demo
-
-stills: import
-	$(CAPTURE) --resolution $(RESOLUTION) --script ../tests/replay.gd -- --demo
+	$(CAPTURE) --write-movie "$(CURDIR)/build/gauntlet/canyon.avi" --script ../tests/canyon.gd -- --canyon --no-save
 
 STAGE_MOTION = set -eu; mkdir -p "$(MOTION_DIR)"; \
 	out=$$(cd "$(MOTION_DIR)" && pwd); \
@@ -131,35 +125,17 @@ motion-record: import
 		$(MOTION_SCRIPT) --csv="$$stage/take.csv" $(ARGS); \
 	publish "$$stage/run.log" '^Motion (lab|observations) ' "$$stage/take.avi" "$$stage/take.csv"
 
-rally: import
-	@$(STAGE_MOTION); \
-	$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/run.log" --write-movie "$$stage/rally.avi" \
-		--script ../tests/rally.gd -- --no-save; \
-	publish "$$stage/run.log" '^Rally  0 differences' "$$stage/rally.avi"
-
 combat-record: import
 	@$(STAGE_MOTION); \
 	record_combat() { \
-		take=$$1; script=$$2; shift 2; \
+		take=$$1; shift; \
 		$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/$$take.log" --write-movie "$$stage/$$take.avi" \
-			--script "../tests/combat_$$script.gd" -- --no-save "$$@"; \
-		publish "$$stage/$$take.log" '^Armed (crossings|transfer|encounters)  0 failures' "$$stage/$$take.log" "$$stage/$$take.avi"; \
+			--script "../tests/combat_encounters.gd" -- --no-save "$$@"; \
+		publish "$$stage/$$take.log" '^Armed encounters  0 failures' "$$stage/$$take.log" "$$stage/$$take.avi"; \
 	}; \
-	record_combat crossing crossing; \
-	record_combat side crossing --side; \
-	record_combat turn crossing --violet --reversal; \
-	record_combat return crossing --violet --reversal --side; \
-	record_combat transfer crossing --transfer; \
-	record_combat regrip crossing --transfer --side; \
-	record_combat encounters encounters; \
-	record_combat clean encounters --clean; \
-	record_combat close encounters --close
-
-violet-replay: import
-	@$(STAGE_MOTION); \
-	$(CAPTURE) --resolution $(RESOLUTION) --log-file "$$stage/run.log" --write-movie "$$stage/violet.avi" \
-		--script ../tests/violet.gd -- --violet --no-save; \
-	publish "$$stage/run.log" '^Violet Reach  .*  0 failures' "$$stage/violet.avi"
+	record_combat encounters; \
+	record_combat clean --clean; \
+	record_combat close --close
 
 interface: RESOLUTION = 1280x720
 interface: import
@@ -176,11 +152,9 @@ review: import
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd -- --standards
 	$(REVIEW) --resolution 640x640 --script ../tests/relic_review.gd -- --ridge
 	$(REVIEW) --resolution 1000x564 --script ../tests/kite_review.gd
-	$(REVIEW) --resolution 1280x720 --script ../tests/basin_review.gd
 	$(REVIEW) --resolution 1280x720 --script ../tests/forest_review.gd -- --lineup
 	$(REVIEW) --resolution 1280x720 --script ../tests/forest_review.gd -- --arena
 	$(REVIEW) --resolution 1280x720 --script ../tests/forest_nursery.gd
-	$(REVIEW) --resolution 1280x720 --script ../tests/scenery_review.gd
 	$(REVIEW) --resolution 1920x1080 --script ../tests/explorer_review.gd
 	$(MAKE) sheets
 
@@ -194,7 +168,7 @@ armory: | build/home
 combat-sounds:
 	"$(PYTHON)" tools/combat_sounds.py
 
-assets: sky violet-assets sunreach-assets armory | build/home
+assets: sky sunreach-assets armory | build/home
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py
@@ -227,6 +201,3 @@ turntables: | build/home
 
 soundtrack:
 	"$(PYTHON)" tools/soundtrack.py
-
-violet-assets: | build/home
-	$(GENERATE) blender/violet.py

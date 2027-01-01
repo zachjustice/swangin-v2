@@ -126,7 +126,7 @@ class WorkflowTests(unittest.TestCase):
     def test_drill_names_come_from_the_viewer(self):
         result = subprocess.check_output([sys.executable, "-B", evidence.ROOT/"tools/evidence.py", "drills"], text=True)
         self.assertEqual(len(result.splitlines()), len(evidence.lengths()))
-        self.assertRegex(result, r"stride +120 +Running jump")
+        self.assertRegex(result, r"single +105 +Standing jump")
 
     def test_reject_false_success(self):
         for line in ["window closed", "Explorer passed\nSCRIPT ERROR: failed"]:
@@ -135,14 +135,14 @@ class WorkflowTests(unittest.TestCase):
 
     def test_requested_coverage_even_when_both_are_short(self):
         sizes = evidence.lengths()
-        self.assertEqual(sizes["stride"], 120)
+        self.assertEqual(sizes["footwork"], 150)
         self.assertIn("drift", sizes)
-        meta = dict(name="old", clips={"stride": {"ticks": 120}})
-        motion.coverage(meta, {"stride": 120})
+        meta = dict(name="old", clips={"footwork": {"ticks": 150}})
+        motion.coverage(meta, {"footwork": 150})
         with self.assertRaisesRegex(ValueError, "drift"):
             motion.coverage(meta, sizes)
-        with self.assertRaisesRegex(ValueError, "stride"):
-            motion.coverage(meta, {"stride": 121})
+        with self.assertRaisesRegex(ValueError, "footwork"):
+            motion.coverage(meta, {"footwork": 151})
 
     def test_recipe_compatibility(self):
         recipe = dict(inputs={}, engine="4.8", scene="main", seed=47, bot_seed=16, rig={},

@@ -97,19 +97,7 @@ func menus_and_intro():
 	tap(JOY_BUTTON_START)
 	select("home")
 	await ticks(10)
-	expect(not world.arena.practice and hud.page == PAGE.TITLE and not paused, "leave practice for the main menu")
-	select("violet")
-	await ticks(28)
-	expect(world.arena is Canopy.Violet and hud.page == PAGE.PLAY and not run.started, "open Violet Reach with a gamepad")
-	expect(world.rigs[0].species == "fox" and run.target > 0, "keep the selected ranger in an arena match")
-	button(JOY_BUTTON_LEFT_SHOULDER,true)
-	await ticks(14)
-	expect(run.player.hooked and run.player.swing_pivot.y > 14., "LB reaches the Violet Reach bough")
-	button(JOY_BUTTON_LEFT_SHOULDER,false)
-	tap(JOY_BUTTON_START)
-	select("home")
-	await ticks(10)
-	expect(world.arena.title == "Three Oaks" and hud.page == PAGE.TITLE, "leave Violet Reach")
+	expect(world.arena is Canopy.Canyon and hud.page == PAGE.TITLE and not paused, "leave practice for the main menu")
 	select("sunreach")
 	await ticks(28)
 	expect(world.arena is Canopy.Sunreach and hud.page == PAGE.PLAY and not run.started, "enter Sunreach with a gamepad")
@@ -135,7 +123,7 @@ func menus_and_intro():
 	tap(JOY_BUTTON_START)
 	select("home")
 	await ticks(10)
-	expect(world.arena.title == "Three Oaks" and hud.page == PAGE.TITLE and not paused, "leave Sunreach")
+	expect(world.arena is Canopy.Canyon and hud.page == PAGE.TITLE and not paused, "leave Sunreach")
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	expect(world.rigs[0].species == "raccoon" and hud._selected == 0, "next ranger wraps")
 	select("guide")
@@ -145,15 +133,10 @@ func menus_and_intro():
 	axis(JOY_AXIS_LEFT_Y, .71)
 	axis(JOY_AXIS_LEFT_Y, .52)
 	axis(JOY_AXIS_LEFT_Y, .81)
-	expect(hud._selected == 1 and hud._items[1] == "canyon", "one step per stick tilt")
+	expect(hud._selected == 1 and hud._items[1] == "sunreach", "one step per stick tilt")
 	axis(JOY_AXIS_LEFT_Y, .0)
 	axis(JOY_AXIS_LEFT_Y, .94)
-	expect(hud._items[hud._selected] == "violet", "second stick tilt selects Violet Reach")
-	axis(JOY_AXIS_LEFT_Y, .0)
-	axis(JOY_AXIS_LEFT_Y, .94)
-	expect(hud._items[hud._selected] == "sunreach", "third stick tilt selects Sunreach")
-	axis(JOY_AXIS_LEFT_Y, .0)
-	axis(JOY_AXIS_LEFT_Y, .94)
+	expect(hud._items[hud._selected] == "guide", "second stick tilt selects How to Play")
 	axis(JOY_AXIS_LEFT_Y, .0)
 	axis(JOY_AXIS_LEFT_Y, .94)
 	tap(JOY_BUTTON_A)
@@ -228,30 +211,23 @@ func menus_and_intro():
 	select("fullscreen")
 	expect(world.book.fullscreen, "display mode selector")
 	select("fullscreen")
-	select("difficulty")
-	expect(Canopy.Duel.ROUND_TARGETS[world.book.goal] == 20, "first to 20 by default")
-	for expected in [100,0,5,10]:
-		select("goal")
-		expect(Canopy.Duel.ROUND_TARGETS[world.book.goal]==expected,"cycle to %s KOs"%expected)
+	expect(not "difficulty" in hud._items and not "goal" in hud._items, "practice omits round options")
 	select("assist")
-	expect(
-		world.book.challenge == 2 and world.book.goal == 1 and not run.aim_help, "match settings"
-	)
+	expect(not run.aim_help, "toggle aim assistance")
 	select("assist")
 	select("back")
 	tap(JOY_BUTTON_DPAD_UP)
 	expect(hud._items[hud._selected] == "quit", "menu wrap")
-	tap(JOY_BUTTON_DPAD_DOWN)
 	axis(JOY_AXIS_RIGHT_X, .85)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1.)
-	button(JOY_BUTTON_A, true)
-	axis(JOY_AXIS_LEFT_Y, -.88)
+	axis(JOY_AXIS_LEFT_Y, .88)
 	button(JOY_BUTTON_X, true)
+	button(JOY_BUTTON_A, true)
 	await ticks(64)
 	expect(hud.page == PAGE.PLAY and run.intro <= .0, "enter arena")
 	expect(not run.started and run.player.grounded, "menu confirm never jumps")
 	expect(not pad.swing and pad.move == Vector3.ZERO, "sticks and triggers wait for neutral")
-	expect(is_equal_approx(world.camera.yaw, Canopy.Chase.YAW), "no stray camera input")
+	expect(is_zero_approx(world.camera.yaw), "no stray camera input")
 	button(JOY_BUTTON_A, false)
 	button(JOY_BUTTON_X, false)
 	axis(JOY_AXIS_LEFT_Y, .0)
@@ -267,7 +243,7 @@ func sticks_and_actions():
 	axis(JOY_AXIS_RIGHT_Y, -.09)
 	await ticks(7)
 	expect(not run.started and pad.move == Vector3.ZERO, "radial movement deadzone")
-	expect(is_equal_approx(world.camera.yaw, Canopy.Chase.YAW), "radial aim deadzone")
+	expect(is_zero_approx(world.camera.yaw), "radial aim deadzone")
 	axis(JOY_AXIS_RIGHT_Y, .0)
 	axis(JOY_AXIS_RIGHT_X, 1.)
 	var before := world.camera.yaw
@@ -683,48 +659,6 @@ func simultaneous_bindings():
 	expect(not pad.using_pad, "keyboard restores keyboard prompts")
 
 
-func recover():
-	await restart()
-	var p := run.player as Canopy.Duel.Climber
-	var perch: Vector3 = Canopy.Grove.STATIONS[4]
-	var wood := run._ray(perch-Vector3.UP*9.,perch)
-	expect(not wood.is_empty(), "underside of west recovery limb")
-	if not wood:
-		return
-	p.swing_pivot = wood.position
-	p.spawn(p.swing_pivot+Vector3(0,-3,-2))
-	p.rope_length = p.chest().distance_to(p.swing_pivot)
-	p.hooked = true
-	run.nearest_pad = 4
-	world.camera._dolly = .0
-	world.camera._focus = p.position
-	button(JOY_BUTTON_LEFT_SHOULDER,true)
-	await ticks(5)
-	expect(run.low_recovery_time>.0 and hud._recover_time>.0, "prompt appears as the shoulder button catches an underslung line")
-	expect(hud._grapple_label(hud._using_pad()) == "LB", "controller prompt matches the grapple shoulder button")
-	tap(JOY_BUTTON_RIGHT_STICK)
-	await ticks(4)
-	expect(run.has_recovery_target() and p.hooked, "stick click targets a high anchor before releasing")
-	button(JOY_BUTTON_LEFT_SHOULDER,false)
-	await ticks(10)
-	expect(run.has_recovery_target() and not p.hooked, "shoulder button release keeps the high target in view")
-	button(JOY_BUTTON_LEFT_SHOULDER,true)
-	button(JOY_BUTTON_BACK,true)
-	button(JOY_BUTTON_X,true)
-	await ticks(12)
-	expect(p.hooked and p.swing_pivot.y>3. and run.low_recovery_time==.0, "recast takes the high anchor")
-	button(JOY_BUTTON_X,false)
-	button(JOY_BUTTON_BACK,false)
-	button(JOY_BUTTON_LEFT_SHOULDER,false)
-	await ticks(3)
-	keyboard.key(KEY_F, true)
-	keyboard.key(KEY_F, false)
-	expect(hud._grapple_label(hud._using_pad()) == "F", "recast remembers the keyboard grapple binding after release")
-	keyboard.mouse(MOUSE_BUTTON_XBUTTON1, true)
-	keyboard.mouse(MOUSE_BUTTON_XBUTTON1, false)
-	expect(hud._grapple_label(hud._using_pad()) == "MOUSE 4", "recast switches to the mouse")
-
-
 func deliberate_reset():
 	await restart()
 	button(JOY_BUTTON_BACK,true)
@@ -748,12 +682,12 @@ func deliberate_reset():
 	button(JOY_BUTTON_BACK,true)
 	button(JOY_BUTTON_Y,true)
 	await ticks(62)
-	expect(run.player.dead and run.falls[0] == 1 and run.recalled, "one deliberate recall")
+	expect(not run.player.dead and run.falls[0]==0 and run.player.position.distance_to(Canopy.Canyon.LAUNCH)<.1, "deliberate practice reset")
 	button(JOY_BUTTON_BACK,false)
 	button(JOY_BUTTON_BACK,true)
 	expect(pad.scores, "standings available during a fall")
 	await ticks(185)
-	expect(not run.player.dead and run.falls[0] == 1, "held reset cannot repeat across respawn")
+	expect(not run.player.dead and run.falls[0]==0 and is_zero_approx(pad.reset_fraction), "held reset cannot repeat")
 	expect(pad.scores, "standings hold survives respawn")
 	button(JOY_BUTTON_BACK, false)
 	expect(not pad.scores, "release standings after respawn")
@@ -905,7 +839,7 @@ func interruptions():
 	await ticks(7)
 	expect(not run.started and not run._kit(0).aiming and not pad.swing, "held axes quarantined on refocus")
 	expect(pad.wind == .0 and pad.reset_fraction == .0, "held buttons ignored on refocus")
-	expect(is_equal_approx(world.camera.yaw, Canopy.Chase.YAW), "no drift on refocus")
+	expect(is_zero_approx(world.camera.yaw), "no drift on refocus")
 	button(JOY_BUTTON_LEFT_SHOULDER, false)
 	button(JOY_BUTTON_Y, false)
 	axis(JOY_AXIS_LEFT_Y, .0)
@@ -920,122 +854,6 @@ func interruptions():
 	await ticks(21)
 	expect(run.player.velocity.x > 4., "analog movement resumes after keyboard release")
 	axis(JOY_AXIS_LEFT_X, .0)
-
-
-func catch_rim():
-	await restart()
-	run.actors[2].spawn(Canopy.Grove.STATIONS[5])
-	var hero := run.player as Canopy.Duel.Climber
-	hero.spawn(Vector3(5.5,-.6,22.7))
-	hero.velocity = Vector3(-8,-3,0)
-	await ticks(22)
-
-
-func shimmy(use_pad: bool, duration := 7, strength := 1.):
-	await catch_rim()
-	var hero := run.player as Canopy.Duel.Climber
-	if use_pad: axis(JOY_AXIS_LEFT_X,strength)
-	else: keyboard.key(KEY_D,true)
-	await ticks(duration)
-	var minimum := 3. if strength==1. else 1.
-	expect(hero.grip.mode==hero.SurfaceGrip.Mode.LEDGE and hero.velocity.length()>minimum,"moving on a real rim")
-
-
-func ledge_exits():
-	var hero := run.player as Canopy.Duel.Climber
-	for use_pad in [false,true]:
-		for drop in [false,true]:
-			await shimmy(use_pad,10)
-			var out := hero.grip.normal
-			if use_pad:
-				if drop:
-					axis(JOY_AXIS_LEFT_Y,1.)
-					axis(JOY_AXIS_LEFT_Y,.0)
-				else:
-					tap(JOY_BUTTON_A)
-				axis(JOY_AXIS_LEFT_X,.0)
-			else:
-				keyboard.press(KEY_S if drop else KEY_SPACE)
-				keyboard.key(KEY_D,false)
-			await ticks(1)
-			expect(hero.grip.mode==hero.SurfaceGrip.Mode.FREE and (hero.velocity.y<.0)==drop,
-					"exit follows the press before steering release")
-			if drop:
-				await ticks(4)
-				if use_pad: tap(JOY_BUTTON_A)
-				else: keyboard.press(KEY_SPACE)
-				await ticks(1)
-			expect(hero.velocity.dot(out)>6. and hero.velocity.y>9. and hero._air_jump,
-					"push clear without spending the air jump")
-			await ticks(8)
-			if use_pad: tap(JOY_BUTTON_A)
-			else: keyboard.press(KEY_SPACE)
-			await ticks(1)
-			expect(not hero._air_jump and hero.velocity.y>9.,"jump again after leaving the rim")
-		for strength: float in ([1.,.38,.45,.52,-.45] if use_pad else [1.]):
-			for gap in [0,1,2,3,6]:
-				await shimmy(use_pad,7 if strength==1. else 12,strength)
-				if use_pad: axis(JOY_AXIS_LEFT_X,.0)
-				else: keyboard.key(KEY_D,false)
-				if gap: await ticks(gap)
-				expect(hero.grip.jumps_away(Vector2.ZERO)==(gap<3),"hint follows the last lateral input")
-				var out := hero.grip.normal
-				if use_pad: tap(JOY_BUTTON_A)
-				else: keyboard.press(KEY_SPACE)
-				await ticks(1)
-				if gap>=3:
-					expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"let the shimmy settle to pull up")
-				else:
-					expect(hero.velocity.y>9. and hero.velocity.dot(out)>6. and hero._air_jump,
-							"jump off %d ticks after releasing the shimmy"%gap)
-		await shimmy(use_pad)
-		if use_pad:
-			axis(JOY_AXIS_LEFT_X,.0)
-			axis(JOY_AXIS_LEFT_Y,-1.)
-			tap(JOY_BUTTON_A)
-		else:
-			keyboard.key(KEY_D,false)
-			keyboard.key(KEY_W,true)
-			keyboard.press(KEY_SPACE)
-		await ticks(1)
-		expect(hero.grip.mode==hero.SurfaceGrip.Mode.MANTLE,"up wins over shimmy momentum")
-		if use_pad: axis(JOY_AXIS_LEFT_Y,.0)
-		else: keyboard.key(KEY_W,false)
-
-
-func partial_stick():
-	var hero := run.player as Canopy.Duel.Climber
-	var grip := hero.grip
-	for strength: float in [.20,.25,-.32]:
-		await catch_rim()
-		var start := hero.position
-		axis(JOY_AXIS_LEFT_X,strength)
-		await ticks(24)
-		var moving := absf(strength)>.2
-		var travel := (hero.position-start).dot(Vector3.UP.cross(grip.normal))
-		expect(grip.mode==grip.Mode.LEDGE and (absf(travel)>.1)==moving,"slow shimmy or neutral drift")
-		expect(grip.jumps_away(Vector2(pad.move.x,0))==moving,"hint follows a slow shimmy")
-		if strength<.0:
-			axis(JOY_AXIS_LEFT_X,.0)
-			await ticks(2)
-		tap(JOY_BUTTON_A)
-		await ticks(1)
-		if moving:
-			expect(grip.mode==grip.Mode.FREE and hero.velocity.y>9.,"leap from a slow shimmy")
-		else:
-			expect(grip.mode==grip.Mode.MANTLE,"small stick drift keeps the resting pull-up")
-		axis(JOY_AXIS_LEFT_X,.0)
-	for held in [false,true]:
-		await shimmy(true,8,.75)
-		axis(JOY_AXIS_LEFT_Y,.32)
-		await ticks(1)
-		expect(grip.mode==grip.Mode.LEDGE,"shallow diagonal keeps the grip")
-		axis(JOY_AXIS_LEFT_Y,.48)
-		if held: await ticks(1)
-		axis(JOY_AXIS_LEFT_Y,.0)
-		await ticks(1)
-		expect(grip.mode==grip.Mode.FREE and hero.velocity.y<.0,"tap and hold agree on dropping")
-		axis(JOY_AXIS_LEFT_X,.0)
 
 
 func dash_buffer():
@@ -1103,6 +921,7 @@ func dash_buffer():
 
 func finish_menu():
 	await restart()
+	run.target = 1
 	run.scores[0] = run.target - 1
 	run._eliminate(run.actors[1], run.player)
 	await ticks(74)
@@ -1113,6 +932,7 @@ func finish_menu():
 	tap(JOY_BUTTON_A)
 	await settle()
 	expect(hud.page == PAGE.PLAY and not run.started, "rematch without accidental jump")
+	run.target = 1
 	run.scores[1] = run.target - 1
 	run._eliminate(run.player, run.actors[1])
 	await ticks(106)
@@ -1141,12 +961,9 @@ func play():
 	await grapple_and_pause()
 	await simultaneous_bindings()
 	await quick_cast_and_pause()
-	await recover()
 	await weapon_controls()
 	await deliberate_reset()
 	await interruptions()
-	await ledge_exits()
-	await partial_stick()
 	await dash_buffer()
 	await hotplug()
 	await finish_menu()

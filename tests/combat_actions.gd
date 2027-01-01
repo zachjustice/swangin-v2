@@ -331,6 +331,7 @@ func play():
 	root.add_child(world)
 	current_scene = world
 	root.add_child(preload("./capture_input.gd").new())
+	world.arena.practice = false
 	session = world.session
 	hero = session.player
 	pad = Pad.new(root,world)

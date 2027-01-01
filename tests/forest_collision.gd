@@ -208,15 +208,10 @@ func check():
 		if approaches - count < 15:
 			fail_case(i, "too few clear approaches")
 		await physics_frame
-	forest.free()
-	var grove := Grove.new()
-	root.add_child(grove)
-	await physics_frame
-	await physics_frame
 	runner.player_controlled = true
 	for speed: float in [12.,18.,25.]:
 		landing_sweep(speed)
 	print("Forest  ", approaches, " approaches  ", walks, " top crossings  ", failures, " failures")
-	grove.free()
+	forest.free()
 	runner.free()
 	quit(1 if failures else 0)

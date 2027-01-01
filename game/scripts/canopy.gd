@@ -3,7 +3,6 @@ extends Node3D
 const Grove := preload("res://scripts/grove.gd")
 const Canyon := preload("res://scripts/canyon.gd")
 const Sunreach := preload("res://scripts/sunreach.gd")
-const Violet := preload("res://scripts/violet.gd")
 const Duel := preload("res://scripts/duel.gd")
 const Chase := preload("res://scripts/chase.gd")
 const Explorer := preload("res://scripts/explorer.gd")
@@ -35,7 +34,6 @@ var trace := SwingTrace.new()
 var sounds: Audio
 var play_log: PlayLog
 var quitting := false
-var _launched: Duel.Actor
 var _reveal := 0.
 var headless := DisplayServer.get_name()=="headless"
 var profiling := OS.get_cmdline_user_args().has("--profile-arena")
@@ -49,9 +47,7 @@ func _initial_arena() -> Grove:
 	var args := OS.get_cmdline_user_args()
 	if "--sunreach" in args:
 		return Sunreach.new()
-	if "--violet" in args:
-		return Violet.new()
-	return Canyon.new() if "--canyon" in args else Grove.new()
+	return Canyon.new()
 
 
 func _ready():
@@ -67,6 +63,7 @@ func _ready():
 	add_child(display)
 	display.setup(interactive,book.fullscreen,camera)
 	_mount_arena()
+	_use_book(_main_book)
 	add_child(camera)
 	add_child(session)
 	session.setup(arena,camera)
@@ -124,7 +121,7 @@ func _ready():
 	if "--debug-log" in OS.get_cmdline_user_args():
 		play_log = PlayLog.new(session,camera,rigs[0])
 		add_child(play_log)
-	if arena.practice or arena is Violet:
+	if "--canyon" in OS.get_cmdline_user_args() or arena.solo:
 		start(false)
 	if profiling:
 		add_child(preload("res://scripts/benchmark.gd").new())
@@ -135,10 +132,7 @@ func _mount_arena():
 	add_child(arena)
 	arena.valley.lighting.connect(_light_changed)
 	display.environment = arena.valley.environment
-	get_window().title = "Canopy Adventure  ·  "+arena.title if arena.practice or arena is Violet else "Canopy Adventure"
-	book = Logbook.new(_main_book.snapshot()) if arena.practice else _main_book
-	session.bindings = book.bindings
-	hud.book = book
+	get_window().title = "Canopy Adventure  ·  "+arena.title
 
 
 func _switch_arena(next: Grove):
@@ -147,14 +141,12 @@ func _switch_arena(next: Grove):
 	arena = next
 	_mount_arena()
 	session.change_arena(arena)
-	camera.refresh_shelters()
 	_apply_settings()
 
 
 func _light_changed(_haze: Color,_energy: float,phase: Vector3):
 	var sun := arena.valley.sun.transform.basis.z
 	for line in lines:
-		line.rope.set_instance_shader_parameter("moonlit",arena is Violet)
 		(line.rope.material_override as ShaderMaterial).set_shader_parameter("sunreach",arena.solo)
 	for rig in rigs:
 		for part: MeshInstance3D in rig.skeleton.get_children():
@@ -214,16 +206,11 @@ func _action(id: String):
 	if sounds:
 		sounds.confirmed()
 	match id:
-		"play","retry":
-			start(id=="play")
-		"sunreach":
-			_switch_arena(Sunreach.new())
+		"retry":
 			start(false)
-		"canyon":
-			_switch_arena(Canyon.new())
-			start(false)
-		"violet":
-			_switch_arena(Violet.new())
+		"sunreach","canyon":
+			if (id=="sunreach")!=arena.solo:
+				_switch_arena(Sunreach.new() if id=="sunreach" else Canyon.new())
 			start(false)
 		"previous_animal","next_animal":
 			var choices := Explorer.MODELS.keys()
@@ -235,8 +222,11 @@ func _action(id: String):
 			display.camera_cut()
 			get_tree().paused = false
 			impacts.reset()
-			if arena.practice or arena is Violet:
-				_switch_arena(Grove.new())
+			_use_book(_main_book)
+			if arena.solo:
+				_switch_arena(Canyon.new())
+			else:
+				_apply_settings()
 			session.present()
 			arena.reset_sky()
 			camera.title()
@@ -268,7 +258,16 @@ func _action(id: String):
 			book.save()
 
 
+func _use_book(settings: Logbook):
+	book = settings
+	session.bindings = book.bindings
+	hud.book = book
+
+
 func start(animate := true):
+	if book==_main_book and arena.practice:
+		_use_book(Logbook.new(_main_book.snapshot()))
+		_apply_settings()
 	display.camera_cut()
 	get_tree().paused = false
 	impacts.reset()
@@ -335,15 +334,14 @@ func _rollover():
 		sounds.rollover()
 
 
-func _scored(winner: int, victim: int, _at: Vector3):
+func _scored(winner: int, _victim: int, _at: Vector3):
 	if winner==0:
-		_launched = session.actors[victim]
 		book.knockouts += 1
 		book.best = maxi(book.best,session.record)
 
 
 func _clear_foreground():
-	if (arena is Violet or arena.solo) and not get_tree().paused:
+	if arena.solo and not get_tree().paused:
 		var hero := session.player
 		var point := hero.get_global_transform_interpolated().origin+hero.CHEST_OFFSET
 		arena.forest.clear_player_view(camera.get_camera_transform().affine_inverse()*point)
@@ -354,19 +352,13 @@ func _physics_process(dt: float):
 	if hero.dead:
 		camera._fall(hero,dt)
 	session.resolve_combat()
-	if _launched and (hero.dead or not _launched.dead):
-		_launched = null
-	var flight := _launched.chest() if _launched else Vector3.INF
-	arena.outposts.track_player(camera.position,hero.chest(),flight)
 	if session.state==Duel.ACTIVE and session.intro<=.0:
 		session._update_aim()
 		if arena.solo and hud.visible:
 			session.preview_cast()
 	trace.update_path(session)
-	arena.outposts.stir(session.actors,dt)
 	var view := camera.to_local(hero.chest())
-	arena.outposts.finish.set_shader_parameter("climber",view)
-	if not arena is Violet and not arena.solo:
+	if not arena.solo:
 		arena.forest.groundcover.set_shader_parameter("climber",view)
 	arena.valley.portrait(1. if session.state in [Duel.READY,Duel.WON] else smoothstep(.0,.71,session.intro))
 	for i in rigs.size():

@@ -31,49 +31,19 @@ func audit():
 	mix.setup(run, world.camera)
 	var record := AudioEffectRecord.new()
 	var output := OS.get_cmdline_user_args()
-	var bout := output.has("--bout")
-	output.erase("--bout")
 	if not output.is_empty():
 		AudioServer.add_bus_effect(0, record)
 		record.set_recording_active(true)
 	var voices := mix.get_child_count()
-	if bout:
-		run.bot_random.seed = ArenaInput.SHOWCASE_SEED
-		var heard: Array[AudioStream] = []
-		var finish := 0
-		var attacks: Array[String] = []
-		run.cue.connect(func(i, kind, _at, _dir):
-			if i==0 and kind in ["rifle","laser_start","laser_stop"]:
-				attacks.append(kind))
-		run.scored.connect(func(w, _v, _where):
-			if w == 0:
-				heard.append(mix._last_hit)
-				print("KO ", run.scores[0], " at ", snappedf(run.elapsed,.01),
-					" s, ", mix._last_hit.resource_path.get_file()))
-		for f in ArenaInput.SHOWCASE_FRAMES:
-			await physics_frame
-			input.demo(f)
-			if run.state==Duel.WON:
-				finish += 1
-				if finish>=240:
-					break
-		expect(run.winner == 0 and run.scores[0] == 5 and run.state == Duel.WON, "Bout diverged")
-		expect(heard.size()==5 and heard.back()==mix.BLOW and mix.COUNTER in heard and
-				mix.SWEEP in heard, "Missing swing, counter or finishing contact")
-		expect(attacks.count("rifle")>=5 and attacks.count("laser_start")>0 and
-				attacks.count("laser_stop")==attacks.count("laser_start"), "Missing rifle or paired beam cues")
-		expect(mix._coda.stream == mix.VICTORY, "Bout missed the winning cue")
-	else:
-		await exercise(world, run, mix, input)
+	await exercise(world, run, mix, input)
 	expect(mix.get_child_count() == voices, "The active voice pool grew")
 	if not output.is_empty():
 		record.set_recording_active(false)
 		var take := record.get_recording()
-		expect(take.get_length() > (20. if bout else 30.), "Capture requires a real-time run")
+		expect(take.get_length() > 10., "Capture requires a real-time run")
 		expect(take.save_to_wav(output[0]) == OK, "Failed to save mix")
 		AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
-	if not bout:
-		await check_points(run, mix)
+	await check_points(run, mix)
 	mix.stop_all()
 	for voice in mix.get_children():
 		expect(not voice.playing and not voice.stream, "Unreleased audio")
@@ -121,37 +91,35 @@ func check_points(run: Duel, mix: Soundscape):
 
 
 func exercise(world, run: Duel, mix: Soundscape, input: ArenaInput):
+	for tick in 24:
+		await physics_frame
+	expect(mix._ridge.playing and mix._valley.playing, "Silent title")
+	mix.rollover()
+	mix.confirmed()
+	mix.set_music(false)
+	for tick in 42:
+		await physics_frame
+	expect(not mix._ridge.playing and mix._valley.playing, "Music mute changed ambience")
+	mix.set_music(true)
+	world.start(false)
+	for tick in 60:
+		await physics_frame
+	input.key(KEY_ALT,true,KEY_LOCATION_LEFT)
+	input.press(KEY_W)
 	var spool := false
 	var wind := false
-	var contact := false
-	var paused_mix := false
-	for f in ArenaInput.RECOVERY_FRAMES:
-		await process_frame
-		input.run(f)
-		match f:
-			24:
-				expect(mix._ridge.playing and mix._valley.playing, "Silent title")
-				mix.rollover()
-				mix.confirmed()
-			42: mix.set_music(false)
-			68:
-				expect(not mix._ridge.playing and mix._valley.playing, "Music mute changed ambience")
-				mix.set_music(true)
-			153:
-				expect(mix._hunt.playing and not mix._ridge.playing, "Score transition failed")
-			194:
-				expect(mix._phase == 0, "Grappling alone changed daylight")
-			305:
-				expect(mix._phase == 1 and mix._phase == world.arena.phase, "Daylight change not tracked")
-			ArenaInput.PAUSE_FRAME+35:
-				paused_mix = paused and mix._hunt.volume_db < -20.
-				mix.rollover()
+	for tick in 100:
+		await physics_frame
 		spool = spool or mix._spool.playing
 		wind = wind or mix._wind.playing
-		for voice in mix._field:
-			contact = contact or voice.stream == mix.BARK
-	expect(spool and wind and contact, "A movement layer failed to play")
-	expect(paused_mix and not paused, "Paused score failed to duck")
+	expect(spool and wind and run.player.hooked, "Canyon swing did not play its movement layers")
+	expect(mix._hunt.playing and mix._phase==0, "Swing did not keep the active score")
+	world.pause(true)
+	for tick in 35:
+		await physics_frame
+	expect(paused and mix._hunt.volume_db< -20., "Paused score failed to duck")
+	world.pause(false)
+	input.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 	for side: float in [-1.,1.]:
 		var before := mix._next_field
 		var bearing: Vector3 = world.camera.global_basis.x*side

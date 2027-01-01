@@ -10,7 +10,7 @@ For Blender 5.3 previews, use `make -n turntables` to find the command for one r
 
 `make explorers` rewrites all five models, fabric and the texture atlas. Run `make import` afterward. With NumPy, use `python3 tools/check_rangers.py --before BASELINE_MODEL_DIR` against the saved GLBs to check joint order and inverse binds. Omit `--before` for structural checks alone.
 
-Run `tools/check.sh cast poses motion` for changes that affect the rig. In the [character renders](../agents/evidence.md#art), inspect the thumb around the loaded rope and straps against the bent torso. Watch the [release into flight](momentum/decisions.md) for clipping.
+Run `tools/check.sh cast motion canyon sunreach` for changes that affect the rig. In the [character renders](../agents/evidence.md#art), inspect the thumb around the loaded rope and straps against the bent torso. Watch the [release into flight](momentum/decisions.md) for clipping.
 
 If a glove slips, check what moves relative to what. For mesh deformation inspect [skinning weights for the paw](../../blender/explorer_paws.py). If the whole hand moves off the rope, trace the palm through `explorer_arms.gd`, `explorer_rig.gd` and `tether.gd`.
 

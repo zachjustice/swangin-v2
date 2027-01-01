@@ -773,6 +773,7 @@ func _play():
 	weapons()
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
+	world.arena.practice = false
 	duel = world.session
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	reload_order()

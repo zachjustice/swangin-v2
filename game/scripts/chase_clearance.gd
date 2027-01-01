@@ -36,17 +36,6 @@ var _sliding := false
 var _deflected := false
 
 
-func refresh_shelters():
-	var shelters: Array[RID] = []
-	for hut: StaticBody3D in get_tree().get_nodes_in_group("shelter"):
-		shelters.append(hut.get_rid())
-	for pole in session._grove.outposts.poles:
-		shelters.append(pole.get_rid())
-	_guard.exclude = shelters
-	_eye_guard.exclude = shelters
-	_probe_ray.exclude = shelters
-
-
 func _clear_detour():
 	_sliding = false
 	_deflected = false

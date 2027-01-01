@@ -17,13 +17,6 @@ func _initialize():
 	header(file,"Canopy Adventure")
 	file.store_line("Built with Godot Engine "+Engine.get_version_info()["string"]+"\n")
 	file.store_line(Engine.get_license_text())
-	header(file,"Violet Reach forest")
-	file.store_line("Adapted from Poly Haven under CC0  https://polyhaven.com/license\n")
-	file.store_line("Island Tree 01  /  Rob Tuytel and Rico Cilliers\nhttps://polyhaven.com/a/island_tree_01\n")
-	file.store_line("Dead Tree Trunk 02  /  Jenelle van Heerden and Rico Cilliers\nhttps://polyhaven.com/a/dead_tree_trunk_02\n")
-	file.store_line("Tree Small 02  /  Rico Cilliers\nhttps://polyhaven.com/a/tree_small_02\n")
-	file.store_line("Dry Branches Medium 01  /  Rico Cilliers\nhttps://polyhaven.com/a/dry_branches_medium_01\n")
-	file.store_line("Bark Brown 02  /  Rob Tuytel\nhttps://polyhaven.com/a/bark_brown_02")
 	for label in FONTS:
 		header(file,label)
 		var license := FileAccess.get_file_as_string("res://assets/fonts/"+FONTS[label])
