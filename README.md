@@ -61,6 +61,10 @@ Use Blender for model and sky generation. Set `BLENDER` to the executable path i
 | `make sky` or `make surfaces` | Sky EXRs or the surface atlas |
 | `make lighting` | Both sky and surface assets |
 
+Sunreach shares [branch knots](game/assets/sunreach/boughs.json) between Blender and Godot. Each row starts with X, Y, Z and radius in metres. Keep the optional marker name on its knot when reshaping a branch. The final object can offset the start of a floor or hint probe relative to that knot. Rebuild the tree after changing its shape.
+
+Use branch and marker names such as `Crest/graze` in [Sunreach’s hint and perch lists](game/scripts/sunreach.gd). Godot projects them onto Heartwood and checks which branch is closest relative to its radius. Run `tools/check.sh sunreach` to replay the crossing and check marker placement.
+
 See [AGENTS.md](AGENTS.md) for generator conventions, movement references and review steps.
 
 ## Package and clean

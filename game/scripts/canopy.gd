@@ -62,7 +62,8 @@ func _ready():
 			book.fullscreen = false
 	add_child(display)
 	display.setup(interactive,book.fullscreen,camera)
-	_mount_arena()
+	if not _mount_arena():
+		return
 	_use_book(_main_book)
 	add_child(camera)
 	add_child(session)
@@ -127,21 +128,28 @@ func _ready():
 		add_child(preload("res://scripts/benchmark.gd").new())
 
 
-func _mount_arena():
+func _mount_arena() -> bool:
 	arena.name = "Grove"
 	add_child(arena)
+	if arena.spawn_points.is_empty():
+		process_mode = Node.PROCESS_MODE_DISABLED
+		get_tree().quit(1)
+		return false
 	arena.valley.lighting.connect(_light_changed)
 	display.environment = arena.valley.environment
 	get_window().title = "Canopy Adventure  ·  "+arena.title
+	return true
 
 
-func _switch_arena(next: Grove):
+func _switch_arena(next: Grove) -> bool:
 	remove_child(arena)
 	arena.queue_free()
 	arena = next
-	_mount_arena()
+	if not _mount_arena():
+		return false
 	session.change_arena(arena)
 	_apply_settings()
+	return true
 
 
 func _light_changed(_haze: Color,_energy: float,phase: Vector3):
@@ -210,7 +218,8 @@ func _action(id: String):
 			start(false)
 		"sunreach","canyon":
 			if (id=="sunreach")!=arena.solo:
-				_switch_arena(Sunreach.new() if id=="sunreach" else Canyon.new())
+				if not _switch_arena(Sunreach.new() if id=="sunreach" else Canyon.new()):
+					return
 			start(false)
 		"previous_animal","next_animal":
 			var choices := Explorer.MODELS.keys()
@@ -224,7 +233,8 @@ func _action(id: String):
 			impacts.reset()
 			_use_book(_main_book)
 			if arena.solo:
-				_switch_arena(Canyon.new())
+				if not _switch_arena(Canyon.new()):
+					return
 			else:
 				_apply_settings()
 			session.present()
