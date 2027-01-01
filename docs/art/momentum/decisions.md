@@ -2,7 +2,7 @@
 
 Make the ranger’s weight and momentum visible through every hit, hold, launch and fall with expressive silhouettes and fluid, lifelike reactions that keep the player in control.
 
-[Watch eight movements at game speed](motion.mp4) · [Compare the poses](poses.jpg) · [Running jump settings and timing](../jump/decisions.md)
+[Running jump settings and timing](../jump/decisions.md)
 
 ## Review in the game
 

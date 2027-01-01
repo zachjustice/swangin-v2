@@ -25,12 +25,12 @@ For an interrupted run, find `release` in `events`. Follow `first_contact` and `
 
 Use `tools/evidence.py` for both measurements and replay. It checks the capture settings and verifies that the recordings cover the requested scripted actions (drills) before calling the [bundled tools](../../tools/vendor/animation/). For replay it also checks frame offsets. No installed skill is required.
 
-Choose a drill with `tools/evidence.py drills`. Before editing, save a trace and record the views needed to judge the change. The trace logs movement and camera data at each physics tick. The animation viewer shows one pose per tick, starting at frame 0001 for tick 0. This running jump example uses chase to judge the move in play and side to inspect the leg exchange. Omit `--drill stride` to capture all drills.
+Choose a drill with `tools/evidence.py drills`. Before editing, save a trace and record the views needed to judge the change. The trace logs movement and camera data at each physics tick. The animation viewer shows one pose per tick, starting at frame 0001 for tick 0. This standing jump example uses chase to judge the move in play and side to inspect the landing. Omit `--drill single` to capture all drills.
 
 ```sh
-tools/evidence.py trace base --drill stride
-tools/evidence.py record chase --drill stride
-tools/evidence.py record side --drill stride --side
+tools/evidence.py trace base --drill single
+tools/evidence.py record chase --drill single
+tools/evidence.py record side --drill single --side
 ```
 
 For a pose-only change, use `--before` to repeat the original settings. Run the trace comparison first. If it passes, record the new movies.
@@ -41,7 +41,7 @@ tools/evidence.py record new-chase --before chase
 tools/evidence.py record new-side --before side
 ```
 
-Missing drills or unexpected changes in movement, grip, actions or camera settings fail the comparison. To compare saved runs, use `tools/evidence.py scan base next --out build/stride.json`. Use `--observe` only when recording a reference before the change if the original version already fails.
+Missing drills or unexpected changes in movement, grip, actions or camera settings fail the comparison. To compare saved runs, use `tools/evidence.py scan base next --out build/single.json`. Use `--observe` only when recording a reference before the change if the original version already fails.
 
 For an intentional measurement change, specify when and by how much. Repeat the original `trace` with a fresh name and omit `--before`. For a field of view change, append `--allow fov` to both `scan` and `packet`. Compare the `fov` columns in both `run.csv` files against the target. An allowed field can change by any amount or stay unchanged. Once the trace passes, repeat the original recordings with fresh names and omit `--before`.
 
@@ -50,14 +50,14 @@ Capture assertions and input checks still apply with `--allow`. If you change th
 Use `frames` for four consecutive frames. Use `packet` to build a synchronized comparison. Each take groups the camera recordings for one version. After each `--take`, give the version name and list its recordings in the same camera order.
 
 ```sh
-tools/evidence.py frames new-chase jump 34
-tools/evidence.py packet jump --drill jump --focus 36 --take Original chase side --take Candidate new-chase new-side --no-sheets
+tools/evidence.py frames new-chase single 34
+tools/evidence.py packet jump --drill single --focus 41 --take Original chase side --take Candidate new-chase new-side --no-sheets
 tools/evidence.py brief jump
 ```
 
 - Start with the cached comparison summary from `brief`. Older recordings may lack input details. If you edit markers or limits in `takes.json`, run `tools/evidence.py brief jump --refresh --no-sheets`.
 - Watch at normal speed. Check where the force enters, how the rest of the body follows and when the player can redirect the move. Step through contact and the transition out. A wrist trace alone cannot establish finger contact.
-- Physics tick 36 appears as viewer frame 0037 at the [default jump's Apex marker](../art/jump/decisions.md). If the arc changes, find where `v_y` crosses zero from above in the new trace. Check the time to apex and the leg exchange there. If defaults move, revisit the [viewer marker](../../tools/animations.gd), [viewer test](../../tests/animation_viewer.gd) and [pose checks](../../tests/motion_poses.gd).
+- Physics tick 41 appears as viewer frame 0042 at the standing jump’s Apex marker. If the arc changes, find where `v_y` crosses zero from above in the new trace. Check the time to apex and the stance there. If defaults move, revisit the [viewer marker](../../tools/animations.gd), [viewer test](../../tests/animation_viewer.gd) and [pose checks](../../tests/motion_poses.gd).
 - Movies require FFmpeg or imageio-ffmpeg. For side-by-side image sheets, use Python with Pillow 10.1+ and omit `--no-sheets`. Sheets use the first camera in each take.
 
 ## Art
@@ -72,13 +72,13 @@ tools/evidence.py sheet grip before after --views hand-grip hand-grip-back
 
 Open `build/evidence/grip/sheet.jpg`. The original close-ups include `hand-grip.png` and `hand-grip-back.png` in each character run.
 
-Use `tools/evidence.py review NAME` for scenery and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery and prop views in `build/evidence/NAME/gauntlet/relics/` after a world review. Compare saved images when wind or shading varies between renders.
+Use `tools/evidence.py turntables NAME` for Blender views. Compare saved images when wind or shading varies between renders.
 
 Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py publish NAME` to copy that gallery into `docs/review/` without rendering again. Inspect the diff.
 
 ## Performance
 
-Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. For both map crossings, compare FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
+For Sunreach, run `tools/evidence.py profile NAME --sunreach` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. Compare FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
 
 ## Maintaining the comparison tools
 

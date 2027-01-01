@@ -1,6 +1,6 @@
 # Running cast and swing
 
-These are the choices approved for [issue 12](https://github.com/zachjustice/swangin-v2/issues/12). Use the [five poses](poses.png) and [motion study](index.html) for the silhouettes. The revised two-knee lift below supersedes pose 4 in the original drawing.
+These are the choices approved for [issue 12](https://github.com/zachjustice/swangin-v2/issues/12).
 
 | Decision | What to preserve | Where to check |
 | --- | --- | --- |

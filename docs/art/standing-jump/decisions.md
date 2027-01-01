@@ -1,6 +1,6 @@
 # Standing jump and fall
 
-[Watch the jump and fall](jump.mp4) · [Key poses](poses.jpg) · [All five characters](models.jpg) · [Running jump](../jump/decisions.md)
+[Running jump](../jump/decisions.md)
 
 The ranger pushes off with both feet and throws both arms up. At the apex the heels fold under the body, with one knee slightly higher and the tail swung aside. The full tuck keeps both boots visible. In the lower tuck the trailing knee stayed low enough to suggest a running step.
 
@@ -18,7 +18,7 @@ Run `make animations`, choose **Standing jump** or **Fall**, and press **Side**.
 | Fall | 048 | The near glove clears the eyes. The boots stay apart as the arms balance the body. |
 | Fall | 068–075 | Both toes plant on 069. The hips reach their lowest point six ticks later. |
 
-Viewer frame 0001 shows physics tick 0. The movie and sheet show the interpolated game one frame later. The movie finishes with a run off the edge of the porch.
+Viewer frame 0001 shows physics tick 0. Interpolated game footage shows each pose one frame later.
 
 ## Reproduce the motion
 

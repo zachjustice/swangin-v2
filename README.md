@@ -1,104 +1,70 @@
 # Canopy Adventure
 
-Run `make run` with Godot 4.8. Choose a [ranger](docs/review/explorer-cast.jpg) with ←/→, then pick [High Canyon](#high-canyon) for practice with three training partners or [Sunreach](#sunreach) to explore solo.
+## Set up and run
 
-## Sunreach
-
-Choose **Sunreach · Solo** or run `make sunreach` to start on the south limb without saving. Explore as long as you like. The broad limbs support running, climbing and grappling. Fine shoots and leaves part around the camera.
-
-- **To cross the fork**, hold **Left Alt** (Mac **Left Option**) and tap **W**. Keep Alt down. Tap W again as you rise, roughly 1.6 seconds later. On the next rise, release Alt and hold W to land running.
-- **To fly through the hollow**, start from the same spot, hold Alt and tap **Z** to swing diagonally left. Tap **W** on the rise and again in the opening. Mint brackets mark the target anchor for a forward recast. Watch its centre dot or the offscreen arrow turn gold on the rise.
-- **On a controller**, hold **LB** to grapple. For a quick cast, hold **View** and press **RB**. Keep RB down, let the left stick centre and tilt it again on the rise to transfer.
-- **Over the clouds**, tap **C** to look back or hold **Left Ctrl** for free look. Aim at wood and hold **F** to cast at an anchor of your choice. Try **Alt+T** for height, reel in with the wheel, or use **Alt+F** to recover from a low swing. Release Alt and press **Backspace** to start again.
-
-Run `make sunreach ARGS=--clay` for the same meshes and lighting in clay. Add `--bare` to hide the crown foliage or use `--blockout` to see the earlier foliage volumes. `tools/check.sh sunreach` tests the crossing, hollow, camera, predicted catches, rope bends and uphill touchdown. `tools/evidence.py profile NAME --sunreach` times two live circuits.
-
-## Combat
-
-Hold the grapple and aim together to turn and shoot behind you mid-swing. The weapon reticle at the center of the screen shows where you aim. A separate marker shows the target anchor for your next cast. Leaves let attacks through. Trunks, branches and platforms stop them.
-
-| Action | Keyboard and mouse | Controller |
-|---|---|---|
-| Fire a gun, tap for a light sword strike or hold for a heavy sword strike | Left mouse | RT |
-| Aim or guard | Right mouse | LT |
-| Grapple | F or Mouse 4 | LB |
-| Reload | R | X |
-| Rifle, laser, sword | 1, 2, 3 | D-pad left, up, right |
-| Cycle, previous weapon | Wheel, Q | Y, D-pad down |
-| Jump | Space | A |
-| Dash, hold to sprint | Shift | Left stick click |
-| Reel in, reel out | Z, E | View + X, View + B |
-| Dive, brake | X, V | RB, B |
-| Free look, recenter | Left Ctrl, C | Hold or tap right stick click |
-| Standings | Tab | View |
-| Recall or practice reset | Backspace | Hold View + Y |
-
-Reload on solid footing, even at a sprint. Leaving the ground, casting, switching or firing cancels the reload. The laser recharges after a second at rest, including while stowed. If you drain it, wait until full and press fire again. A sword guard covers the front 120° against blades.
-
-A ram deals 15–90 damage at speeds from 10 to 40 m/s if you are more than 0.5 m/s faster. A spawn shield on either ranger turns a ram into a bounce. Health only returns on respawn, after three seconds. Attacking ends the two-second spawn shield early.
-
-## High Canyon
-
-Hold **Left Alt** (Mac **Option**) and tap **W** from the launch pad to grab the first block. Tap **W** again on each rise, then jump from the final upswing to reach the far pad.
-
-- Tap directions to cast, hold to steer. Alt+F rescues you from below. Use Alt+Z or Alt+E for a diagonal and Alt+T for a high anchor. Reel a quick cast with the wheel. On a controller, hold View + RB and tilt the left stick to recast. Release Alt after jumping before recasting or respawning.
-- On gamepad, hold LB to swing, release and squeeze again at mint cues. Hold A to jump off. Grappling restores your double jump.
-- Tap **Space** or **A** at a full run for a 3.25 m rise and 9 m of travel on level ground. Hold Jump to engage the air brake. Adjust **Jump Height** and **Jump Distance** separately in **Settings → Movement & paths**.
-- `make canyon` starts High Canyon practice without saving. Release Alt and press Backspace to reset. See **How to Play** for controls.
-
-## Development
-
-See [AGENTS.md](AGENTS.md) for code pointers and checks. `make check-tools` runs lint and Python tests without Godot. `make bundle` needs macOS export templates and writes a locally signed app and ZIP to `build/delivery/`.
-
-`make animations` records fresh 60 Hz clips on launch. Pause with Space, step with ←/→ and toggle Arena to inspect contacts.
-
-Select **Standing jump** or **Fall** and choose **Side** to see the [two-foot jump and 14 m drop](docs/art/standing-jump/decisions.md). **Jumping** and **Falling** pause at the apex and during descent.
-
-Select **Running swing** and **Side** to watch the rope go taut after a running cast. Follow the ranger through the bottom of the swing and watch the release on the upswing. **Held swing** follows four reversals without steering. **Recast** shows a midair anchor change. See the [approved poses and timing](docs/art/grapple/arc/decisions.md) before retuning them.
-
-Select **Running jump** and **Side** to see the [full-speed jump](docs/art/jump/decisions.md) across the fork. **Apex** pauses at frame 37. Step forward to frame 60 for the first foot contact on the downslope.
-
-Compare **Fast release** and **Apex release** with the **Release** button. **Tree impact**, **Wall jump**, **Hang and shimmy** and **Walk off the edge** also have shortcuts to their key moments. See [weight and momentum](docs/art/momentum/decisions.md) for the contact and timing checks.
-
-### Packaged launch timing
-
-Launch the macOS app with Finder or `open` so Launch Services applies the Metal shader loading setting. To compare fresh and repeat launches, run the following from the repository root. Reuse `profile` for the second launch and create a new directory for each fresh pair. This isolates game data while leaving the system Metal cache intact.
+Use Godot 4.8, Make and Python 3. Run commands from the repository root. The exported assets are checked in, so Blender is optional for play and tests.
 
 ```sh
-profile=$(mktemp -d "$PWD/build/launch.XXXXXXXX")
-python3 -c 'import time; print(time.time())'
-open -n -W --env "HOME=$profile" --stdout "$profile/launch.log" --stderr "$profile/errors.log" \
-    "build/delivery/Canopy Adventure.app" --args --windowed --resolution 1920x1080 -- --no-save --profile-arena --launch
-cat "$profile/launch.log" "$profile/errors.log"
+godot --version
+make import
+make run
 ```
 
-Check for `Metal shader loading lazy`, a changed ranger, movement and a clean exit. Subtract the printed start time from each Unix timestamp. The probe sends Right after the first draw, then Enter and W. It reports the next drawn picker frame and the first active frame after the ranger moves 20 cm. Input can register while the title fades in. For replay timings, replace `--launch` with `--short`. Match the hook ticks to the rows in `profile/frames.csv` under the game data directory.
+The run targets import automatically. If Godot is outside your PATH, set `export GODOT=/path/to/godot` first. For import failures, check `build/import.log`.
 
-### Gameplay evidence
+| Command | What it opens |
+| --- | --- |
+| `make sunreach` | Sunreach solo without saving |
+| `make canyon` | High Canyon practice without saving |
+| `make run ARGS=--no-save` | The main menu without saving |
+| `make editor` | The project in the Godot editor |
+| `make record` | Record the High Canyon route to `build/gauntlet/canyon.avi` |
+| `make animations` | The animation viewer. Space pauses and ←/→ step through frames. |
 
-Use `make run ARGS=--debug-log` to [log a live session](docs/agents/evidence.md#live-play) while you play.
+In Sunreach, hold Left Alt (Option on Mac) and tap W to cast. Tap W again on the rise to transfer. Release Alt and press Backspace to reset.
 
-See the [delivery guide](docs/agents/delivery.md) and [capture and comparison recipes](docs/agents/evidence.md). Run `tools/evidence.py --help` for available commands. Make targets render locally. Only the explicit publish command updates the gallery.
+## Test
 
-After checks and captures finish, preview with `make clean-preview`. **`make clean` rescans and permanently deletes** known logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup patterns](tools/clean.py) skip symlinks, named evidence, delivery, local tools and unknown folders. `MOTION_DIR` overrides are ignored.
+```sh
+make check-tools
+make import
+tools/check.sh --list
+tools/check.sh sunreach canyon
+```
 
-Run `tools/check.sh weapons actions encounters geometry combat-pose combat-effects` to check timing, cancellations, cover, blade contact and effects. See [Arena weapons and combat](docs/combat-requirements.md) for the playtest rules.
+`make check-tools` runs lint and Python tests without Godot. Use `make lint` for just the glossary and code comment checks. After import, pass any IDs from `--list` to `tools/check.sh`. Look in `build/checks/` for logs and `results.tsv`.
 
-Use `make combat-record MOTION_DIR=build/evidence/NAME` with a fresh name to capture the High Canyon combat encounters. Use `make record` to record the Canyon route.
+Run `make check` for the full suite, including import and tool checks.
 
-Watch `clean.avi` muted at normal speed in Chase. Look for the two blocks, light counter and final heavy sword strike. A deliberate miss and isolated head, torso and leg hits follow the two timed KOs. Step through the same inputs in `close.avi` for contact and `encounters.avi` for the HUD.
+## Debug and measure
 
-Measure live play with `tools/evidence.py profile NAME`. The profiler times crossings in both maps. The `attackers` column in each `frames.csv` counts firing rifles and active sword cuts at the sampled frame.
+| Command | Purpose |
+| --- | --- |
+| `make sunreach ARGS=--debug-log` | Print per-tick input, camera, rope and contact data as `PLAY` records. |
+| `make sunreach ARGS=--clay` | Inspect geometry in neutral materials. Add `--bare` to hide crown foliage. |
+| `make sunreach-pair ARGS="--size=1920x1080 --frame=399"` | Compare the same swing in cel and clay under `build/evidence/sunreach-pair/`. |
+| `tools/evidence.py profile NAME --sunreach` | Measure live frame times over two circuits. Keep the window visible. |
+| `tools/evidence.py drills` | List scripted movements for recording and comparison. |
+| `tools/evidence.py trace NAME --drill single` | Save a standing jump trace under `build/evidence/NAME/`. |
 
-### Asset contracts
+Replace `NAME` with a fresh name for each capture. See [capture and comparison](docs/agents/evidence.md) for replay, video dependencies and performance checks.
 
-The [portrait study](docs/art/ranger-heads/index.html) compares the original heads with the Woodcut and Bristle designs across all five rangers.
+## Rebuild assets
 
-Open the [ranger body study](docs/art/ranger-body/index.html) locally to compare the paws, harness and trail gear. Check hand placement on the grapple rope as each paw closes and releases.
+Use Blender for model and sky generation. Set `BLENDER` to the executable path if needed. These targets overwrite generated files. Run `make import` after rebuilding.
 
-- `make armory` rebuilds the three weapons, moving parts and harness from `blender/armory.py`. `make combat-sounds` uses NumPy and imageio-ffmpeg to generate the spatial effects. Run `make import` after rebuilding.
-- Ranger meshes use metres and Blender +Y forward. Face measurements use mm above the chin. Vertex RGB is linear, alpha selects finish. Canopy props store per-vertex data in a UV layer named `Motion`. U selects the surface type. Blender V stores 1 − animation weight, so V = 0 gives full weight.
-- `make sunreach-assets` builds the tree, study curves, distant crowns and material maps with Blender. Run `make import` afterward. The 191.69 × 175.97 × 181.91 m timber envelope includes the roots and fine shoots. The exported Heartwood triangles provide the playable surface. The 16 reference footholds and 82 assisted anchor hints in `game/scripts/sunreach.gd` project onto that surface. The branching and root forms draw on [SCATTER](https://www.woodlandtrust.org.uk/about-us/what-we-do/research-and-evidence/scatter-project/), including [laser scans](https://zenodo.org/records/11658042) and [field footage](https://zenodo.org/records/12537511).
-- `make sunreach-pair` replays identical inputs in cel and clay and verifies the flight, chase camera, wind, sun, grapple rope and ranger pose before saving the second frame. The 4K files go in `build/evidence/sunreach-pair/`. To change the output size or sample another swing frame use `ARGS="--size=1920x1080 --frame=399"`. `make sunreach-sheet` uses Blender and `rsvg-convert` to create an A1 production sheet under `build/evidence/sunreach-model/`. `make sunreach-silhouettes` renders eight bare views at 45° intervals.
-- Use `make sky` for EXRs, `make surfaces` for the atlas or `make lighting` for both. `make explorers` generates wear before packing surfaces. Run `make import` after asset changes. Keep layer order identical in `tools/surface_maps.gd` and `surface.gdshaderinc`. RGB packs normal XY and roughness. EXRs supply ambient light and reflections, the directional light supplies sun and shadows.
-- `make soundtrack` needs NumPy and `imageio-ffmpeg`.
+| Command | Output |
+| --- | --- |
+| `make sunreach-assets` | Sunreach tree, distant crowns and material maps |
+| `make explorers` | Ranger models, wear and surface atlas |
+| `make armory` | Weapons and harness |
+| `make sky` or `make surfaces` | Sky EXRs or the surface atlas |
+| `make lighting` | Both sky and surface assets |
+
+See [AGENTS.md](AGENTS.md) for generator conventions, movement references and review steps.
+
+## Package and clean
+
+On macOS, install the Godot 4.8 export templates and run `make bundle`. It runs the full suite, signs the app locally and writes the app and ZIP to `build/delivery/`.
+
+Run `make clean-preview` to list disposable outputs. **`make clean` rescans and permanently deletes** matching logs, notices, review captures and default `build/motion/` takes. Move keepers first. [Cleanup rules](tools/clean.py) preserve named evidence and delivery builds.
