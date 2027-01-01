@@ -1,8 +1,8 @@
 # Running jump
 
-[Original jump study](jump.mp4) · [Original pose sheet](poses.jpg) · [Sprint and swing decisions](../grapple/arc/decisions.md)
+[Sprint and swing decisions](../grapple/arc/decisions.md)
 
-Tap **Space** or **A** at 12 m/s for a 3.25 m rise and 9 m of travel in 0.75 seconds on level ground. The original study shows the longer arc. As in take C, the legs switch places once in midair. The foot pushing off falls behind the hips, then comes through to land. The first high knee sweeps down and back. Leave enough space between the boots to see which one passes underneath.
+Tap **Space** or **A** at 12 m/s for a 3.25 m rise and 9 m of travel in 0.75 seconds on level ground. The legs switch places once in midair. The foot pushing off falls behind the hips, then comes through to land. The first high knee sweeps down and back. Leave enough space between the boots to see which one passes underneath.
 
 In **Settings → Movement & paths**, **Jump Height** adjusts the peak from 2 to 4 m in quarter metres. **Jump Distance** adjusts level travel from 8 to 14 m in half metres. The settings apply at takeoff. A full-speed jump caps the steering target at running speed through the arc. Higher **Air Speed** settings take effect again when the arc ends. Holding jump engages the air brake, and steering, extra momentum and slopes can change where you land. A standing jump uses the original impulse.
 
@@ -20,7 +20,7 @@ Run `make animations`, select **Running jump** and choose **Side**. Space pauses
 | 0069 | The left leg drives the next stride. |
 | 0086–0093 | The player releases W and absorbs the final braking step. |
 
-The viewer records physics poses at 60 Hz with frame 0001 at tick 0. The **Apex** button pauses at frame 0037. Interpolated game footage shows each pose one frame later. The second jump in the original study uses a level test deck and the opposite foot.
+The viewer records physics poses at 60 Hz with frame 0001 at tick 0. The **Apex** button pauses at frame 0037. Interpolated game footage shows each pose one frame later.
 
 ## Keep the timing responsive
 

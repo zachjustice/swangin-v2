@@ -72,13 +72,13 @@ tools/evidence.py sheet grip before after --views hand-grip hand-grip-back
 
 Open `build/evidence/grip/sheet.jpg`. The original close-ups include `hand-grip.png` and `hand-grip-back.png` in each character run.
 
-Use `tools/evidence.py review NAME` for [Three Oaks](../art/three-oaks.md) and characters or `tools/evidence.py turntables NAME` for Blender views. Find individual scenery views such as `gauntlet/scenery/fork.png` under `build/evidence/NAME/` after a world review. Compare saved images when wind or shading varies between renders.
+Use `tools/evidence.py turntables NAME` for Blender views. Compare saved images when wind or shading varies between renders.
 
 Inspect `build/evidence/NAME/gallery/`. With approval, run `tools/evidence.py publish NAME` to copy that gallery into `docs/review/` without rendering again. Inspect the diff.
 
 ## Performance
 
-Run `tools/evidence.py profile NAME` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. For both the stress test and the round, compare FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
+For Sunreach, run `tools/evidence.py profile NAME --sunreach` with a fresh name before and after the change. Keep the window visible. Match the arena, device, power, graphics settings and actual 3D resolution. Compare FPS, p95 frame time and frames over 25 ms in each `summary.json` against the 60 FPS goal. Fixed-rate recordings cannot establish live performance.
 
 ## Maintaining the comparison tools
 
