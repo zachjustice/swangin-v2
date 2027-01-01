@@ -3,6 +3,13 @@ uniform vec3 palm;
 uniform vec3 cable;
 uniform vec3 slack;
 
+vec2 fork_gust(vec3 p, vec2 plane, float time) {
+	vec3 reach = (p-vec3(3.,16.,-18.))/vec3(32.,26.,43.);
+	float exposed = 1.-smoothstep(.48,1.15,dot(reach,reach));
+	float crest = smoothstep(.38,.98,sin(dot(plane,vec2(.19,.073))-time*1.71));
+	return vec2(.34,.13)*crest*exposed;
+}
+
 float part_shoots(vec3 view, vec3 up) {
 	if (climber.z>-.45 || view.z<climber.z-2.9) {
 		return .0;

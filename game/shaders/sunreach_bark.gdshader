@@ -12,6 +12,8 @@ uniform sampler2D sprays : filter_linear_mipmap, repeat_enable;
 uniform float breeze;
 
 varying vec3 world;
+varying vec2 dapple;
+varying float collar;
 varying vec3 direct;
 varying float shift;
 varying float glaze;
@@ -21,17 +23,23 @@ void vertex() {
 		VERTEX.y += part_shoots((MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz,VIEW_MATRIX[1].xyz);
 	}
 	world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	if (!brush) {
+		vec3 joint = (world-vec3(-12.,31.,1.))/vec3(6.,5.,9.);
+		collar = 1.-smoothstep(.12,1.,dot(joint,joint));
+		UV.x += collar*(.14*joint.z+.045*joint.y);
+		vec2 plane = world.xz-world.y*(sun.xz/sun.y);
+		dapple = plane-fork_gust(world,plane,breeze);
+	}
 }
 
-float flecks(vec3 p) {
-	vec2 plane = p.xz-p.y*(sun.xz/sun.y);
+float flecks(vec2 plane, float height) {
 	vec2 sway = sin(plane*.72+vec2(.79,.53)*breeze)*.006;
 	vec2 a = plane*.039+sway;
 	vec2 b = vec2(plane.x*.71-plane.y*.71,plane.x*.71+plane.y*.71)*.056-.63*sway;
 	float high = textureLod(sprays,a,4.67).a;
 	float low = textureLod(sprays,b,3.73).a;
 	float shade = smoothstep(.42,.81,high*.902+low*.673);
-	return shade*(1.-smoothstep(31.,65.,p.y));
+	return shade*(1.-smoothstep(31.,65.,height));
 }
 
 void fragment() {
@@ -69,9 +77,10 @@ void fragment() {
 			float tuft = texture(plates,field*.259).a;
 			float bank = sky+.32*(1.-ao)+.58*(macro.a-.5)+.28*(tuft-.5)+.21*(cuts.a-.5);
 			bank -= .17*smoothstep(.78,1.,sky);
+			bank += collar*(.38*(1.-ao)-.11*smoothstep(.86,.99,sky));
 			moss = smoothstep(1.012,1.077,bank);
 			turf = .41*tuft+.27*macro.g+.32*fine.g;
-			leaves = flecks(world)*smoothstep(.13,.41,dot(n,sun));
+			leaves = flecks(dapple,world.y)*smoothstep(.13,.41,dot(n,sun));
 			vec2 drift = vec2(world.x+.48*world.y,.86*world.z+.43*world.y);
 			float pattern = texture(breakers,drift*.018+sin(breeze*.69+world.zx*.113)*.003).a;
 			float window = smoothstep(.55,.69,.76*pattern+.24*macro.a+.14*cuts.g);
