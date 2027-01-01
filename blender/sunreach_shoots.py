@@ -85,9 +85,12 @@ class Ramification:
                 if size>.014:
                     forks.append((p,new,span,size,.38*lift+u(-.16,.36)))
         mesh = self.arms if base>.12 else self.twigs
-        mesh.extend(path,widths,6 if base>.18 else 4 if base>.061 else 3)
+        self.attach(mesh,path,widths,6 if base>.18 else 4 if base>.061 else 3,depth)
         for shoot in forks:
             self.grow(rng,*shoot,depth+1)
+
+    def attach(self,mesh,path,widths,sides,depth):
+        mesh.extend(path,widths,sides)
 
     def shoot(self,name,knots):
         rng = Random(name)

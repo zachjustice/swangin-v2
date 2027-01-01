@@ -296,16 +296,16 @@ def link_form(form):
     return obj
 
 
-def export(parts,volume):
+def export(parts,volume,name='sunreach',center=(-20,0,4)):
     bpy.ops.object.select_all(action='DESELECT')
     for part in [*parts,volume]:
         part.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
     status = bpy.ops.export_scene.gltf(
-        filepath=str(MODELS/'sunreach.glb'),export_format='GLB',export_yup=True,
+        filepath=str(MODELS/(name+'.glb')),export_format='GLB',export_yup=True,
         export_materials='NONE',export_vertex_color='ACTIVE',use_selection=True)
     if 'FINISHED' not in status:
-        raise RuntimeError('Missing Sunreach export')
+        raise RuntimeError('Missing export for '+name)
     bpy.ops.object.select_all(action='DESELECT')
     for invisible in [volume,bpy.data.objects['LeafShadows']]:
         invisible.hide_set(True)
@@ -318,10 +318,10 @@ def export(parts,volume):
                 view.shading.type = 'MATERIAL'
                 view.overlay.show_overlays = False
                 region = view.region_3d
-                region.view_location = V((-20,0,4))
+                region.view_location = V(center)
                 region.view_distance = 340
                 region.view_rotation = V((0,-1,.1)).to_track_quat('-Z','Y')
-    save('sunreach')
+    save(name)
 
 
 def build():

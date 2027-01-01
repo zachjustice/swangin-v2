@@ -8,6 +8,7 @@ const STATIONS := Forest.Giant.STATIONS + Forest.Stand.PERCHES
 const TRUNKS := Forest.Stand.TRUNKS
 const FALL_LIMIT := 36. - Forest.Giant.ROOT_DROP
 const RADIUS := 120.
+const REDWOOD := Vector3(85,0,-126)
 
 var spawn_points: Array[Vector3] = []
 var anchors: Array[Vector3] = []
@@ -25,7 +26,9 @@ var changes_sky := true
 
 static func out_of_bounds(point: Vector3, free_roam := false) -> bool:
 	if free_roam:
-		return point.y< -61. or Vector2(point.x+21.,point.z).length_squared()>158.*158.
+		var flat := Vector3(point.x,0,point.z)
+		return point.y< -61. or (flat.distance_squared_to(Vector3(-21,0,0))>158.*158.
+				and flat.distance_squared_to(REDWOOD)>96.*96.)
 	return point.y<FALL_LIMIT or point.x*point.x+point.z*point.z>RADIUS*RADIUS
 
 
