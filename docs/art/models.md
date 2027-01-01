@@ -1,10 +1,10 @@
 # Ranger models and props
 
-Edit the Blender generator that produces the affected GLB. Check the [asset contracts](../../README.md#asset-contracts) for units, axes and packed material data. Save the current exports and protect existing changes to both `.blend` and `.glb` files before rebuilding.
+Edit the Blender generator that produces the affected GLB. Check the [asset contracts](../../AGENTS.md#asset-contracts) for units, axes and packed material data. Save the current exports and protect existing changes to both `.blend` and `.glb` files before rebuilding.
 
 ## Rangers
 
-Start in [blender/explorer.py](../../blender/explorer.py). Check the silhouette against the [portraits](ranger-heads/index.html) and follow the [body study](ranger-body/index.html) through rope contact. Keep the single material, UV seams and mirrored weights. Inspect face orientation, normals and expression shape keys on each affected species.
+Start in [blender/explorer.py](../../blender/explorer.py). Compare the silhouette and rope contact against the saved baseline. Keep the single material, UV seams and mirrored weights. Inspect face orientation, normals and expression shape keys on each affected species.
 
 For Blender 5.3 previews, use `make -n turntables` to find the command for one ranger. Set `STUDIO_DIR` to a fresh absolute path. Keep `--preview`, add `--head` for faces or `--quick` to skip contact shading.
 
@@ -16,4 +16,4 @@ If a glove slips, check what moves relative to what. For mesh deformation inspec
 
 ## Props
 
-Trace the model from its Godot placement back to the generator in `blender/`. Preserve the pivot, scale and [`Motion` UV layer](../../README.md#asset-contracts). Its coordinates control surface type and animation weight. Use `make -n assets` to find the affected generator. Running the full target also rebuilds the rangers, scenery models and lighting. Run `make import` after exporting. Check collision, shadows and occlusion from the approach and the reverse route.
+Trace the model from its Godot placement back to the generator in `blender/`. Preserve the pivot, scale and [`Motion` UV layer](../../AGENTS.md#asset-contracts). Its coordinates control surface type and animation weight. Use `make -n assets` to find the affected generator. Running the full target also rebuilds the rangers, scenery models and lighting. Run `make import` after exporting. Check collision, shadows and occlusion from the approach and the reverse route.
