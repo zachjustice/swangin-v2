@@ -5,12 +5,14 @@ const CLIPS := {
 	"grapple":"Running swing", "held":"Held swing", "swing":"Recast",
 	"dash":"Dash", "trunk":"Tree climb", "mantle":"Mantle",
 	"stride":"Running jump", "crash":"Tree impact", "kickoff":"Wall jump", "shimmy":"Hang and shimmy",
+	"bend":"Curved ledge",
 	"stepoff":"Walk off the edge", "flyout":"Fast release", "apex":"Apex release",
 }
 const EXTRA := {"idle":120, "walk":82, "flyout":268}
 const CUES := {
 	"stride":["Apex",36],
-	"crash":["Impact",17], "kickoff":["Push off",46], "shimmy":["Reverse",74], "stepoff":["Step off",48],
+	"crash":["Impact",17], "kickoff":["Push off",46], "shimmy":["Reverse",74],
+	"bend":["Pause",68], "stepoff":["Step off",48],
 	"grapple":["Release",RELEASES.grapple], "flyout":["Release",RELEASES.flyout], "apex":["Release",RELEASES.apex],
 }
 const SPEEDS := [.1,.25,.5,1.]
@@ -225,7 +227,7 @@ func _snap(angle: float, elevation: float):
 
 
 func _side():
-	if drill in ["single","fall","stepoff","crash","kickoff","shimmy","flyout","apex"]:
+	if drill in ["single","fall","stepoff","crash","kickoff","shimmy","bend","flyout","apex"]:
 		var angles := Basis.looking_at(profiles[drill]).get_euler()
 		yaw = angles.y
 		pitch = angles.x

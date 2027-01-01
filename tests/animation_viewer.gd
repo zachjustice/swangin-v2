@@ -53,7 +53,7 @@ func _run():
 	_select("stride")
 	cue.pressed.emit()
 	_expect(not playing and cursor==36,"seek to the running jump apex")
-	for key in ["crash","kickoff","shimmy","stepoff","flyout","apex"]:
+	for key in ["crash","kickoff","shimmy","bend","stepoff","flyout","apex"]:
 		_select(key)
 		_expect(cue.visible and playing,"missing action shortcut for "+key)
 		cue.pressed.emit()

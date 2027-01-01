@@ -416,6 +416,20 @@ func sidestep(move: Vector2, low: bool):
 	await ticks(12)
 	expect(hero.grip.mode!=Mode.FREE,"lost the hold on the "+label)
 	expect(hero.position.distance_to(stop)<(.2 if low else .3),"drift at the "+label)
+	if low and move==Vector2.RIGHT:
+		expect(hero.solo and hero.grip.mode==Mode.LEDGE,"pause on the curved fork")
+		for direction: int in [-1,1]:
+			var origin := hero.position
+			var normal := hero.grip.normal
+			var turn := KEY_A if direction<0 else KEY_D
+			pad.key(turn,true)
+			for i in 12:
+				await physics_frame
+				expect(hero.grip.mode==Mode.LEDGE and hero.grip.hold.body!=null and hero.grip.footing.body!=null,"keep both contacts through the turn")
+			pad.key(turn,false)
+			expect((hero.position-origin).dot(Vector3.UP.cross(normal))*direction>.2,"reverse and resume along the fork")
+			expect(normal.angle_to(hero.grip.normal)>.1,"follow the curve of the fork")
+		await ticks(12)
 	await pull_up()
 	await ticks(30)
 	expect(hero.grounded and hero.position.y>start.y+(.3 if low else 1.),"pull after sidestep on the "+label)

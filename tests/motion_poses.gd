@@ -385,6 +385,41 @@ func _clear_lip():
 			_expect(tip.y>_last.lip.y or (tip-_last.lip).dot(_last.normal)>.02,"pull the fingers clear of the lip")
 
 
+func _hold_through_stop():
+	var rig := world.rigs[0]
+	var palm := rig.to_global(_joint(&"HandL")*Vector3(.024,-.08,0))
+	var pause := 65 if drill=="bend" else 103
+	var drop := 114 if drill=="bend" else 135
+	if tick==pause:
+		_last.plant = palm
+	if tick>pause and tick<=(84 if drill=="bend" else 116):
+		_expect(palm.distance_to(_last.plant)<.025,"loaded palm slipped as the shimmy stopped")
+	if drill=="bend" and tick>=99 and tick<drop:
+		var right := rig.to_global(_joint(&"HandR")*Vector3(-.024,-.08,0))
+		if tick==99:
+			_last.right_plant = right
+		_expect(right.distance_to(_last.right_plant)<.025,"right palm slipped after reversal")
+	if tick==drop-1:
+		_last.release = palm
+	if tick==drop+6:
+		_expect(palm.distance_to(_last.release)>.18 and not hero.grip.hold.body,"release the hand on drop")
+
+
+func _mantle_contact():
+	var grip := hero.grip
+	if grip.mode==Mode.MANTLE:
+		_expect(grip.hold.body!=null and grip.footing.body!=null and not hero.grounded,"retain both supports until footing")
+		_last.target = grip.landing
+		if grip.progress>.94:
+			var toe := world.rigs[0].to_global(_joint(&"BootL")*Vector3(0,-.079,-.212))
+			_expect(absf(grip.footing.normal.dot(toe-grip.footing.point))<.025,"load the boot on the landing surface")
+	elif _last.has("target"):
+		_expect(hero.grounded and hero.position.distance_to(_last.target)<.05,"stand on the accepted landing")
+		var toe := world.rigs[0].to_global(_joint(&"BootL")*Vector3(0,-.079,-.212))
+		_expect(absf(toe.y-_last.target.y)<.055,"plant the leading toe at the handoff")
+		_last.erase("target")
+
+
 func _hanging():
 	var rig := world.rigs[0]
 	var hip := _joint(&"Hip").origin
@@ -591,6 +626,15 @@ func _sample_pose(draw: bool):
 		_wall_launch()
 	if drill in ["shimmy","drop","leap","mantle"]:
 		_clear_lip()
+	if drill in ["bend","shimmy"]:
+		_hold_through_stop()
+	if drill=="trunk" and tick in [90,91]:
+		var toe := world.rigs[0].to_global(_joint(&"BootR")*Vector3(0,-.079,-.212))
+		if tick==90:
+			_last.floor_point = hero.grip.footing.point
+		_expect(toe.distance_to(_last.floor_point)<.08,"take weight on the bough before running")
+	if drill=="mantle":
+		_mantle_contact()
 	if drill=="shimmy":
 		_hanging()
 	if drill=="stepoff":
