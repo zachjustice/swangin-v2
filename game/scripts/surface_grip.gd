@@ -16,10 +16,35 @@ const SHIMMY_INPUT := .04
 const LEDGE_TILT := .4
 enum Mode { FREE, WALL, LEDGE, MANTLE }
 
+class Support:
+	var body: CollisionObject3D
+	var point := Vector3.ZERO
+	var shape := -1
+	var normal := Vector3.ZERO
+
+	func set_hit(collider: CollisionObject3D, index: int, at: Vector3, face: Vector3):
+		body = collider
+		point = at
+		shape = index
+		normal = face
+
+	func clear():
+		set_hit(null,-1,Vector3.ZERO,Vector3.ZERO)
+
+	func matches(hit: Dictionary) -> bool:
+		return hit and hit.collider==body and hit.shape==shape
+
+	func bark() -> TriangleMesh:
+		return body.get_meta(&"bark") if body and shape==0 and body.has_meta(&"bark") else null
+
+
+var hold := Support.new()
+var footing := Support.new()
 var mode := Mode.FREE
 var normal := Vector3.ZERO
 var lip := Vector3.ZERO
 var top := Vector3.ZERO
+var landing := Vector3.ZERO
 var motion := Vector2.ZERO
 var progress := .0
 var blocked := false
@@ -32,7 +57,6 @@ var _drop_face := Vector3.ZERO
 var _swing_face := Vector3.ZERO
 var _contact_time := .0
 var _lean := Vector3.ZERO
-var _landing := Vector3.ZERO
 var _hold_depth := .0
 var _running := false
 var _age := .0
@@ -40,6 +64,9 @@ var _query := PhysicsRayQueryParameters3D.new()
 
 
 func reset():
+	hold.clear()
+	footing.clear()
+	landing = Vector3.ZERO
 	mode = Mode.FREE
 	normal = Vector3.ZERO
 	lip = Vector3.ZERO
@@ -108,19 +135,21 @@ func _ledge(p: Actor, edge: Vector3, out: Vector3, curved: bool, depth := .66) -
 		return false
 	var stand: Vector3 = floor_hit.position
 	var rim := stand+out*depth
-	var hold := _ray(p,rim+Vector3.UP*.25,rim-Vector3.UP*.76)
-	if not hold or hold.collider!=floor_hit.collider:
+	var rim_hit := _ray(p,rim+Vector3.UP*.25,rim-Vector3.UP*.76)
+	if not rim_hit or rim_hit.collider!=floor_hit.collider:
 		return false
-	var point: Vector3 = hold.position+out*RIM_INSET
+	var point: Vector3 = rim_hit.position+out*RIM_INSET
 	var rise := point.y-p.position.y
 	if rise<.08 or rise>2.05 or absf(stand.y-point.y)>.65:
 		return false
 	if curved and mode==Mode.WALL:
-		var landing := _landing_point(p,stand,out)
-		if not landing.is_finite() or not _pull_clearance(p,landing,point).is_finite():
+		var candidate := _landing_point(p,stand,out)
+		if not candidate.is_finite() or not _pull_clearance(p,candidate,point).is_finite():
 			return false
 	if mode==Mode.LEDGE and point.distance_to(lip)>.31:
 		return false
+	hold.set_hit(rim_hit.collider,rim_hit.shape,rim_hit.position,rim_hit.normal)
+	footing.set_hit(floor_hit.collider,floor_hit.shape,floor_hit.position,floor_hit.normal)
 	lip = point
 	top = stand
 	_hold_depth = depth
@@ -218,6 +247,7 @@ func catch_contact(p: Actor, incoming: Vector3, wish: Vector3, climb: Vector2, d
 			if hit.get_collider_shape_index(index)!=0:
 				continue
 			mode = Mode.WALL
+			hold.set_hit(hit.get_collider(index),hit.get_collider_shape_index(index),hit.get_position(index),hit.get_normal(index))
 			normal = out
 		elif curved and (running or (climb.y>LEDGE_TILT and p._coyote_time>.0)):
 			_running = true
@@ -243,7 +273,10 @@ func _travel(p: Actor, step: Vector3) -> Vector3:
 			break
 		var n := hit.get_normal()
 		var sideways := braced and absf(motion.x)>absf(motion.y)
-		if mode==Mode.WALL and ((n.y<-.65 and not sideways) or n.y>=cos(p.floor_max_angle)):
+		if mode==Mode.WALL and n.y>=cos(p.floor_max_angle):
+			footing.set_hit(hit.get_collider(),hit.get_collider_shape_index(),hit.get_position(),n)
+			return n
+		if mode==Mode.WALL and n.y<-.65 and not sideways:
 			return n
 		step = hit.get_remainder().slide(n)
 	return Vector3.ZERO
@@ -274,9 +307,9 @@ func _around_rim(p: Actor, center: Vector3) -> Dictionary:
 				best = cost
 	if not choice:
 		var reach := center+Vector3.UP*(REACH-Actor.CHEST_OFFSET.y)
-		var hold := _ray(p,reach,reach-normal*.78+Vector3.UP*.2)
-		if hold and hold.shape==0 and hold.normal.y<.0 and hold.normal.dot(normal)>.32:
-			return hold
+		var rim_hit := _ray(p,reach,reach-normal*.78+Vector3.UP*.2)
+		if rim_hit and rim_hit.shape==0 and rim_hit.normal.y<.0 and rim_hit.normal.dot(normal)>.32:
+			return rim_hit
 	return choice
 
 
@@ -330,6 +363,7 @@ func _climb(p: Actor, dt: float, curved: bool):
 	normal = normal.lerp(out,1.-exp(-18.*dt)).normalized()
 	if motion.y>=(SHIMMY_INPUT if curved else .0) and _ledge(p,side.position,normal,curved):
 		return
+	hold.set_hit(side.collider,side.shape,side.position,side.normal)
 	var surface: Vector3 = side.normal
 	if corner:
 		var lateral: float = (side.position-center).dot(right)
@@ -337,6 +371,7 @@ func _climb(p: Actor, dt: float, curved: bool):
 	else:
 		step -= normal*step.dot(surface)/maxf(.3,normal.dot(surface))
 	var start := p.position
+	footing.clear()
 	var contact := _travel(p,step)
 	if curved and motion.length_squared()>.0025:
 		blocked = contact.y<-.65
@@ -350,7 +385,7 @@ func _climb(p: Actor, dt: float, curved: bool):
 		p.move_and_collide(normal*clampf(GAP-gap,-3.*dt,3.*dt))
 
 
-func _landing_point(p: Actor, stand: Vector3, out: Vector3) -> Vector3:
+func _landing_point(p: Actor, stand: Vector3, out: Vector3, support: Support = null) -> Vector3:
 	var stance := p.global_transform
 	var hit := KinematicCollision3D.new()
 	for distance: float in [.0,.14,.28,-.14]:
@@ -358,13 +393,15 @@ func _landing_point(p: Actor, stand: Vector3, out: Vector3) -> Vector3:
 		if not p.test_move(stance,Vector3.DOWN*(GAP+.28),hit):
 			continue
 		if hit.get_normal().y>=cos(p.floor_max_angle):
+			if support:
+				support.set_hit(hit.get_collider(),hit.get_collider_shape_index(),hit.get_position(),hit.get_normal())
 			return stance.origin+hit.get_travel()
 	return Vector3.INF
 
 
-func _pull_clearance(p: Actor, landing: Vector3, hand: Vector3, out := Vector3.ZERO) -> Vector3:
+func _pull_clearance(p: Actor, target: Vector3, hand: Vector3, out := Vector3.ZERO) -> Vector3:
 	var above := p.global_transform
-	var lift := Vector3.UP*(maxf(landing.y,hand.y)+RIM_CLEARANCE-p.position.y)
+	var lift := Vector3.UP*(maxf(target.y,hand.y)+RIM_CLEARANCE-p.position.y)
 	var lean := Vector3.ZERO
 	var hit := KinematicCollision3D.new()
 	if p.test_move(above,lift,hit):
@@ -377,7 +414,7 @@ func _pull_clearance(p: Actor, landing: Vector3, hand: Vector3, out := Vector3.Z
 		if p.test_move(above,lift):
 			return Vector3.INF
 	above.origin += lift
-	if p.test_move(above,(landing-above.origin).slide(Vector3.UP)):
+	if p.test_move(above,(target-above.origin).slide(Vector3.UP)):
 		return Vector3.INF
 	return lean
 
@@ -426,6 +463,7 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool, curved: bool):
 				_follow_lip(p,motion.x*speed*dt*.92)
 		elif motion.y<SHIMMY_INPUT:
 			mode = Mode.WALL
+			footing.clear()
 		return
 	var shimmy := 1.86*speed
 	if absf(motion.x)>.01 and (not curved or _shimmy_left>.0):
@@ -444,13 +482,17 @@ func _hang(p: Actor, dt: float, speed: float, pull: bool, curved: bool):
 	if not braced and not (curved and _running and rest.y<p.position.y):
 		_travel(p,(rest-p.position).limit_length(maxf(6.7,shimmy+.5)*dt))
 	if pull:
-		_landing = _landing_point(p,top,normal) if curved else top
-		if not _landing.is_finite():
-			_landing = top
-		_lean = _pull_clearance(p,_landing,lip,normal)
+		var floor_contact := Support.new()
+		var candidate := _landing_point(p,top,normal,floor_contact) if curved else top
+		if not candidate.is_finite():
+			candidate = top
+		_lean = _pull_clearance(p,candidate,lip,normal)
 		blocked = not _lean.is_finite()
 		if blocked:
 			return
+		if floor_contact.body:
+			footing = floor_contact
+		landing = candidate
 		pull_start = p.position
 		mode = Mode.MANTLE
 		progress = .0
@@ -471,13 +513,13 @@ func _mantle(p: Actor, dt: float, speed: float, curved: bool):
 		stride = smoothstep(.2,.9,motion.y)
 		var across := maxf(.0,(progress-.45)/.55)
 		reach -= stride*across*across*(1.-across)
-	var target := start.lerp(_landing,reach)
-	var peak := maxf(_landing.y,lip.y)+RIM_CLEARANCE
+	var target := start.lerp(landing,reach)
+	var peak := maxf(landing.y,lip.y)+RIM_CLEARANCE
 	target.y = lerpf(pull_start.y,peak,lift)
-	target.y = lerpf(target.y,_landing.y+.035,smoothstep(.81,1.,progress))
+	target.y = lerpf(target.y,landing.y+.035,smoothstep(.81,1.,progress))
 	_travel(p,target-p.position)
 	if progress>=1.:
-		var carry := (_landing-start).slide(Vector3.UP)*stride/(.55*duration)
+		var carry := (landing-start).slide(Vector3.UP)*stride/(.55*duration)
 		_stand(p)
 		if curved and p.grounded and stride>.0:
 			_cooldown = .0

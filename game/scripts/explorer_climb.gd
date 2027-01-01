@@ -16,6 +16,7 @@ var _along_edge := false
 var _replant := .0
 var _short_step := .0
 var _perch := .0
+var _floor_load := Vector2.ZERO
 var shift := Vector3.ZERO
 var balance := .0
 var hip := Vector3.ZERO
@@ -42,7 +43,7 @@ var _brace: Array[float] = [.0,.0]
 var _push := -1
 var _plant := Vector3.ZERO
 var _wood: TriangleMesh
-var _bark_lip := Vector3.ZERO
+var _grip: Climber.SurfaceGrip
 var _frame := Transform3D.IDENTITY
 var _wall_normal := Vector3.ZERO
 var _crease := Vector2.ZERO
@@ -54,6 +55,7 @@ func reset():
 	_replant = .0
 	_short_step = .0
 	_perch = .0
+	_floor_load = Vector2.ZERO
 	_wood = null
 	weight = .0
 	grip_load = .0
@@ -143,6 +145,10 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 	_leave = .0
 	_replant = move_toward(_replant,.0,dt*4.)
 	if not actor is Climber or actor.grip.mode==Mode.FREE or actor.dead:
+		if _grip:
+			_grip = null
+			_mark.fill(Vector3.INF)
+			_drift.fill(Vector3.ZERO)
 		if weight>.0 and _ledge>.0:
 			_hang.reset()
 		if actor.hooked or actor.grounded or actor.dead or actor.velocity.y>=.0 or actor.dash_cooldown==Actor.DASH_PERIOD:
@@ -177,6 +183,7 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		return
 	var climber := actor as Climber
 	var grip := climber.grip
+	_grip = grip
 	_along_edge = false
 	_push = -1
 	var gap := angle_difference(yaw,atan2(grip.normal.x,grip.normal.z))
@@ -191,11 +198,11 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		if grip_load==.0 or _ledge!=float(rim):
 			reset()
 		_ledge = float(rim)
-	if grip.mode!=Mode.MANTLE or grip.progress==.0:
-		_wood = null
-	elif mantle==.0:
-		_find_bough(rig,grip)
 	mantle = grip.progress if grip.mode==Mode.MANTLE else .0
+	_wood = grip.hold.bark() if mantle>.0 else null
+	if _wood:
+		_frame = rig.global_transform
+		_frame.origin -= grip.hold.body.global_position
 	if grip.braced:
 		_ledge = smoothstep(.0,.25,mantle)
 	else:
@@ -284,9 +291,7 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 	var crown := lip
 	var press := .0
 	if mantle>0.:
-		if _wood:
-			_frame = Transform3D(rig.global_basis,_bark_lip-rig.global_basis*lip)
-		crown = lip+Vector3.UP*(grip.top.y-grip.lip.y)*smoothstep(.34,.91,mantle)
+		crown = lip+Vector3.UP*(grip.landing.y-grip.lip.y)*smoothstep(.34,.91,mantle)
 		var height := lerpf(-.875,.275,smoothstep(.0,.51,mantle))
 		height += .644*smoothstep(.47,1.,mantle)
 		var load := smoothstep(.0,.27,mantle)
@@ -337,6 +342,18 @@ func follow(actor: Actor, rig: Node3D, yaw: float, delta: Vector3, incoming: Vec
 		var back := _ankles[i]
 		var tilt := _boots[i]
 		_foot(rig,i,s,crown,stride_step,breath,dt)
+		var floor_contact := grip.mode==Mode.WALL and grip.footing.body!=null
+		if floor_contact:
+			var point := rig.to_local(grip.footing.point)
+			if point.x*s>=.0 and point.y<.32:
+				_floor_load[i] = move_toward(_floor_load[i],1.,dt*13.)
+				var face := rig.global_basis.inverse()*grip.footing.normal
+				var angles := Vector3(atan2(face.z,face.y),-.13*s,-asin(face.x))
+				var plant := point+face*.015-Basis.from_euler(angles)*TOE
+				_ankles[i] = _ankles[i].lerp(plant,_floor_load[i])
+				_boots[i] = _boots[i].lerp(angles,_floor_load[i])
+				continue
+		_floor_load[i] = .0
 		if not underfoot and (press==.0 or not _wood):
 			continue
 		if underfoot and _brace[i]<1.:
@@ -364,7 +381,7 @@ func _plant_foot(rig: Node3D, i: int, start: Vector3, press: float, step: Vector
 		_probe.to = mark-Vector3.UP*.46
 		_probe.collision_mask = 1
 		var support := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
-		if not support or support.normal.y<.38 or support.position.y<mark.y-.024 or not support.collider.has_meta(&"bark"):
+		if not _grip.footing.matches(support) or support.normal.y<.38 or support.position.y<mark.y-.024:
 			continue
 		var n: Vector3 = rig.global_basis.inverse()*support.normal
 		var pitch := clampf(atan2(n.z,n.y),-.5,.32)-.43*smoothstep(.22,.51,mantle)
@@ -388,16 +405,6 @@ func _step(offset: float, length: float) -> Vector3:
 	return Vector3(reach.x,reach.y,.161*sin(PI*move)*_travel.length())
 
 
-func _find_bough(rig: Node3D, grip: Climber.SurfaceGrip):
-	_probe.from = grip.top+Vector3.UP*.25
-	_probe.to = grip.top-Vector3.UP*.25
-	_probe.collision_mask = 1
-	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
-	if hit and hit.shape==0 and hit.collider.has_meta(&"bark"):
-		_wood = hit.collider.get_meta(&"bark")
-		_bark_lip = grip.lip-hit.collider.global_position
-
-
 func _depth(rig: Node3D, point: Vector3, hand := false) -> float:
 	if _wood:
 		var from := _frame*Vector3(point.x,point.y,.08)
@@ -407,6 +414,8 @@ func _depth(rig: Node3D, point: Vector3, hand := false) -> float:
 	_probe.to = _probe.from-rig.global_basis.z*1.52
 	_probe.collision_mask = 1
 	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
+	if hand and _grip and _grip.hold.body and not _grip.hold.matches(hit):
+		return -INF
 	if hand and hit:
 		_wall_normal = rig.global_basis.inverse()*hit.normal
 	return rig.to_local(hit.position).z if hit else -INF
@@ -423,10 +432,14 @@ func _side(rig: Node3D, side: float, height: float) -> float:
 
 
 func _pin(rig: Node3D, i: int, point: Vector3, loaded: bool) -> Vector3:
-	if loaded and _travel.length_squared()>.32 and mantle==.0 and weight>.9:
-		if not _mark[i].is_finite():
+	var planted := _mark[i].is_finite()
+	if loaded and (planted or _travel.length_squared()>.32) and mantle==.0 and weight>.9:
+		if not planted:
 			_mark[i] = rig.to_global(point)
 		var offset := rig.to_local(_mark[i])-point
+		if i<2 and _ledge==.0:
+			_drift[i] = offset
+			return point+offset
 		if offset.length_squared()<.04 or (i<2 and _ledge==1.):
 			_drift[i] = offset.limit_length(.2)
 			return point+_drift[i]
@@ -516,10 +529,10 @@ func _hand(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, dt := .0,
 		minimum = .03*(1.-smoothstep(.64,.755,-palm.z))
 	palm.x = s*clampf(s*palm.x,minimum,.566)
 	if weight==1. and mantle<.1 and (_ledge==1. or _perch>.0):
-		if _ledge==1. and mantle==.0:
+		if _ledge==1.:
 			var axis := _wrists[i].basis.y
 			var old := atan2(-axis.y,axis.z)
-			angle = old if _drift[i]!=Vector3.ZERO else move_toward(old,angle,26.*dt)
+			angle = old if _mark[i].is_finite() and _drift[i]!=Vector3.ZERO else move_toward(old,angle,26.*dt)
 		palm = _seat_palm(rig,palm,angle)
 	_wrist(i,s,palm,angle)
 
@@ -532,7 +545,7 @@ func _seat_palm(rig: Node3D, palm: Vector3, angle: float) -> Vector3:
 	_probe.to = from-normal*.11
 	_probe.collision_mask = 1
 	var hit := rig.get_world_3d().direct_space_state.intersect_ray(_probe)
-	if not hit or hit.shape!=0 or not hit.collider.has_meta(&"bark"):
+	if not _grip.hold.matches(hit) or hit.shape!=0:
 		return palm
 	var face: Vector3 = rig.global_basis.inverse()*hit.normal
 	var distance := face.dot(rig.to_local(hit.position)-palm)
@@ -555,7 +568,7 @@ func _rim(rig: Node3D, s: float, lip: Vector3, step: Vector3) -> Vector4:
 			_probe.from = point
 			_probe.to = point-rig.global_basis*Vector3(.42*s,1.,1.)*.48
 			hit = space.intersect_ray(_probe)
-		if hit and hit.shape==0 and hit.collider.has_meta(&"bark"):
+		if hit and hit.shape==0 and (_grip.hold.matches(hit) if _grip else hit.collider.has_meta(&"bark")):
 			var normal: Vector3 = rig.global_basis.inverse()*hit.normal
 			var contact: Vector3 = rig.to_local(hit.position)+normal*.014
 			high += (contact-hold).limit_length(.4)
@@ -714,19 +727,31 @@ func _foot(rig: Node3D, i: int, s: float, lip: Vector3, step: Vector3, breath: f
 	tuck.y = minf(tuck.y,(.65 if i==0 else .82)+shift.y)
 	var step_up := Vector3(-.14 if i==0 else .202,lip.y+.114,lip.z-.19)
 	var stand := smoothstep(.625 if _wood else .68,.99,mantle)
-	step_up.z = lerpf(step_up.z,-.066+.136*s,stand)
+	if stand>.0:
+		var landing := rig.to_local(_grip.landing)
+		step_up.x += landing.x*stand
+		step_up.z = lerpf(step_up.z,landing.z-.066+.136*s,stand)
+		step_up.y = lerpf(step_up.y,landing.y+.107,stand)
 	step_up.y += .085*sin(PI*place)+.09*i*sin(PI*stand)
 	var sole := Vector3(0,-.13*s,0)
-	if _wood and place>.0:
-		var mark := _frame*(step_up+Vector3.FORWARD*.12)
-		var surface := _wood.intersect_segment(mark+Vector3.UP*.28,mark-Vector3.UP*.72)
-		if surface and surface.normal.y>.38:
-			var normal: Vector3 = _frame.basis.inverse()*surface.normal
+	if place>.0:
+		var floor_mesh := _grip.footing.bark()
+		var normal := rig.global_basis.inverse()*_grip.footing.normal
+		var support := rig.to_local(_grip.footing.point)
+		if floor_mesh:
+			var origin := _grip.footing.body.global_position
+			var mark := rig.to_global(step_up+Vector3.FORWARD*.12)-origin
+			var surface := floor_mesh.intersect_segment(mark+Vector3.UP*.28,mark-Vector3.UP*.72)
+			if surface and surface.normal.y>.38 and absf(_grip.footing.normal.dot(
+					surface.position+origin-_grip.footing.point))<.25:
+				normal = rig.global_basis.inverse()*surface.normal
+				support = rig.to_local(surface.position+origin)
+		if normal.y>.38 and (floor_mesh or stand>.0):
 			sole.x = clampf(atan2(normal.z,normal.y),-.8,.8)
 			sole.z = clampf(-asin(normal.x),-.45,.45)
 			var toe_at := Basis.from_euler(sole)*TOE
-			var support: Vector3 = _frame.inverse()*surface.position
-			step_up.y += normal.dot(support-step_up-toe_at)/normal.y+.015
+			var correction := normal.dot(support-step_up-toe_at)/normal.y+.015
+			step_up.y += clampf(correction,-.28,.28)*(1. if floor_mesh else stand)
 	_ankles[i] = ankle.lerp(tuck,lift).lerp(step_up,place)
 	var angles := boot.lerp(Vector3(-.34-.54*i,-.16*s,.0),lift).lerp(sole,place)
 	_boots[i] = _boots[i].move_toward(angles,dt*27.) if _wood and place>.0 else angles

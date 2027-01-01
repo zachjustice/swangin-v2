@@ -16,7 +16,7 @@ const LENGTH := {
 	"trunk":158, "mantle":104, "leap":108, "drop":104, "rail":94, "crash":120,
 	"yellow":180, "blue":180, "underpass":197, "stride":120,
 	"grapple":235, "held":1045, "single":105, "fall":110, "drift":100,
-	"kickoff":110, "shimmy":165, "stepoff":122, "flyout":226, "apex":350,
+	"kickoff":110, "shimmy":165, "stepoff":122, "flyout":226, "apex":350, "bend":136,
 }
 var args := OS.get_cmdline_user_args()
 var world: Canopy
@@ -111,6 +111,11 @@ func _start():
 				hero.spawn(Vector3(-9.5,7.5,-1.6))
 				hero.velocity = Vector3(-19,-3,0)
 				offset = Vector3(.94,.19,-3.9)
+		"bend":
+			hero.spawn(Vector3(5.45,-4.7,16))
+			hero.velocity = Vector3(-8,-3,0)
+			offset = Vector3(1.65,.58,-3.77)
+			yaw = PI*.5
 		"mantle","leap","drop","rail","shimmy":
 			hero.spawn(Vector3(5.5,-.6,24.71 if drill=="rail" else 22.7))
 			hero.velocity = Vector3(-8,-3,0)
@@ -229,6 +234,10 @@ func _drive():
 		"kickoff":
 			_key(KEY_W,26,46)
 			if tick==46: pad.press(KEY_SPACE)
+		"bend":
+			_key(KEY_D,38,63)
+			_key(KEY_A,79,97)
+			if tick==114: pad.press(KEY_S)
 		"shimmy":
 			_key(KEY_D,52,74)
 			_key(KEY_A,74,98)
@@ -337,6 +346,14 @@ func _score():
 				_expect(mode==Mode.WALL and hero.position.y>at.y+1.,"climb before jumping")
 				surface = hero.grip.normal
 			if tick==46: _expect(mode==Mode.FREE and v.dot(surface)>7. and v.y>9.,"spring off bark")
+		"bend":
+			if tick==38:
+				at = hero.position
+			if tick>=38 and tick<114:
+				_expect(mode==Mode.LEDGE,"hold the curved lip through a pause and reversal")
+			if tick==78: _expect(hero.position.distance_to(at)>.8,"shimmy around the bend")
+			if tick==113: _expect(hero.position.distance_to(at)<.65,"return along the bend")
+			if tick==114: _expect(mode==Mode.FREE and v.y<.0,"drop from the bend")
 		"shimmy":
 			if tick==50:
 				_expect(mode==Mode.LEDGE,"hold the lip")

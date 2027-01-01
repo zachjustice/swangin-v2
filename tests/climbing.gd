@@ -349,6 +349,19 @@ func grip_dash():
 	hero.launched.disconnect(launch)
 
 
+func wall_pause():
+	await approach(OAK)
+	var rig := world.rigs[0]
+	rig._climb.phase = .0
+	await hold(KEY_W,12)
+	await ticks(4)
+	var hand: int = rig._bones.HandR
+	var planted := rig.to_global(rig._frames[hand].origin)
+	for i in 20:
+		await physics_frame
+		expect(rig.to_global(rig._frames[hand].origin).distance_to(planted)<.01,"keep the loaded hand still when stopping mid-stride")
+
+
 func wall():
 	await approach(OAK)
 	var start := hero.position
@@ -793,6 +806,7 @@ func play():
 	await shimmy_exits()
 	await grip_dash()
 	await wall()
+	await wall_pause()
 	await slow_bumps()
 	await floor_inputs()
 	await run_up()
