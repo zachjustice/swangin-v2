@@ -47,10 +47,64 @@ func layout():
 			expect(not hero.test_move(Transform3D(Basis.IDENTITY,start),along*28.),"hollow at "+str(angle))
 
 
+func marker_checks():
+	var branches: Dictionary = arena.BOUGHS.data.duplicate(true)
+	var hints := arena.ANCHOR_HINTS.duplicate()
+	var crest: Array = branches.Crest
+	var graze: Array
+	for knot: Array in crest:
+		if knot.size()>4 and knot[4]=="graze":
+			graze = knot
+	crest.append(graze)
+	expect(arena.resolve_markers(branches,hints)=="Duplicate marker Crest/graze","duplicate graze")
+	crest.pop_back()
+	graze[4] = "absent"
+	expect(arena.resolve_markers(branches,hints)=="Missing hint Crest/graze","missing graze")
+	graze[4] = "graze"
+	var original := arena.catches[arena.GRAZE]
+	var rook := graze.duplicate()
+	rook[0] = -34
+	rook[2] = -5
+	var index := crest.find(graze)
+	crest[index] = rook
+	expect(arena.resolve_markers(branches,hints)=="Unreachable hint Crest/graze","reject Rook wood")
+	crest[index] = graze
+	var shift := Vector3(200,0,0)
+	for knot: Array in crest:
+		knot[0] += shift.x
+	expect(arena.resolve_markers(branches,hints)=="Unreachable hint Crest/graze","detached graze")
+	expect(arena.catches[arena.GRAZE]==original,"invalid markers preserve previous layout")
+	var faces := arena.timber.mesh.get_faces()
+	var moved := PackedVector3Array()
+	for i in range(0,faces.size(),3):
+		if faces[i].distance_to(original)<18.:
+			for j in 3:
+				moved.append(faces[i+j]+shift)
+	faces.append_array(moved)
+	var surface := arena.bark
+	arena.bark = TriangleMesh.new()
+	arena.bark.create_from_faces(faces)
+	expect(arena.resolve_markers(branches,hints).is_empty(),"moved Crest")
+	expect(arena.catches[arena.GRAZE].distance_to(original+shift)<.001,"graze follows Crest")
+	arena.bark = surface
+	expect(arena.resolve_markers(arena.BOUGHS.data,hints).is_empty(),"restore original layout")
+
+
+func reordered_crossing():
+	var hints := arena.ANCHOR_HINTS.duplicate()
+	hints.reverse()
+	hints.push_front("Beacon/high")
+	expect(arena.resolve_markers(arena.BOUGHS.data,hints).is_empty(),"insert and reorder")
+	expect(arena.anchors.size()==hints.size() and arena.anchors[0]==arena.catches["Beacon/high"],"new hint")
+	await crossing(false)
+	graze_high_limb()
+	expect(arena.resolve_markers(arena.BOUGHS.data,arena.ANCHOR_HINTS).is_empty(),"restore hints")
+
+
 func crossing(reverse: bool):
 	world.start(false)
 	if reverse:
-		hero.spawn(arena.spawn_points[1]+Vector3.UP*.07)
+		hero.spawn(arena.footholds[arena.NORTH]+Vector3.UP*.07)
 		world.camera.start(false)
 		world.camera.yaw = PI
 		world.camera.pitch = .14
@@ -68,14 +122,20 @@ func crossing(reverse: bool):
 			pad.key(KEY_W,true)
 		await physics_frame
 		if i==2 or i==98:
-			var index := int(reverse) if i==2 else 1-int(reverse)
-			expect(hero.hooked and hero.swing_pivot.distance_to(arena.anchors[index])<.25,"catch "+str(index))
+			var key := arena.CAST if (i==2)!=reverse else arena.TRANSFER
+			var baseline := Vector3(0,16.7802,13.6) if key==arena.CAST else Vector3(0,16.92106,-12.55)
+			expect(hero.hooked and hero.swing_pivot.distance_to(arena.catches[key])<.01,"catch "+key)
+			expect(hero.swing_pivot.distance_to(baseline)<.01,"baseline "+key)
 		if hero.hooked:
 			var hit := world.session._ray(hero.chest(),hero.swing_pivot)
 			expect(not hit or hit.position.distance_to(hero.swing_pivot)<.13,"rope through wood")
 		expect(world.session._view_ray(world.camera.position,hero.chest()).is_empty(),"hidden ranger")
 		if i>207 and landed<0 and hero.grounded:
 			landed = i
+			var landing := arena.SOUTH if reverse else arena.NORTH
+			var baseline := Vector3(0,3.386,36.702) if reverse else Vector3(0,3.385,-28.215)
+			expect(hero.position.distance_to(arena.footholds[landing])<8.,"land on "+landing)
+			expect(i==(262 if reverse else 237) and hero.position.distance_to(baseline)<.05,"baseline "+landing)
 		if landed>=0 and i>=landed+8:
 			break
 	pad.key(KEY_W,false)
@@ -99,7 +159,7 @@ func check_wrap(point: Vector3, swing_pivot: Vector3, bends: RopeContact):
 func graze_high_limb():
 	var chest := Vector3(17.64,31.51,-2.19)+hero.CHEST_OFFSET
 	var next := chest+Vector3(-.08,.32,-.19)
-	var target_anchor: Vector3 = arena.anchors[43]
+	var target_anchor: Vector3 = arena.catches[arena.GRAZE]
 	var bends := RopeContact.new()
 	bends.surface = arena.bark
 	bends.advance(chest,next,target_anchor,chest.distance_to(target_anchor),.0)
@@ -207,7 +267,7 @@ func thread_hollow():
 
 func uphill_landing():
 	world.start(false)
-	hero.spawn(arena.spawn_points[1]+Vector3.UP*.07)
+	hero.spawn(arena.footholds[arena.NORTH]+Vector3.UP*.07)
 	world.camera.start(false)
 	world.camera.yaw = PI
 	world.camera.pitch = deg_to_rad(8.)
@@ -291,10 +351,10 @@ func return_swing():
 		outside = outside or (hero.position.x>20. and hero.position.z< -28.)
 		if outside and hero.grounded and not landed:
 			landed = true
-			expect(hero.position.distance_to(arena.spawn_points[0])<10. and hero.velocity.length()>9.,
+			expect(hero.position.distance_to(arena.footholds[arena.SOUTH])<10. and hero.velocity.length()>9.,
 					"missed the running landing on the starting limb")
 	world.session.restored.disconnect(restored)
-	expect(landed and hero.grounded and hero.position.distance_to(arena.spawn_points[0])<10.,
+	expect(landed and hero.grounded and hero.position.distance_to(arena.footholds[arena.SOUTH])<10.,
 			"missed the return swing from open sky")
 
 
@@ -719,7 +779,7 @@ func overhead_cast(pan: bool):
 			pad.move(Vector2(0,1 if i==72 else -1))
 		await physics_frame
 	var target := world.session.target_anchor
-	expect(world.session.can_grapple and target.distance_to(arena.anchors[0])<1.,"south bough")
+	expect(world.session.can_grapple and target.distance_to(arena.catches[arena.CAST])<1.,"south bough")
 	pad.key(KEY_F,true)
 	var turn := .0
 	for i in 95:
@@ -749,6 +809,7 @@ func play():
 	for runner in world.session.actors:
 		expect(runner.visible==(runner==hero),"only the ranger is visible")
 	layout()
+	marker_checks()
 	for pan in [true,false]:
 		for perch in [0,11]:
 			await overhead(perch,4,pan)
@@ -756,6 +817,7 @@ func play():
 		await overhead_cast(pan)
 	await crossing(false)
 	await crossing(true)
+	await reordered_crossing()
 	graze_high_limb()
 	await swing_around_limb()
 	await wrapped_prediction()

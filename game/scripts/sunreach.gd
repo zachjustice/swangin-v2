@@ -1,38 +1,117 @@
 extends "res://scripts/grove.gd"
 
 const PERCHES := [
-	Vector3(0, 9, 29), Vector3(0, 8, -30), Vector3(-16, 6, 19), Vector3(-6, -1, 2),
-	Vector3(-51, -2, 7), Vector3(-64, -8, 12), Vector3(-38, -15, 12), Vector3(12, -12, -3),
-	Vector3(-25, 27, 34), Vector3(-23, 31, -39), Vector3(8, 39, 2.5), Vector3(-6, 41, 5),
-	Vector3(-12, 35, 16), Vector3(-36, 26, -3), Vector3(-54, 40, -7), Vector3(-26, 66, 20)
+	"Launch/south", "Sound/north", "Launch/inner", "Bridge/west", "Scoop/shelf",
+	"Scoop/bend", "Keel/rest", "Bridge/east", "Cradle/crown", "North/top",
+	"Spindle/outer", "Spindle/inner", "Lantern/perch", "West/fork", "West/rim",
+	"Beacon/high"
 ]
 const ANCHOR_HINTS := [
-	Vector3(0, 19, 13.6), Vector3(0, 19, -12.55), Vector3(0, 19, -36), Vector3(0, 23, 34),
-	Vector3(-15, 26, -53), Vector3(-23, 24, -43), Vector3(-37, 34, -29), Vector3(-29, 34, -26),
-	Vector3(-9.3, 25, 12), Vector3(-6, 27, 26), Vector3(10, 20.6, 17), Vector3(18, 30, 18),
-	Vector3(11, 20, -21), Vector3(20, 26, -30), Vector3(-12, 26, -17), Vector3(-10, 20, -27),
-	Vector3(6, 13, -47), Vector3(-4, 34, -63), Vector3(-22, 27, 13), Vector3(-26, 27, 21),
-	Vector3(-25, 21, 34), Vector3(-19, 26, 47), Vector3(-10, 22, 60), Vector3(-33, 29, 20),
-	Vector3(-42, 32, 23), Vector3(-54, 34, 30), Vector3(-60, 34, 35), Vector3(-9, 48, 21),
-	Vector3(-36, 18, -3), Vector3(-47, 29, -6), Vector3(-55, 32, -7), Vector3(-65, 37, -17),
-	Vector3(-74, 39, -21), Vector3(-82, 35, -19), Vector3(-67, 43, -5), Vector3(-70, 48, 2),
-	Vector3(-43, 49, -7), Vector3(-34, 45, -5), Vector3(-38, 25, -11), Vector3(-33, 28, -18),
-	Vector3(-48, 37, -39), Vector3(-55, 32, -40), Vector3(-59, 34, -47), Vector3(-25, 45, -21),
-	Vector3(-20, 43, -16), Vector3(-13, 48, 10), Vector3(-5, 49, 10), Vector3(-26, 53, 15),
-	Vector3(-6, 35, 5), Vector3(8, 32.6, 1.7), Vector3(15, 39, 4), Vector3(28, 42, 5),
-	Vector3(0, 0.72, 34), Vector3(-16, -6, 19), Vector3(0.4, 1.8, 45), Vector3(6, 8, 56),
-	Vector3(16, 15, 57), Vector3(11, 2, 26), Vector3(20, 9, 30), Vector3(0.16, 0.4, -33),
-	Vector3(-13, -4.6, -18), Vector3(-0.4, -3.4, -45), Vector3(7, -9, -56), Vector3(13, -12, -58),
-	Vector3(-7, -10, 2), Vector3(5, -17, -2), Vector3(15, -20, 0), Vector3(25, -25, 6),
-	Vector3(-39, -16, 6), Vector3(-51, -10.5, 7), Vector3(-64, -16, 12), Vector3(-77, -17, 20),
-	Vector3(-89, -10, 23), Vector3(-82, -5, 15), Vector3(-38, -23, 12), Vector3(-47, -29, 31),
-	Vector3(-31, 61, -2), Vector3(-18, 70, 2), Vector3(-29, 65, 32), Vector3(-23, 56, -32),
-	Vector3(-11.38, 31, 13.84), Vector3(-21.65, 12, 0)
+	"Window/crossing", "Arch/crossing", "Kite/north", "Lantern/south", "North/upper",
+	"North/lower", "Eagle/base", "North/fork", "Window/inner", "Lantern/turn",
+	"Window/outer", "Window/tip", "Arch/outer", "Arch/tip", "Kite/inner",
+	"Kite/bend", "Kite/low", "North/tip", "Cradle/inner", "Cradle/fork",
+	"Cradle/crown", "Cradle/bend", "Cradle/tip", "Tide/inner", "Tide/shelf",
+	"Tide/bend", "Tide/tip", "Mast/high", "West/fork", "West/rise",
+	"West/rim", "West/bend", "West/outer", "West/tip", "Thunder/inner",
+	"Thunder/tip", "Rook/high", "Rook/inner", "North/base", "North/bend",
+	"Eagle/rise", "Eagle/outer", "Eagle/tip", "Crest/graze", "Crest/inner",
+	"Maiden/inner", "Maiden/outer", "Beacon/rise", "Spindle/inner", "Spindle/outer",
+	"Spindle/bend", "Spindle/tip", "Launch/lip", "Launch/inner", "Launch/bend",
+	"Launch/rise", "Launch/tip", "Cant/inner", "Cant/outer", "Sound/lip",
+	"Sound/inner", "Sound/bend", "Sound/low", "Sound/tip", "Bridge/west",
+	"Bridge/bend", "Bridge/outer", "Bridge/tip", "Scoop/base", "Scoop/shelf",
+	"Scoop/bend", "Scoop/fork", "Scoop/tip", "Spur/low", "Keel/rest",
+	"Keel/bend", "Finial/inner", "Heart/high", "Beacon/tip", "Crest/high",
+	"Lantern/perch", "Heart/rim"
 ]
+const BOUGHS := preload("res://assets/sunreach/boughs.json")
+const SOUTH := "Launch/south"
+const NORTH := "Sound/north"
+const CAST := "Window/crossing"
+const TRANSFER := "Arch/crossing"
+const GRAZE := "Crest/graze"
 var bark: TriangleMesh
 var timber: MeshInstance3D
 var rope: MeshInstance3D
 var skyline := preload("res://scripts/sunreach_sky.gd").new()
+var footholds: Dictionary[String, Vector3] = {}
+var catches: Dictionary[String, Vector3] = {}
+
+
+func resolve_markers(branches: Dictionary, hints: Array, perches: Array = PERCHES) -> String:
+	var knots := {}
+	for branch: String in branches:
+		for knot: Array in branches[branch]:
+			if knot.size()<5:
+				continue
+			var key := branch+"/"+str(knot[4])
+			if knots.has(key):
+				return "Duplicate marker "+key
+			knots[key] = knot
+	var floors: Dictionary[String, Vector3] = {}
+	var hooks: Dictionary[String, Vector3] = {}
+	for kind: String in ["floor","hint"]:
+		var points := floors if kind=="floor" else hooks
+		for key: String in (perches if kind=="floor" else hints):
+			if points.has(key):
+				return "Duplicate "+kind+" "+key
+			if not knots.has(key):
+				return "Missing "+kind+" "+key
+			var point := _project(knots[key],kind)
+			if not point.is_finite() or not _owns(branches,key.get_slice("/",0),point):
+				return "Unreachable "+kind+" "+key
+			points[key] = point
+	for key in [SOUTH,NORTH]:
+		if not floors.has(key):
+			return "Missing floor "+key
+	for key in [CAST,TRANSFER,GRAZE]:
+		if not hooks.has(key):
+			return "Missing hint "+key
+	footholds = floors
+	catches = hooks
+	spawn_points.assign([floors[SOUTH],floors[NORTH]])
+	for key in floors:
+		if key!=SOUTH and key!=NORTH:
+			spawn_points.append(floors[key])
+	anchors.assign(hooks.values())
+	return ""
+
+
+func _owns(branches: Dictionary, owner: String, point: Vector3) -> bool:
+	var nearest := 1.4
+	var best := ""
+	for branch: String in branches:
+		var path: Array = branches[branch]
+		for i in range(1,path.size()):
+			var a: Array = path[i-1]
+			var b: Array = path[i]
+			var start := Vector3(a[0],a[1],a[2])
+			var span := Vector3(b[0],b[1],b[2])-start
+			var t := clampf((point-start).dot(span)/span.length_squared(),0.,1.)
+			var distance := point.distance_to(start+span*t)/lerpf(a[3],b[3],t)
+			if distance<nearest:
+				nearest = distance
+				best = branch
+			elif distance==nearest and branch!=best:
+				best = ""
+	return best==owner
+
+
+func _project(knot: Array, kind: String) -> Vector3:
+	var center := Vector3(knot[0],knot[1],knot[2])
+	var offsets: Dictionary = knot[5] if knot.size()>5 else {}
+	var offset: Array = offsets.get(kind,[0,0,0])
+	var origin := center+Vector3(offset[0],offset[1],offset[2])
+	var floor_marker := kind=="floor"
+	var start := origin if floor_marker else origin-Vector3.UP*5.6
+	var end := origin-Vector3.UP*11. if floor_marker else origin+Vector3.UP*.25
+	var hit := bark.intersect_segment(start,end)
+	if not hit or hit.position.distance_to(center)>float(knot[3])*2.5+.5:
+		return Vector3.INF
+	if floor_marker and hit.normal.y<.75:
+		return Vector3.INF
+	return hit.position
 
 
 func _ready():
@@ -57,15 +136,10 @@ func _ready():
 	solid.shape = timber.mesh.create_trimesh_shape()
 	body.add_child(solid)
 	forest.add_child(body)
-	for perch: Vector3 in PERCHES:
-		var floor_hit := bark.intersect_segment(perch,perch-Vector3.UP*11.)
-		assert(floor_hit, "Missing foothold "+str(perch))
-		spawn_points.append(floor_hit.position)
-	for hint: Vector3 in ANCHOR_HINTS:
-		var underside := bark.intersect_segment(hint-Vector3.UP*5.6,hint+Vector3.UP*.25)
-		assert(underside, "Missing anchor below hint "+str(hint))
-		if underside:
-			anchors.append(underside.position)
+	var problem := resolve_markers(BOUGHS.data,ANCHOR_HINTS)
+	if not problem.is_empty():
+		push_error(problem)
+		return
 	_dress(tree)
 	add_child(skyline)
 	skyline.setup(valley)
