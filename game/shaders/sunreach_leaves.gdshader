@@ -20,6 +20,7 @@ void vertex() {
 	float flutter = sin(dot(p,vec3(1.262,.83,.441))-breeze*3.13);
 	float swish = sin(dot(p,vec3(.38,.52,.67))-breeze*2.13);
 	vec3 offset = vec3(.128*wave+.052*swish,.045*swish+.034*flutter,.067*wave);
+	offset.xz += fork_gust(p,p.xz-p.y*(sun.xz/sun.y),breeze);
 	if (PROJECTION_MATRIX[3][3]<.5) {
 		VERTEX.y += part_shoots((MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz,VIEW_MATRIX[1].xyz)*UV2.x;
 	}
