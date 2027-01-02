@@ -50,15 +50,17 @@ def grow_frame(wood,growth):
 
 
 class Sprays(Ramification):
-    def __init__(self):
+    def __init__(self,sunreach=False):
         super().__init__()
+        self.sunreach = sunreach
         self.candidates = ShootMesh('Candidates')
         self.paths = []
+        self.priority = []
         self.owners = []
         self.stack = []
 
     def attach(self,mesh,path,widths,sides,depth):
-        if depth:
+        if depth and not self.sunreach:
             widths[0] *= .62
         index = len(self.paths)
         base = len(self.candidates.points)
@@ -66,6 +68,7 @@ class Sprays(Ramification):
         self.candidates.extend(path,widths,sides)
         self.owners.extend([index]*(len(self.candidates.faces)-start))
         parent = self.stack[depth-1] if depth else -1
+        self.priority.append((depth,-widths[0]))
         self.paths.append((mesh,path,widths,sides,parent,start,base))
         self.stack[depth:] = [index]
 
@@ -77,27 +80,35 @@ class Sprays(Ramification):
         contacts = defaultdict(lambda: defaultdict(set))
         for a,b in wood.overlap(wood):
             i,j = self.owners[a],self.owners[b]
-            if i>j:
+            if i!=j:
                 contacts[i][j].add(a)
         for a,_ in wood.overlap(trunk):
             contacts[self.owners[a]][-1].add(a)
         ends = {}
+        twig_faces = set()
         kept = {-1:trunk}
-        for i,(mesh,path,widths,sides,parent,start,origin) in enumerate(self.paths):
+        order = range(len(self.paths))
+        if self.sunreach:
+            order = sorted(order,key=self.priority.__getitem__)
+        for i in order:
+            mesh,path,widths,sides,parent,start,origin = self.paths[i]
             hits = contacts[i]
             if hits.keys() & kept.keys() != {parent}:
-                continue
-            rings = {max(0,f-start-1)//sides for f in hits[parent]}
-            if len(rings)!=max(rings)-min(rings)+1 or max(rings)>=len(path)-2:
                 continue
             if parent>=0 and inside(trunk,path[0]):
                 continue
             if not single_exit(kept[parent],list(map(convert,path))):
                 continue
-            end = origin+sides*len(path)
-            vertices = list(map(Vector,self.candidates.points[origin:end]))
-            if not all(single_exit(kept[parent],vertices[j::sides]) for j in range(sides)):
+            rings = {max(0,f-start-1)//sides for f in hits[parent]}
+            if len(rings)!=max(rings)-min(rings)+1:
                 continue
+            if not self.sunreach:
+                if max(rings)>=len(path)-2:
+                    continue
+                end = origin+sides*len(path)
+                vertices = list(map(Vector,self.candidates.points[origin:end]))
+                if not all(single_exit(kept[parent],vertices[j::sides]) for j in range(sides)):
+                    continue
             base = len(mesh.points)
             offset = len(points)-base
             first = len(mesh.faces)
@@ -105,21 +116,29 @@ class Sprays(Ramification):
             mesh.tips[-1] += (i,)
             kept[i] = surface(mesh.points,mesh.faces[first:],base)
             points.extend(mesh.points[base:])
+            face_start = len(faces)
             faces.extend(tuple(k+offset for k in f) for f in mesh.faces[first:])
+            if self.sunreach and mesh is self.twigs:
+                twig_faces.update(range(face_start,len(faces)))
             for j in range(len(faces)-sides-1,len(faces)):
                 ends[j] = i
+        if self.sunreach:
+            for mesh in (self.arms,self.twigs):
+                mesh.tips = [(p,d,i if i in kept else None) for i,(p,d) in enumerate(self.candidates.tips)
+                             if self.paths[i][0] is mesh]
         print('Shoots',len(kept)-1,'of',len(self.paths),flush=True)
-        return self.arms,self.twigs,Crown(BVHTree.FromPolygons(points,faces),ends)
+        return self.arms,self.twigs,Crown(BVHTree.FromPolygons(points,faces),ends,twig_faces,self.sunreach)
 
 
 BOX = [(0,1,2,3),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
 
 
 class Crown(Canopy):
-    def __init__(self,wood,ends):
-        super().__init__(clear_fork=False)
+    def __init__(self,wood,ends,twig_faces,clear_fork):
+        super().__init__(clear_fork=clear_fork)
         self.wood = wood
         self.ends = ends
+        self.twig_faces = twig_faces
         self.stem = -1
         self.bud = None
 
@@ -133,19 +152,23 @@ class Crown(Canopy):
         nearby = self.wood.find_nearest_range(convert(self.bud),spread)
         return .94*min((d for _,_,f,d in nearby if self.ends.get(f)!=self.stem),default=spread)
 
-    def clear(self,p,x,y,pad):
+    def clear(self,p,x,y,pad,cluster):
         n = x.cross(y).normalized()
         spread = pad/x.normalized().cross(y.normalized()).length
         x = x+x.normalized()*spread
         y = y+y.normalized()*spread
         corners = [convert(p+d+n*z) for z in (-pad,pad) for d in (-x-y,x-y,x+y,y-x)]
         box = BVHTree.FromPolygons(corners,BOX)
-        return all(self.ends.get(f)==self.stem for _,f in box.overlap(self.wood))
+        return all(self.ends.get(f)==self.stem or (cluster and f in self.twig_faces)
+                   for _,f in box.overlap(self.wood))
 
     def frond(self,center,right,up,normal,cell,warmth,wind,bend=.0):
+        if self.stem is None:
+            return
         for size in (1.,.73,.48,.31):
             p = self.bud.lerp(center,size)
             x,y = right*size,up*size
-            if self.clear(p,x,y,.22*wind*size+.01) and not inside(self.wood,p):
-                super().frond(p,x,y,normal,cell,warmth,wind*size)
+            pad = (.22*wind+1.45*bend)*size+.01
+            if self.clear(p,x,y,pad,cell<8) and not inside(self.wood,p):
+                super().frond(p,x,y,normal,cell,warmth,wind*size,bend*size)
                 return

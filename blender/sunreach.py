@@ -17,10 +17,10 @@ import sunreach_weather
 from sunreach_bark import plates, unwrap
 from sunreach_boughs import SEEDS, STEMS
 from sunreach_forks import branches
-from sunreach_foliage import foliage
 from sunreach_preview import studio
 from sunreach_roots import buttresses
-from sunreach_shoots import INSET, brushwood
+from sunreach_shoots import INSET
+from redwood_clearance import Sprays
 
 VOXEL = .28
 
@@ -256,8 +256,11 @@ def core(growth):
     return bark
 
 
-def check_growth(bark,growth):
-    tree = BVHTree.FromObject(bark,bpy.context.evaluated_depsgraph_get())
+def check_growth(bark,growth,leaves):
+    graph = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(bark,graph)
+    if tree.overlap(BVHTree.FromObject(leaves,graph)):
+        raise RuntimeError('Foliage intersects Heartwood')
     for name,knots,_,_ in growth:
         if name.startswith('Root '):
             continue
@@ -276,12 +279,14 @@ def check_growth(bark,growth):
 def rough(shoots):
     rng = random.Random(7100)
     bulk = Form('LeafVolume')
-    for p,d in shoots.tips:
+    for p,d,stem in shoots.tips:
         if p.y< -28 or (p.y<39 and (p.x+21)**2+p.z**2<40**2):
             continue
         if rng.random()<.62:
             continue
         r = rng.uniform(2.4,5.3)
+        if stem is None:
+            continue
         bulk.orb(p+d*r*.22,(r,r*.5,r*.91),'909490',steps=10,rings=5)
     return link_form(bulk)
 
@@ -329,10 +334,15 @@ def build():
     growth = list(scaffold())
     bark = core(growth)
     axes(growth)
-    check_growth(bark,growth)
-    arms,twigs = brushwood(growth)
-    leaves = foliage(bark,growth,arms,twigs)
-    export([bark,link_form(arms),link_form(twigs),*leaves],rough(arms))
+    shoots = Sprays(sunreach=True)
+    for name,knots,_,_ in growth:
+        if not name.startswith('Root '):
+            shoots.shoot(name,knots)
+    arms,twigs,crown = shoots.prune(bark.data)
+    crown.shoots(arms,twigs)
+    leaves = crown.link()
+    check_growth(bark,growth,leaves)
+    export([bark,link_form(arms),link_form(twigs),leaves,crown.cover.link()],rough(arms))
 
 
 if __name__=='__main__':
