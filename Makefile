@@ -26,12 +26,15 @@ SUNREACH_SHEET = build/evidence/sunreach-model
 SUNREACH_SVG = XDG_CACHE_HOME="$(TOOL_HOME)/.cache" HOME="$(TOOL_HOME)" rsvg-convert
 SUNREACH_PASS = $(CAPTURE) --windowed --resolution 1280x720 --script ../tools/sunreach_pair.gd -- --sunreach --no-save --raw-render
 
-.PHONY: sunreach sunreach-assets redwood sunreach-silhouettes sunreach-sheet sunreach-plate sunreach-pair
+.PHONY: sunreach sunreach-assets redwood live-oak sunreach-silhouettes sunreach-sheet sunreach-plate sunreach-pair
 sunreach: import
 	"$(GODOT)" --path game -- --sunreach --no-save $(PLAY_ARGS)
 
 sunreach-assets: | build/home
 	$(GENERATE) blender/sunreach.py
+
+live-oak: | build/home
+	$(GENERATE) blender/live_oak.py
 
 redwood: | build/home
 	$(GENERATE) blender/redwood.py
@@ -173,6 +176,7 @@ combat-sounds:
 
 assets: sky sunreach-assets armory | build/home
 	$(MAKE) redwood
+	$(MAKE) live-oak
 	$(GENERATE) blender/iron.py
 	$(GENERATE) blender/ridge.py
 	$(GENERATE) blender/raptor.py

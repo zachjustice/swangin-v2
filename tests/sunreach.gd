@@ -33,7 +33,7 @@ func layout():
 	for part in ["Branchlets","Twigs"]:
 		expect(wood.get_parent().get_node(part).is_visible_in_tree(),"missing "+part)
 	expect(arena.spawn_points.size()==arena.PERCHES.size(),"perch count")
-	expect(arena.anchors.size()==arena.ANCHOR_HINTS.size(),"anchor count")
+	expect(arena.anchors.size()==arena.ANCHOR_HINTS.size()+arena.OAK_LIMBS.size(),"anchor count")
 	expect(not arena.needs_reset(Vector3(-147,-29,25)),"outside swing room")
 	expect(arena.needs_reset(Vector3(-20,-76,-30)),"fall reset")
 	for spot in arena.spawn_points:
@@ -87,6 +87,59 @@ func redwood():
 			"redwood reset")
 
 
+func live_oak():
+	var tree := arena.forest.get_node("LiveOak") as Node3D
+	var trunk := tree.get_node("Heartwood") as MeshInstance3D
+	var body := arena.forest.get_node("LiveOakBark") as StaticBody3D
+	var shape := body.get_child(0).shape as ConcavePolygonShape3D
+	expect(trunk.global_transform.is_equal_approx(body.global_transform),"oak contact frame")
+	expect(trunk.mesh.get_faces()==shape.get_faces(),"oak contact triangles")
+	var edge := tree_span(tree,Vector3.RIGHT)
+	var west := tree_span(arena.timber.get_parent(),Vector3.LEFT)
+	expect(-west.x-edge.x>1.,"oak wind clearance "+str(-west.x-edge.x))
+	expect(absf(edge.y-west.y)<1.,"oak roots")
+	expect(not arena.needs_reset(tree.position+Vector3.LEFT*119.),"oak swing room")
+	expect(arena.needs_reset(tree.position+Vector3.LEFT*145.),"oak reset")
+	for anchor in arena.oak_hooks:
+		var start := anchor-Vector3.UP*5.
+		var end := anchor+Vector3.UP
+		var rope := arena.rope_surface.intersect_segment(start,end)
+		var hit := world.session._ray(start,end)
+		expect(hit and hit.collider==body and rope and rope.position.distance_to(anchor)<.01
+				and hit.position.distance_to(anchor)<.01,"oak anchor "+str(anchor))
+
+
+func oak_crossing(start: Vector3, yaw: float, release: int, target: Vector3):
+	world.start(false)
+	hero.spawn(start)
+	world.camera.start(false)
+	world.camera.yaw = yaw
+	world.camera.pitch = .14
+	await ticks(30)
+	var landed := false
+	for i in 270:
+		if i==2:
+			pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
+			pad.press(KEY_W)
+		if i==release:
+			pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
+			pad.key(KEY_W,true)
+		await physics_frame
+		if i==8:
+			expect(hero.hooked,"oak cast from "+str(start))
+		if i>20 and (hero.bends.fixed>.1 or (i<=release and hero.grounded) or hero.is_on_wall() or hero.is_on_ceiling()):
+			expect(false,"oak swing obstructed at "+str(hero.position))
+			break
+		if i>release and hero.grounded:
+			var floor_hit := world.session._ray(hero.chest(),hero.position-Vector3.UP)
+			landed = floor_hit and floor_hit.collider==arena.forest.get_node("LiveOakBark") \
+					and hero.position.distance_to(arena.LIVE_OAK+target)<5.
+			break
+	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
+	pad.key(KEY_W,false)
+	expect(landed,"oak landing near "+str(target))
+
+
 func marker_checks():
 	var branches: Dictionary = arena.BOUGHS.data.duplicate(true)
 	var hints := arena.ANCHOR_HINTS.duplicate()
@@ -135,7 +188,7 @@ func reordered_crossing():
 	hints.reverse()
 	hints.push_front("Beacon/high")
 	expect(arena.resolve_markers(arena.BOUGHS.data,hints).is_empty(),"insert and reorder")
-	expect(arena.anchors.size()==hints.size() and arena.anchors[0]==arena.catches["Beacon/high"],"new hint")
+	expect(arena.anchors.size()==hints.size()+arena.OAK_LIMBS.size() and arena.anchors[0]==arena.catches["Beacon/high"],"new hint")
 	await crossing(false)
 	graze_high_limb()
 	expect(arena.resolve_markers(arena.BOUGHS.data,arena.ANCHOR_HINTS).is_empty(),"restore hints")
@@ -990,11 +1043,14 @@ func play():
 		expect(runner.visible==(runner==hero),"only the ranger is visible")
 	layout()
 	redwood()
+	live_oak()
 	marker_checks()
 	await retry_contacts()
 	await airborne_retry()
 	await late_save()
 	await retry_route()
+	await oak_crossing(Vector3(-101,-3,24),PI*.5,170,Vector3(59,-12,-2))
+	await oak_crossing(arena.LIVE_OAK+Vector3(12.9,-4.6,46.6),atan2(42.6,.5),165,Vector3(-31,-23,46))
 	for pan in [true,false]:
 		for perch in [0,11]:
 			await overhead(perch,4,pan)

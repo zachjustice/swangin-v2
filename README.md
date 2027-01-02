@@ -57,6 +57,7 @@ Use Blender for model and sky generation. Set `BLENDER` to the executable path i
 | --- | --- |
 | `make sunreach-assets` | Sunreach Heartwood, distant crowns and material maps |
 | `make redwood` | Sunreach redwood, using the existing bark and foliage maps |
+| `make live-oak` | Ancient live oak west of Scoop in Sunreach |
 | `make explorers` | Ranger models, wear and surface atlas |
 | `make armory` | Weapons and harness |
 | `make sky` or `make surfaces` | Sky EXRs or the surface atlas |

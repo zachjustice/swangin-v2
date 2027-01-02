@@ -94,13 +94,15 @@ def scaffold():
         yield f'Snag {i}',path,90+i,16
 
 
-def timber(growth):
+def timber(growth,blend=None):
     wood = Wood()
     grow_frame(wood,growth)
     bark = wood.link('Heartwood')
     modifier(bark,'REMESH',mode='VOXEL',voxel_size=.27)
     modifier(bark,'SMOOTH',factor=.68,iterations=5)
     modifier(bark,'DECIMATE',ratio=60000/len(bark.data.polygons),use_collapse_triangulate=True)
+    if blend:
+        blend(bark,growth)
     mesh = bark.data
     check_surface(mesh)
     mesh.polygons.foreach_set('use_smooth',np.ones(len(mesh.polygons),dtype=bool))
