@@ -70,6 +70,7 @@ suite() {
     check weapons tests/combat 'Armed Arena  ' -- --no-save
     check combat-effects tests/combat_effects 'Combat effects passed' -- --no-save
     check arena tests/gameplay 'Canopy Adventure  '
+    check trial tests/time_trial 'Time Trial  ' -- --no-save --bare
     check canyon tests/canyon 'High Canyon  ' -- --canyon --no-save
     check_at 30 play-log tests/play_log 'Play log passed' -- --sunreach --bare --no-save --debug-log --debug-build=test
     check sunreach tests/sunreach 'Sunreach 0 failures' -- --sunreach --bare --no-save

@@ -1,5 +1,7 @@
 # Canopy Adventure
 
+Choose **Explore** for solo traversal or **Time Trial** to collect every gold coin in any order on Sunreach or High Canyon. The clock starts after the countdown. Pausing freezes it, and a fall keeps your coins while time continues. Follow the gold arrow to the nearest offscreen coin. Your fastest finish is saved separately for each map. **Practice Combat** puts you in High Canyon with weapons and bots.
+
 ## Set up and run
 
 Use Godot 4.8, Make and Python 3. Run commands from the repository root. The exported assets are checked in, so Blender is optional for play and tests.

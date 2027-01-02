@@ -124,6 +124,7 @@ func setup(session: Duel, camera: Camera3D) -> void:
 	session.approaching.connect(_approach)
 	session.bounced.connect(_bump)
 	session.finished.connect(_finish)
+	session.coin_collected.connect(_local.bind(BADGE,-14.,1.65))
 	_runner.launched.connect(_launch)
 	_runner.struck.connect(_contact)
 

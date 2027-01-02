@@ -23,6 +23,11 @@ const SwingTrace := Canvas.SwingTrace
 const TEAM := Canvas.TEAM
 const TYPE := Canvas.TYPE
 const Tuning := Canvas.Tuning
+const MODES := {
+	"explore":["Explore","Roam solo without weapons."],
+	"trial":["Time Trial","Collect every coin in any order."],
+	"combat":["Practice Combat","Train against armed rivals."]
+}
 const ARSENAL := {
 	"fire":"FIRE  /  SLASH", "aim":"AIM  /  GUARD", "reload":"RELOAD",
 	"rifle":"RIFLE", "laser":"LASER", "sword":"SWORD", "previous":"PREVIOUS WEAPON",
@@ -43,7 +48,7 @@ static func _row(ui: Canvas, label: String, p: Vector2, width: float, value := "
 	var pressed := i==ui._choice
 	var box := Rect2(p+Vector2(-23,-h*.5),Vector2(width+32,h-1))
 	ui._boxes.append(box)
-	var choice := ui.page in [Page.TITLE,Page.PAUSE,Page.FINISH]
+	var choice := ui.page in [Page.TITLE,Page.MAPS,Page.PAUSE,Page.FINISH]
 	if choice or selected:
 		var face := box.grow(-4.)
 		var drop := 1. if pressed else 4.
@@ -97,9 +102,12 @@ static func title(ui: Canvas):
 	var center := Vector2(ui.size.x*.25,ui.size.y*.5)
 	_wordmark(ui,"CANOPY",center+Vector2(0,-143),117)
 	_wordmark(ui,"ADVENTURE",center+Vector2(0,-71),76)
-	var labels := ["HIGH CANYON  ·  PRACTICE","SUNREACH  ·  SOLO","HOW TO PLAY","SETTINGS","QUIT"]
+	var labels := []
+	for mode in MODES:
+		labels.append(MODES[mode][0].to_upper())
+	labels.append_array(["HOW TO PLAY","SETTINGS","QUIT"])
 	for i in labels.size():
-		var p := center+Vector2(-139,-16+45*i)
+		var p := center+Vector2(-139,-20+45*i+(10 if i>=3 else 0))
 		_row(ui,labels[i],p,292,"",27,45.)
 	_animal_picker(ui)
 	if ui.book.knockouts:
@@ -107,11 +115,25 @@ static func title(ui: Canvas):
 		ui._text(record,Vector2(center.x,ui.size.y-53),18,IVORY,true,true)
 
 
+static func maps(ui: Canvas):
+	ui._edge()
+	var center := Vector2(ui.size.x*.25,ui.size.y*.5)
+	var mode: Array = MODES[ui.session.mode]
+	ui._text(mode[0],center+Vector2(0,-113),52,IVORY,true,false,HEADLINE)
+	ui._text(mode[1],center+Vector2(0,-72),23,PALE,true,false,TYPE)
+	var labels := {"sunreach":"SUNREACH","canyon":"HIGH CANYON","back":"BACK"}
+	for item in ui._items:
+		var y := 117 if item=="back" else -8+ui._boxes.size()*52
+		_row(ui,labels[item],center+Vector2(-139,y),292,"",27,49.)
+
+
 static func pause(ui: Canvas):
 	ui._edge()
 	var start := Vector2(ui.size.x*.099,ui.size.y*.5)
 	ui._text("Paused",start+Vector2(-5,-153),52,IVORY,false,false,HEADLINE)
 	var retry := "RESET ROOM" if ui.session._grove.practice else "RESTART ARENA"
+	if ui.session.trial:
+		retry = "RETRY"
 	for i in 6:
 		_row(ui,["RESUME",retry,"HOW TO PLAY","SETTINGS","MAIN MENU","QUIT GAME"][i],start+Vector2(0,-87+i*48),322,"",24,48)
 
@@ -129,7 +151,11 @@ static func guide(ui: Canvas):
 	var rule := "Most KOs leads." if target==0 else "First to %d KOs wins."%target
 	ui._text("How to play",c+Vector2(0,-278),46,IVORY,true,false,HEADLINE)
 	var intro := rule+" Start with 100 HP. Health and ammunition reset when you respawn."
-	if ui.session._grove.solo:
+	if ui._caller==Page.TITLE:
+		intro = "Explore either map, race for coins in Time Trial or practise combat in High Canyon."
+	elif ui.session.trial:
+		intro = "Collect every gold coin in any order. The clock stops when you pick up the last one."
+	elif ui.session._grove.solo:
 		intro = "Run the limbs of Sunreach. Swing through the hollow or head past the leaves and turn back."
 	elif ui.session._grove.practice:
 		intro = "Chain the hanging blocks or run up a canyon wall. Hold forward to climb over the rim."
@@ -182,9 +208,20 @@ static func guide(ui: Canvas):
 			["C  /  "+keys.name_for("free_look"),"Tap C to recenter. Hold free look to turn."],
 			["C + 1  /  2  /  3","Choose a swing camera."]
 		])
-	if ui.session._grove.solo:
-		if pad:
-			motion[9][1] = "Aim at the wood or turn to look back."
+	if ui.session.peaceful and pad:
+		motion[9][1] = "Aim your grapple or turn to look back."
+	if ui.session.trial:
+		_guide_column(ui,c+Vector2(-576,-184),"TIME TRIAL",[
+			["COUNTDOWN","Start moving when the countdown ends."],
+			["GOLD COINS","Swing close to collect them."],
+			["SHORTCUTS","Skip ahead and circle back at any time."],
+			["GOLD ARROW","Find the nearest coin when it leaves view."],
+			["FALLS","Keep your coins while the clock runs."],
+			["PAUSE","Freeze the clock or countdown."],
+			["RETRY","Start over with all coins restored."],
+			["RECORD","Beat your best finish on this map."]
+		])
+	elif ui.session._grove.solo:
 		_guide_column(ui,c+Vector2(-576,-184),"SUNREACH",[
 			["THE FORK","Start on the broad limb facing the gap."],
 			["MINT BRACKETS","Hold the grapple to catch that spot."],
@@ -196,6 +233,14 @@ static func guide(ui: Canvas):
 			["TURN BACK","Look through the crown for an opening."],
 			["BELOW THE TREE","Aim up and recast before the clouds."],
 			[("HOLD " if pad else "")+reset,"Return to the starting limb."]
+		])
+	elif ui._caller==Page.PAUSE and ui.session.peaceful:
+		_guide_column(ui,c+Vector2(-576,-184),"HIGH CANYON",[
+			["CROSSING","Grapple a hanging block to swing across."],
+			["TRANSFER","Release on the rise and cast again."],
+			["LANDING","Jump on the rise to reach a pad."],
+			["CLIMB","Hold forward to climb over the rim."],
+			[("HOLD " if pad else "")+reset,"Return to the starting platform."]
 		])
 	else:
 		_guide_column(ui,c+Vector2(-576,-184),"COMBAT",combat)
@@ -272,8 +317,8 @@ static func settings(ui: Canvas):
 	var tip := ""
 	if ui._items[ui._selected]=="assist":
 		tip = "Guide grapple casts and ease the right stick near visible rivals."
-		if ui.session._grove.solo:
-			tip = "Guide grapple casts and mark the next anchor as you swing."
+		if ui._caller==Page.PAUSE and ui.session.peaceful:
+			tip = "Guide grapple casts toward nearby anchors."
 	elif ui._items[ui._selected]=="quality":
 		tip = ["Matches 3D detail to your display size.","Fewer effects and no motion blur for smoother play.","Renders at full resolution. Best on a fast GPU."][ui.book.quality]
 	elif ui._items[ui._selected]=="movement":
@@ -379,6 +424,21 @@ static func movement(ui: Canvas):
 static func result(ui: Canvas):
 	ui._edge()
 	var c := Vector2(ui.size.x*.057,ui.size.y*.5)
+	if ui.session.trial:
+		var trial := ui.session.trial
+		if ui.age<.8:
+			var phase := smoothstep(.0,.8,ui.age)
+			for i in 20:
+				var ray := Vector2.from_angle(i*TAU/20.)
+				var spark := ui.size*Vector2(.71,.46)+ray*lerpf(50.,175.+float(i%3)*25.,phase)
+				ui.draw_line(spark,spark+ray*12.,Color(EMBER,1.-phase),4.,true)
+		ui._text(ui.session._grove.title.to_upper(),c+Vector2(0,-175),23,MINT)
+		ui._text("Course complete",c+Vector2(0,-112),52,IVORY,false,false,HEADLINE)
+		ui._text(Canvas.clock(trial.elapsed),c+Vector2(0,-26),68,EMBER,false,false,HEADLINE)
+		ui._text("PERSONAL BEST     "+ui.record(),c+Vector2(0,21),25,IVORY)
+		_row(ui,"RETRY",c+Vector2(16,107),272)
+		_row(ui,"RETURN TO MENU",c+Vector2(16,159),272)
+		return
 	var label: String = "Victory" if ui.session.winner==0 else TEAM[ui.session.winner]+" wins"
 	ui._text(label,c+Vector2(0,-172),48,IVORY,false,false,HEADLINE)
 	ui._ranking(c+Vector2(0,-98))

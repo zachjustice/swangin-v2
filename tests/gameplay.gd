@@ -149,9 +149,17 @@ func display_profiles():
 	expect(world.book.quality==Display.Profile.PERFORMANCE and world.display.profile==world.book.quality,"graphics setting applied")
 
 
+func choose_combat():
+	for i in world.hud._items.find("combat"):
+		pad.press(KEY_DOWN)
+	pad.press(KEY_ENTER)
+	expect(world.hud.page==Page.MAPS and world.hud._items==["canyon","back"],"practice only offers High Canyon")
+	pad.press(KEY_ENTER)
+
+
 func practice():
 	var saved := world.book.snapshot().encode_to_text()
-	pad.press(KEY_ENTER)
+	choose_combat()
 	await ticks(32)
 	expect(world.arena is Canopy.Canyon and run.target==0 and run.state==Duel.ACTIVE,"select High Canyon")
 	expect(run.player.position.distance_to(Canopy.Canyon.LAUNCH)<.04,"start at the canyon crossing")
@@ -168,7 +176,7 @@ func practice():
 	expect(world.book.snapshot().encode_to_text()==saved and AudioServer.is_bus_mute(0)==world.book.muted,
 			"discard practice points and settings")
 	expect(run.bindings==world.book.bindings and world.hud.book==world.book,"restore arena bindings and settings")
-	pad.press(KEY_ENTER)
+	choose_combat()
 	await ticks(60)
 	expect(run.target==0 and run.can_grapple,"restart High Canyon after returning home")
 

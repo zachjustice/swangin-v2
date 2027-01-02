@@ -139,6 +139,9 @@ func launch():
 	pad.press(KEY_RIGHT)
 	await RenderingServer.frame_post_draw
 	print("Picker ",Time.get_unix_time_from_system()," ",initial," -> ",world.book.species)
+	for i in world.hud._items.find("combat"):
+		pad.press(KEY_DOWN)
+	pad.press(KEY_ENTER)
 	pad.press(KEY_ENTER)
 	pad.key(KEY_W,true)
 	var origin := session.player.global_position
