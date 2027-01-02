@@ -295,6 +295,11 @@ func start(animate := true):
 func _return(index: int):
 	if index==0:
 		display.camera_cut()
+		if session.retry and session.retry.reveal_left>.0:
+			camera.far = OPEN_VIEW[-1]
+			set_process(false)
+			hud.fade = 1.
+			return
 		_reveal = .0
 		camera.far = OPEN_VIEW[0]
 		camera.reset_physics_interpolation()

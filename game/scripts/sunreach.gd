@@ -59,7 +59,7 @@ func resolve_markers(branches: Dictionary, hints: Array, perches: Array = PERCHE
 			if not knots.has(key):
 				return "Missing "+kind+" "+key
 			var point := _project(knots[key],kind)
-			if not point.is_finite() or not _owns(branches,key.get_slice("/",0),point):
+			if not point.is_finite() or branch_at(branches,point)!=key.get_slice("/",0):
 				return "Unreachable "+kind+" "+key
 			points[key] = point
 	for key in [SOUTH,NORTH]:
@@ -78,7 +78,7 @@ func resolve_markers(branches: Dictionary, hints: Array, perches: Array = PERCHE
 	return ""
 
 
-func _owns(branches: Dictionary, owner: String, point: Vector3) -> bool:
+func branch_at(branches: Dictionary, point: Vector3) -> String:
 	var nearest := 1.4
 	var best := ""
 	for branch: String in branches:
@@ -95,7 +95,7 @@ func _owns(branches: Dictionary, owner: String, point: Vector3) -> bool:
 				best = branch
 			elif distance==nearest and branch!=best:
 				best = ""
-	return best==owner
+	return best
 
 
 func _project(knot: Array, kind: String) -> Vector3:

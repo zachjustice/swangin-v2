@@ -155,7 +155,7 @@ func _portrait():
 		fov = maxf(32.,rad_to_deg(2.*atan(.504/aspect)))
 
 
-func start(animate := true):
+func start(animate := true, heading := .0):
 	_pan_left = .0
 	_overhang = .0
 	_shoulder = .0
@@ -163,7 +163,7 @@ func start(animate := true):
 	_manual = false
 	_overhead = .0
 	_lift = .0
-	yaw = .0 if session._grove.practice else YAW
+	yaw = heading if session._grove.practice else YAW
 	pitch = .02 if session._grove.practice else PITCH
 	_focus = session.player.position
 	_look_time = 0.
@@ -200,7 +200,7 @@ func start(animate := true):
 func _restore(who: int):
 	if who==0:
 		if session._grove.practice:
-			start(false)
+			start(false,session.retry.heading if session.retry else .0)
 			return
 		recenter()
 		_dolly = .38

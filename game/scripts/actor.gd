@@ -23,6 +23,7 @@ var hooked := false
 var swing_pivot := Vector3.ZERO
 var rope_length := 0.0
 var rope_acceleration := .0
+var rope_loaded := false
 var _rope := RopeStep.new()
 var run_speed := 12.0
 
@@ -115,6 +116,7 @@ func tumble(impulse: Vector3) -> void:
 
 func step(delta: float, wish: Vector3, jump: bool, dash: Vector3, wind: float) -> void:
 	rope_acceleration = .0
+	rope_loaded = false
 	if dead:
 		death_left -= delta
 		if ragdoll_active:
@@ -222,10 +224,10 @@ class RopeStep:
 
 func _constrain_rope(delta: float) -> void:
 	var offset := chest()-swing_pivot
-	var loaded := _rope.solve(offset,velocity,rope_length,_take_up,delta)
+	rope_loaded = _rope.solve(offset,velocity,rope_length,_take_up,delta)
 	rope_length = _rope.length
 	_take_up = _rope.take_up
-	if not loaded:
+	if not rope_loaded:
 		_sweep()
 		return
 

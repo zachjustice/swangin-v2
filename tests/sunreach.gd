@@ -231,6 +231,7 @@ func swing_around_limb():
 	pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
 	await physics_frame
 	expect(not hero.hooked and hero.bends.points.is_empty() and hero.bends.fixed==.0,"release wrap")
+	await fatal_retry(first+Vector3.UP*2.2,"wrapped anchor")
 
 
 func wrapped_prediction():
@@ -833,6 +834,145 @@ func overhead_cast(pan: bool):
 	eye.auto_pan = true
 
 
+func fatal_retry(expected: Vector3, label: String, lateral := false):
+	var returns := []
+	var watch := func(index: int): returns.append(index)
+	world.session.restored.connect(watch)
+	hero.position = Vector3(160,4,50) if lateral else Vector3(35,-61.1,45)
+	await ticks(30)
+	world.session.restored.disconnect(watch)
+	expect(returns==[0],label+" one return")
+	expect(hero.position.distance_to(expected)<3.,label+" returned to "+str(hero.position))
+	expect(hero.grounded and not hero.hooked and hero.velocity.length()<.1,label+" stable")
+	expect(world.session._view_ray(world.camera.position,hero.chest()).is_empty(),label+" clear view")
+
+
+func retry_contacts():
+	world.start(false)
+	var north := arena.footholds[arena.NORTH]
+	hero.spawn(north)
+	hero.velocity = Vector3.RIGHT*10.
+	pad.key(KEY_D,true)
+	for i in 10:
+		await physics_frame
+		if hero.grounded:
+			break
+	expect(hero.grounded and hero.velocity.x>5.,"running step")
+	pad.press(KEY_SPACE)
+	await physics_frame
+	pad.key(KEY_D,false)
+	expect(not hero.grounded,"jump from step")
+	hero.position = Vector3(45,-59,40)
+	hero.velocity = Vector3.DOWN*30.
+	await ticks(3)
+	expect(hero.position.y< -60. and hero.position.y>= -61.,"recoverable descent")
+	await ticks(32)
+	expect(hero.position.distance_to(north)<2. and hero.grounded,"step survived fatal descent")
+	expect(-hero.basis.z.x>.95 and -world.camera.basis.z.x>.95,"retry along approach")
+	pad.key(KEY_W,true)
+	await ticks(6)
+	pad.key(KEY_W,false)
+	expect(hero.velocity.x>3.,"retry control")
+	var shelf := arena.footholds["Bridge/east"]
+	hero.spawn(shelf)
+	await ticks(12)
+	expect(hero.grounded,"shelf before obstruction")
+	var roof := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(9,.2,9)
+	shape.shape = box
+	roof.add_child(shape)
+	roof.position = shelf+Vector3.UP*1.55
+	arena.add_child(roof)
+	hero.spawn(arena.footholds["North/top"])
+	await ticks(12)
+	expect(hero.grounded,"narrow perch")
+	await fatal_retry(north,"narrow perch and obstructed shelf")
+	roof.queue_free()
+	world.start(false)
+	await fatal_retry(arena.footholds[arena.SOUTH],"no progress")
+	await start_climb(Vector3(-9.,25.98,-12.72551),Vector3(-.178,0,-.984),-170.)
+	pad.key(KEY_W,true)
+	for i in 100:
+		await physics_frame
+		if hero.grip.mode==Mode.LEDGE:
+			break
+	pad.key(KEY_W,false)
+	expect(hero.grip.mode==Mode.LEDGE,"grip before fall")
+	var rim := hero.grip.top
+	hero.grip.release()
+	await fatal_retry(rim,"lost grip")
+
+
+func airborne_retry():
+	world.start(false)
+	await ticks(24)
+	pad.press(KEY_SPACE)
+	await ticks(4)
+	expect(not hero.grounded,"vertical jump before dash")
+	pad.key(KEY_D,true)
+	pad.press(KEY_SHIFT)
+	await ticks(3)
+	pad.key(KEY_D,false)
+	expect(hero.velocity.x>20.,"sideways air dash")
+	hero.position = Vector3(35,-60.,45)
+	hero.velocity = Vector3(0,-30,4)
+	await ticks(3)
+	expect(world.hud.fade>.5,"retry reveal started")
+	world.pause(true)
+	await ticks(24)
+	expect(world.hud.fade==.0,"pause menu clear during retry")
+	world.pause(false)
+	await ticks(30)
+	expect(-hero.basis.z.x>.95 and -world.camera.basis.z.x>.95,"retry along air dash")
+
+
+func late_save():
+	world.start(false)
+	var anchor := arena.catches["Keel/rest"]
+	hero.spawn(Vector3(anchor.x,-54.,anchor.z))
+	hero.velocity = Vector3.DOWN*24.
+	pad.move(Vector2(0,-720))
+	await ticks(15)
+	expect(hero.position.y< -60. and hero.position.y>= -61. and not hero.hooked,"fall before cast")
+	pad.key(KEY_F,true)
+	await physics_frame
+	expect(hero.hooked and hero.current_anchor().distance_to(anchor)<1.,"last moment cast")
+	await ticks(5)
+	expect(hero.hooked and hero.position.y< -59. and hero.velocity.y>=-.1,"last moment save")
+	pad.key(KEY_F,false)
+	await physics_frame
+
+
+func retry_route():
+	for loaded in [false,true]:
+		world.start(false)
+		await ticks(24)
+		pad.key(KEY_ALT,true,KEY_LOCATION_LEFT)
+		pad.press(KEY_W)
+		await ticks(96)
+		pad.press(KEY_W)
+		await ticks(95 if loaded else 1)
+		expect(hero.hooked and hero.current_anchor().distance_to(arena.catches[arena.TRANSFER])<.1,"second cast")
+		var anchor := arena.catches[arena.TRANSFER if loaded else arena.CAST]
+		var top := anchor+Vector3.UP*3.8
+		await fatal_retry(top,"swing "+str(loaded))
+		pad.key(KEY_ALT,false,KEY_LOCATION_LEFT)
+		if loaded:
+			var missed := arena.catches[arena.CAST]
+			hero.spawn(missed-Vector3.UP*1.94)
+			hero.velocity = Vector3(12,9,0)
+			await physics_frame
+			expect(hero.get_slide_collision_count()>0 and not hero.grounded and hero.grip.mode==Mode.FREE,
+					"brush underside without a hold")
+		await fatal_retry(top,"repeat",true)
+		pad.press(KEY_BACKSPACE)
+		await ticks(20)
+		expect(hero.position.distance_to(arena.footholds[arena.SOUTH])<.3,"manual restart")
+		await fatal_retry(arena.footholds[arena.SOUTH],"cleared")
+
+
 func play():
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -851,6 +991,10 @@ func play():
 	layout()
 	redwood()
 	marker_checks()
+	await retry_contacts()
+	await airborne_retry()
+	await late_save()
+	await retry_route()
 	for pan in [true,false]:
 		for perch in [0,11]:
 			await overhead(perch,4,pan)
