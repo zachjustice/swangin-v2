@@ -8,6 +8,7 @@ const STATIONS := Forest.Giant.STATIONS + Forest.Stand.PERCHES
 const TRUNKS := Forest.Stand.TRUNKS
 const FALL_LIMIT := 36. - Forest.Giant.ROOT_DROP
 const RADIUS := 120.
+const LIVE_OAK := Vector3(-218,0,25)
 const REDWOOD := Vector3(85,0,-126)
 
 var spawn_points: Array[Vector3] = []
@@ -28,7 +29,8 @@ static func out_of_bounds(point: Vector3, free_roam := false) -> bool:
 	if free_roam:
 		var flat := Vector3(point.x,0,point.z)
 		return point.y< -61. or (flat.distance_squared_to(Vector3(-21,0,0))>158.*158.
-				and flat.distance_squared_to(REDWOOD)>96.*96.)
+				and flat.distance_squared_to(REDWOOD)>96.*96.
+				and flat.distance_squared_to(LIVE_OAK)>137.*137.)
 	return point.y<FALL_LIMIT or point.x*point.x+point.z*point.z>RADIUS*RADIUS
 
 

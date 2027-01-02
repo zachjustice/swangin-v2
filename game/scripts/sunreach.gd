@@ -25,12 +25,18 @@ const ANCHOR_HINTS := [
 	"Keel/bend", "Finial/inner", "Heart/high", "Beacon/tip", "Crest/high",
 	"Lantern/perch", "Heart/rim"
 ]
+const OAK_LIMBS := [
+	Vector3(89,19,-2), Vector3(76,16,1), Vector3(58,19,-1), Vector3(43,17,1),
+	Vector3(26,21,-2), Vector3(24,58,4), Vector3(-14,34,-2), Vector3(-30,47,-4),
+	Vector3(-21,10,4), Vector3(-45,12,0), Vector3(-68,14,1)
+]
 const BOUGHS := preload("res://assets/sunreach/boughs.json")
 const SOUTH := "Launch/south"
 const NORTH := "Sound/north"
 const CAST := "Window/crossing"
 const TRANSFER := "Arch/crossing"
 const GRAZE := "Crest/graze"
+var oak_hooks: Array[Vector3] = []
 var bark: TriangleMesh
 var timber: MeshInstance3D
 var rope: MeshInstance3D
@@ -75,6 +81,7 @@ func resolve_markers(branches: Dictionary, hints: Array, perches: Array = PERCHE
 		if key!=SOUTH and key!=NORTH:
 			spawn_points.append(floors[key])
 	anchors.assign(hooks.values())
+	anchors.append_array(oak_hooks)
 	return ""
 
 
@@ -128,26 +135,39 @@ func _ready():
 	forest.add_child(tree)
 	timber = tree.get_node("Heartwood")
 	bark = _solid(timber,"Heartwood")
-	var redwood := (load("res://assets/models/redwood.glb") as PackedScene).instantiate() as Node3D
-	redwood.name = "Redwood"
-	redwood.position = REDWOOD
-	forest.add_child(redwood)
-	var trunk := redwood.get_node("Heartwood") as MeshInstance3D
-	_solid(trunk,"RedwoodBark")
 	var faces := timber.mesh.get_faces()
-	faces.append_array(trunk.global_transform*trunk.mesh.get_faces())
+	var redwood := _neighbor("Redwood",REDWOOD,faces)
+	var oak := _neighbor("LiveOak",LIVE_OAK,faces)
 	rope_surface = TriangleMesh.new()
 	rope_surface.create_from_faces(faces)
 	var problem := resolve_markers(BOUGHS.data,ANCHOR_HINTS)
 	if not problem.is_empty():
 		push_error(problem)
 		return
-	_dress([tree,redwood])
-	for label in ["Branchlets","Twigs","Foliage","LeafShadows"]:
-		var part := redwood.get_node(label) as MeshInstance3D
-		part.set_instance_shader_parameter(&"part_for_camera",false)
+	_dress([tree,redwood,oak])
 	add_child(skyline)
 	skyline.setup(valley)
+
+
+func _neighbor(label: String, at: Vector3, faces: PackedVector3Array) -> Node3D:
+	var asset := "res://assets/models/"+label.to_snake_case()+".glb"
+	var tree := (load(asset) as PackedScene).instantiate() as Node3D
+	tree.name = label
+	tree.position = at
+	forest.add_child(tree)
+	var trunk := tree.get_node("Heartwood") as MeshInstance3D
+	var surface := _solid(trunk,label+"Bark")
+	faces.append_array(trunk.global_transform*trunk.mesh.get_faces())
+	for part in ["Branchlets","Twigs","Foliage","LeafShadows"]:
+		tree.get_node(part).set_instance_shader_parameter(&"part_for_camera",false)
+	if label=="LiveOak":
+		for center in OAK_LIMBS:
+			var hit := surface.intersect_segment(center-Vector3.UP*6.,center+Vector3.UP*2.)
+			if hit:
+				oak_hooks.append(trunk.global_transform*hit.position)
+			else:
+				push_error("Missing oak anchor at "+str(center))
+	return tree
 
 
 func _solid(part: MeshInstance3D, label: String) -> TriangleMesh:
