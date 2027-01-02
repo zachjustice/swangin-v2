@@ -19,7 +19,7 @@ A computer-controlled opponent.
 ### Grappling
 
 **Grapple**:
-The ranger's tool for attaching a rope to the environment and swinging from it.
+The ranger's tool for attaching a rope to the environment to swing or zip.
 
 **Anchor**:
 A point on a solid surface where a grapple can attach.
@@ -69,11 +69,14 @@ The point a ranger swings around. It is the current anchor when the rope runs st
 **Swing**:
 Movement around a swing pivot while the rope constrains the ranger's path.
 
+**Zip**:
+A grapple maneuver that pulls a ranger rapidly toward an anchor for as long as the player holds the input, up to contact.
+
 **Swing reversal**:
 The moment a ranger changes direction at the end of a swing arc while still attached to the rope.
 
 **Release**:
-The moment a ranger lets go of the grapple and carries the swing's momentum into free flight.
+The moment a ranger lets go of the grapple and carries momentum from a swing or zip into free flight.
 
 **Free flight**:
 Airborne movement without support from the rope or a surface.
@@ -96,7 +99,13 @@ The transition from airborne movement to stable footing.
 Support under a ranger's feet on a surface they can stand on.
 
 **Grip**:
-A ranger's direct hold on a wall or ledge with their hands.
+A ranger's direct hold on a surface with one or both hands.
+
+**One-arm hang**:
+A grip beneath a surface where the ranger hangs from one planted hand and the body can swing underneath it.
+
+**Hero landing**:
+A three-point landing on both feet and one hand that brings a Zip to a stop.
 
 **Shimmy**:
 Sideways movement along a ledge while hanging from it.

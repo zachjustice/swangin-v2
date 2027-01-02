@@ -50,6 +50,8 @@ Both rifles use hitscan. Follow the animated skeleton with head, torso, arm and 
 
 ## Controls and aiming
 
+The table shows current bindings. The planned [Zip](adr/0001-zip.md) will use `Q` and `Back + LB`, moving previous weapon to `G` on keyboard.
+
 | Action | Keyboard and mouse | Controller |
 |---|---|---|
 | Fire or slash | Left mouse | RT |
