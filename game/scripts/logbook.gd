@@ -7,7 +7,9 @@ const PATH := "user://canopy.cfg"
 const SWITCHES := ["muted","music","tracking","fullscreen","assist"]
 const CHOICES := ["challenge","quality","swing_view"]
 const TOTALS := ["knockouts","matches","wins","best"]
+var records: Dictionary[String,float] = {}
 var active := false
+var save_path := PATH
 var muted := false
 var music := true
 var tracking := true
@@ -39,7 +41,7 @@ func _init(practice_settings: ConfigFile = null):
 	if not active:
 		return
 	var config := ConfigFile.new()
-	if config.load(PATH)==OK:
+	if config.load(save_path)==OK:
 		restore(config)
 
 
@@ -73,6 +75,12 @@ func restore(config: ConfigFile):
 		if value is int:
 			set(key,clampi(value,0,2147483647))
 	wins = mini(wins,matches)
+	records.clear()
+	if config.has_section("time_trial"):
+		for arena in config.get_section_keys("time_trial"):
+			var seconds: Variant = config.get_value("time_trial",arena)
+			if (seconds is float or seconds is int) and is_finite(seconds) and seconds>.0:
+				records[arena] = seconds
 	best = mini(best,knockouts)
 
 
@@ -90,7 +98,15 @@ func snapshot() -> ConfigFile:
 		config.set_value("movement",key,tuning.get(key))
 	for key in TOTALS:
 		config.set_value("arena",key,get(key))
+	for arena in records:
+		config.set_value("time_trial",arena,records[arena])
 	return config
+
+
+func finish_trial(arena: String, seconds: float):
+	if seconds<records.get(arena,INF):
+		records[arena] = seconds
+		save()
 
 
 func finish(won: bool):
@@ -102,6 +118,6 @@ func finish(won: bool):
 func save():
 	if not active:
 		return
-	var temp := PATH+".tmp"
-	if snapshot().save(temp)!=OK or DirAccess.rename_absolute(temp,PATH)!=OK:
+	var temp := save_path+".tmp"
+	if snapshot().save(temp)!=OK or DirAccess.rename_absolute(temp,save_path)!=OK:
 		push_warning("Arena preferences could not be saved.")

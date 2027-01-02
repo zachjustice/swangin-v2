@@ -3,9 +3,11 @@ extends "res://scripts/duel_combat.gd"
 const BotWeapons := preload("res://scripts/bot_weapons.gd")
 var _shooters: Array[BotWeapons] = [null,null,null,null]
 const Bots := preload("res://scripts/duel_bots.gd")
+const TimeTrial := preload("res://scripts/time_trial.gd")
 
 signal scored(winner: int, victim: int, at: Vector3)
 signal restored(index: int)
+signal coin_collected
 signal practice_reset
 signal shifted
 signal finished
@@ -19,6 +21,7 @@ const PORTRAIT := PI-.704
 const TINTS := [Color("ace1bc"), Color("7ec3f0"), Color("f0bd79"), Color("ef8391")]
 const ROUND_TARGETS := [5,10,20,100,0]
 const DEFAULT_TARGET := 20
+var trial: TimeTrial
 var target := DEFAULT_TARGET
 var controller
 var bindings := ArenaKeys.new()
@@ -78,6 +81,7 @@ func change_arena(arena: Grove):
 
 
 func present():
+	mode = "explore" if _grove.solo else "combat"
 	state = READY
 	_clear_round()
 	for i in range(1,actors.size()):
@@ -86,17 +90,23 @@ func present():
 	player.reset_physics_interpolation()
 
 
-func begin(goal: int, mode: int, assist: bool, animate: bool):
+func begin(goal: int, challenge: int, assist: bool, animate: bool):
 	var walk_on := animate and state==READY and player.grounded
 	var start_position := player.position
 	target = goal
-	difficulty = mode
+	difficulty = challenge
 	aim_help = assist
 	_clear_round()
+	if mode=="trial":
+		player.grounded = player.move_and_collide(Vector3.DOWN*.25)!=null
+		player.reset_physics_interpolation()
+		trial = TimeTrial.new(_grove)
+		add_child(trial)
+		trial.collected.connect(coin_collected.emit)
 	intro = .71 if animate else .0
 	state = ACTIVE
 	for i in actors.size():
-		_kit(i).enabled = not _grove.solo
+		_kit(i).enabled = not peaceful
 		_kit(i).aim_dir = -actors[i].basis.z
 	if animate:
 		if walk_on:
@@ -106,7 +116,11 @@ func begin(goal: int, mode: int, assist: bool, animate: bool):
 		player.reset_physics_interpolation()
 
 
-func _clear_round():
+func _clear_round(keep_course := false):
+	if trial and not keep_course:
+		remove_child(trial)
+		trial.queue_free()
+		trial = null
 	release_inputs()
 	_clear_combat()
 	scores.fill(0)
@@ -151,7 +165,7 @@ func _clear_round():
 		(runner as Climber).solo = _grove.solo
 		(runner as Climber).bends.surface = _grove.rope_surface
 		_kit(i).enabled = false
-		runner.visible = i==0 or not _grove.solo
+		runner.visible = i==0 or not peaceful
 		runner.run_speed = 12. if i==0 else [7.35,8.65,10.0][difficulty]
 
 
@@ -276,7 +290,7 @@ func pad_cast(direction: Vector3):
 
 
 func command(action: String, down: bool, pad := false):
-	if _grove.solo and action not in ["quick_cast","free_look","recall"]:
+	if peaceful and action not in ["quick_cast","free_look","recall"]:
 		return
 	var kit := (player as Climber).kit
 	var bit := 2 if pad else 1
@@ -401,8 +415,18 @@ func _physics_process(dt: float) -> void:
 		var index := winner if state==WON else 0
 		actors[index].step(dt,Vector3.ZERO,false,Vector3.ZERO,0.)
 		return
+	if trial and not _reset and not trial.advance(dt):
+		_jump = false
+		_dash_requested = false
+		_quick_pending = KEY_NONE
+		_drop_requested = false
+		_wheel = .0
+		return
 	if _grove.practice and (_reset or _grove.needs_reset(player.position)):
-		begin(target,difficulty,aim_help,false)
+		if trial and not _reset:
+			_clear_round(true)
+		else:
+			begin(target,difficulty,aim_help,false)
 		practice_reset.emit()
 		restored.emit(0)
 		return
@@ -422,12 +446,17 @@ func _physics_process(dt: float) -> void:
 	if intro>0.:
 		player.rotation.y = lerp_angle(PORTRAIT,0.,1.-smoothstep(.0,.71,intro))
 	super(dt)
+	if trial and trial.remaining.is_empty():
+		winner = 0
+		release_inputs()
+		_podium()
+		return
 	started = _active
 	if _active:
 		intro = 0.
-		if not _grove.solo:
+		if not peaceful:
 			_anticipate()
-	if not _grove.solo:
+	if not peaceful:
 		_sightlines()
 	if not player.dead:
 		peak_speed = maxf(peak_speed,player.velocity.length())
@@ -581,6 +610,8 @@ func _control(delta: float) -> void:
 	hero.dive_held = _dive_held or (controller and controller.dive_held)
 	var start := hero.chest()
 	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
+	if trial:
+		trial.sweep(start,hero.chest())
 	if hero.bends.surface and hero.hooked:
 		hero.bends.guide(hero,start)
 	dash_direction = Vector3.ZERO
@@ -640,7 +671,7 @@ func _eliminate(victim: Actor, scorer: Actor) -> void:
 		return
 	var v := actors.find(victim)
 	var w := actors.find(scorer) if scorer else -1
-	if _moving and not scorer:
+	if _moving and not scorer and not peaceful:
 		var fraction := 1.
 		var current := victim.position
 		var prior := current-victim.velocity*_step
@@ -713,7 +744,7 @@ func _podium():
 
 
 func _pilot(i: int, dt: float) -> void:
-	if _grove.solo:
+	if peaceful:
 		return
 	var shooter := _shooters[i]
 	shooter.update(self,i,dt)

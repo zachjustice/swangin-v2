@@ -119,6 +119,9 @@ func title():
 
 
 func canyon():
+	click(game.hud._items.find("combat"))
+	await shot("combat-maps",Page.MAPS)
+	check(not "sunreach" in game.hud._items,"no combat in Sunreach")
 	click(game.hud._items.find("canyon"))
 	await shot("high-canyon",Page.PLAY,34)
 	check(game.arena.practice and game.session.target==0,"start in High Canyon practice")
@@ -130,6 +133,8 @@ func canyon():
 
 
 func sunreach():
+	click(game.hud._items.find("explore"))
+	await shot("explore-maps",Page.MAPS)
 	click(game.hud._items.find("sunreach"))
 	await shot("sunreach",Page.PLAY,38)
 	check(game.arena is Canopy.Sunreach and not game.session.actors[1].visible,"start alone on the south limb")
@@ -147,6 +152,31 @@ func sunreach():
 	click(game.hud._items.find("home"))
 	await shot("sunreach-return",Page.TITLE,28)
 	check(not game.arena.solo and not paused,"return from Sunreach")
+
+
+func trial():
+	click(game.hud._items.find("trial"))
+	await shot("trial-maps",Page.MAPS)
+	click(game.hud._items.find("canyon"))
+	await shot("trial-countdown",Page.PLAY,38)
+	pad.press(KEY_ESCAPE)
+	await shot("trial-pause",Page.PAUSE)
+	click(game.hud._items.find("guide"))
+	await shot("trial-guide",Page.GUIDE)
+	pad.press(KEY_ESCAPE)
+	await process_frame
+	click(game.hud._items.find("resume"))
+	var trial := game.session.trial
+	while trial.countdown>.0:
+		await physics_frame
+	var hero := game.session.player
+	for point in trial.remaining.duplicate():
+		if point in trial.remaining:
+			hero.spawn(point-hero.CHEST_OFFSET)
+			await physics_frame
+	await shot("trial-result",Page.FINISH,43)
+	click(game.hud._items.find("home"))
+	await shot("trial-return",Page.TITLE,28)
 
 
 func tour(capture_profiles: bool):
@@ -267,6 +297,7 @@ func inspect():
 		await title()
 		await canyon()
 		await sunreach()
+		await trial()
 		if current or size in SIZES:
 			await tour(size==sizes[0])
 		if failed:

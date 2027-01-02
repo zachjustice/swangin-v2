@@ -217,6 +217,8 @@ func _action(id: String):
 		"retry":
 			start(false)
 		"sunreach","canyon":
+			if id=="sunreach" and session.mode=="combat":
+				return
 			if (id=="sunreach")!=arena.solo:
 				if not _switch_arena(Sunreach.new() if id=="sunreach" else Canyon.new()):
 					return
@@ -277,6 +279,7 @@ func _use_book(settings: Logbook):
 func start(animate := true):
 	if book==_main_book and arena.practice:
 		_use_book(Logbook.new(_main_book.snapshot()))
+		book.records = _main_book.records
 		_apply_settings()
 	display.camera_cut()
 	get_tree().paused = false
@@ -333,7 +336,10 @@ func _finish():
 	impacts.reset()
 	if combat_effects:
 		combat_effects.reset()
-	book.finish(session.winner==0)
+	if session.trial:
+		_main_book.finish_trial(arena.title,session.trial.elapsed)
+	else:
+		book.finish(session.winner==0)
 	hud.change(Interface.Page.FINISH)
 	hud.fade = .93
 	_capture(false)

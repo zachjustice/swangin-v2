@@ -33,7 +33,7 @@ const SLIDER_START := -57.
 const SLIDER_END := 129.
 const STEP_GAP := 27.
 
-enum Page { TITLE, PLAY, PAUSE, GUIDE, OPTIONS, MOVEMENT, BINDINGS, FINISH }
+enum Page { TITLE, PLAY, PAUSE, GUIDE, OPTIONS, MOVEMENT, BINDINGS, FINISH, MAPS }
 var page := Page.TITLE
 var session: Duel
 var _hero: Explorer
@@ -105,6 +105,16 @@ func _pill(box: Rect2, tint: Color):
 	draw_rect(middle,tint)
 	for x in [middle.position.x,middle.end.x]:
 		draw_circle(Vector2(x,middle.get_center().y),r,tint,true,-1.,true)
+
+
+static func clock(seconds: float) -> String:
+	var ticks := roundi(seconds*100.)
+	return "%d:%02d.%02d"%[floori(ticks/6000.),floori(ticks/100.)%60,ticks%100]
+
+
+func record() -> String:
+	var best: float = book.records.get(session._grove.title,.0)
+	return clock(best) if best>.0 else "–:––.––"
 
 
 func _reset_action() -> String:

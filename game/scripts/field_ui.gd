@@ -57,7 +57,12 @@ func change(to: Page):
 	_boxes.clear()
 	_show_scores = false
 	match page:
-		Page.TITLE: _items.assign(["canyon","sunreach","guide","options","quit"])
+		Page.TITLE: _items.assign(Menu.MODES.keys()+["guide","options","quit"])
+		Page.MAPS:
+			if session.mode!="combat":
+				_items.assign(["sunreach","canyon","back"])
+			else:
+				_items.assign(["canyon","back"])
 		Page.PLAY:
 			_items.clear()
 			if from!=Page.PAUSE or not session.started:
@@ -397,7 +402,11 @@ func _choose(i: int):
 	if i<0 or i>=_items.size() or (page==Page.FINISH and age<.45):
 		return
 	var dest := _items[i]
-	if dest=="guide" or dest=="options":
+	if dest in Menu.MODES:
+		_caller = page
+		session.mode = dest
+		change(Page.MAPS)
+	elif dest=="guide" or dest=="options":
 		_caller = page
 		change(Page.GUIDE if dest=="guide" else Page.OPTIONS)
 	elif dest=="movement":
@@ -437,6 +446,7 @@ func _draw():
 		_text("REMATCH MAIN MENU",Vector2(14,80),23,IVORY,false,false,HEADLINE)
 	match page:
 		Page.TITLE: Menu.title(self)
+		Page.MAPS: Menu.maps(self)
 		Page.PLAY: Hud.draw(self)
 		Page.PAUSE: Menu.pause(self)
 		Page.OPTIONS: Menu.settings(self)

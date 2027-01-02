@@ -188,7 +188,7 @@ func _queue_reload(after: float, sound: String, i: int):
 
 
 func _contacts(previous: Array[Vector3]):
-	if _grove.solo:
+	if peaceful:
 		_events.clear()
 		return
 	_before = previous

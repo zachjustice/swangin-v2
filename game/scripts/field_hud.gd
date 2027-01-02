@@ -154,7 +154,7 @@ static func reticle(ui: Canvas, c: Vector2):
 		if (not hero.hooked and ui._recover_time>.0 and ui._recover_time<3.8
 				and not ui.session.has_recovery_target() and ui.session.quick_miss<=.0):
 			ui._text(ui._grapple_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
-	if ui.session._grove.solo:
+	if ui.session.peaceful:
 		ui.draw_circle(c,3.,INK,true,-1.,true)
 		ui.draw_circle(c,1.6,EMBER if hero.hooked and hero.in_window() else IVORY,true,-1.,true)
 		return
@@ -252,7 +252,7 @@ static func _air_jump(ui: Canvas, at: Vector2):
 	var alpha := smoothstep(.0,1.,ui._jump_visible)
 	var tint := Color(MINT.lerp(IVORY,pulse),alpha) if ui._jump_ready else Color(PALE,alpha*.55)
 	var label := "AIR JUMP"
-	if ui.session._grove.solo and ui._jump_ready:
+	if ui.session.peaceful and ui._jump_ready:
 		label = ui._key("jump",ui._using_pad())+"  "+label
 	ui._text(label,at+Vector2(15,6),18,tint,false,true)
 	var leaf := PackedVector2Array()
@@ -362,6 +362,48 @@ static func _scoreboard(ui: Canvas, c: Vector2):
 		ui._text(str(ui.session.scores[i]),Vector2(x+33,56),21,ink,true,false,HEADLINE)
 
 
+static func coin_direction(ui: Canvas) -> Vector2:
+	var trial := ui.session.trial
+	if not trial:
+		return Vector2.ZERO
+	var coin := trial.nearest(ui.session.player.chest())
+	var camera := ui.get_viewport().get_camera_3d()
+	if not coin.is_finite() or camera.is_position_in_frustum(coin):
+		return Vector2.ZERO
+	var view := camera.get_camera_transform().affine_inverse()*coin
+	var offset := Vector2(view.x,-view.y)
+	return Vector2.DOWN if offset.is_zero_approx() else offset.normalized()
+
+
+static func _trial(ui: Canvas, c: Vector2):
+	var trial := ui.session.trial
+	var at := Vector2(ui.size.x-184,47)
+	ui._pill(Rect2(at-Vector2(162,26),Vector2(324,52)),DARK)
+	ui._text(Canvas.clock(trial.elapsed),at+Vector2(-83,10),32,IVORY,true)
+	ui.draw_line(at+Vector2(-8,-13),at+Vector2(-8,13),Color(PALE,.35),1.)
+	ui.draw_circle(at+Vector2(19,0),10.,EMBER,true,-1.,true)
+	ui.draw_circle(at+Vector2(19,0),7.,Color("ad5a20"),false,1.6,true)
+	var progress := "%d / %d"%[trial.total-trial.remaining.size(),trial.total]
+	ui._text(progress,at+Vector2(87,9),26,EMBER,true)
+	ui._pill(Rect2(at+Vector2(-88,30),Vector2(176,32)),DARK)
+	ui._text("BEST    "+ui.record(),at+Vector2(0,53),20,IVORY,true)
+	if trial.countdown>.0:
+		ui._text(str(ceili(trial.countdown)),c-Vector2(0,102),90,EMBER,true,true,HEADLINE)
+		return
+	var dir := coin_direction(ui)
+	if dir==Vector2.ZERO:
+		return
+	var bounds := c-Vector2(58,118)
+	var point := c+dir/maxf(absf(dir.x)/bounds.x,absf(dir.y)/bounds.y)
+	var base := point-dir*13.
+	var wing := dir.orthogonal()*8.
+	var arrow := PackedVector2Array([base-wing,point,base+wing])
+	ui.draw_polyline(arrow,INK,8.,true)
+	ui.draw_polyline(arrow,EMBER,4.,true)
+	ui.draw_circle(base-dir*7.,6.,INK,true,-1.,true)
+	ui.draw_circle(base-dir*7.,4.,EMBER,true,-1.,true)
+
+
 static func draw(ui: Canvas):
 	if ui.session.intro>.21:
 		return
@@ -372,14 +414,16 @@ static func draw(ui: Canvas):
 	if ui._flash>0.:
 		ui.draw_rect(Rect2(Vector2.ZERO,ui.size),Color(.55,.08,.013,ui._flash*.72))
 	var pad := ui._using_pad()
-	var solo := ui.session._grove.solo
+	var solo := ui.session.peaceful
 	var scores: bool = ui._show_scores or (ui.controller and ui.controller.scores and (ui.controller.score_age>=.15 or p.dead))
 	if not solo and scores:
 		ui._shade()
 		ui._text(ui.session._grove.title,c+Vector2(0,-132),45,IVORY,true,false,HEADLINE)
 		ui._ranking(c+Vector2(-Canvas.BOARD_HALF,-58))
 		return
-	if ui.session._grove.practice and (not solo or not ui.session.started or scores):
+	if ui.session.trial:
+		_trial(ui,c)
+	elif ui.session._grove.practice and (not solo or not ui.session.started or scores):
 		ui._text(ui.session._grove.title.to_upper(),Vector2(right-55,45),21,IVORY,true,true)
 		var reset := "HOLD VIEW + Y   RESET" if pad else ui._key("recall")+"   RESET"
 		ui._text(reset,Vector2(right-68,68),17,MINT,true,true)

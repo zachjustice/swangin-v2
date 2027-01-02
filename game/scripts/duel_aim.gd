@@ -12,6 +12,10 @@ const READY := 0
 const ACTIVE := 1
 const MIN_ANCHOR_Y := Grove.FALL_LIMIT + Actor.MAX_ROPE + Actor.CHEST_OFFSET.y + 1.
 
+var mode := "combat"
+var peaceful: bool:
+	get:
+		return mode!="combat" or _grove.solo
 var state := READY
 var scores: Array[int] = [0,0,0,0]
 var difficulty := 1
