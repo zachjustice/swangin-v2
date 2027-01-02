@@ -3,6 +3,7 @@ extends "res://scripts/climber_contact.gd"
 const Arsenal := preload("res://scripts/arsenal.gd")
 const RopeContact := preload("res://scripts/rope_contact.gd")
 var kit := Arsenal.new()
+var cast_origin := Vector3.INF
 var bends := RopeContact.new()
 
 const LANDING_SPEED := 4.
@@ -30,6 +31,8 @@ func spawn(at: Vector3) -> void:
 	if player_controlled:
 		basis = Basis.IDENTITY
 	super(at)
+	cast_origin = Vector3.INF
+	rope_loaded = false
 	bends.clear()
 	var armed := kit.enabled
 	kit = Arsenal.new()
@@ -142,6 +145,7 @@ func launch_hook(target_anchor: Vector3, pull := Pull.NORMAL) -> void:
 		grip.release()
 	clear_jump()
 	_end_stride()
+	cast_origin = chest()
 	_attach(target_anchor,cast)
 	_impact_wait = .0
 	_air_jump = true

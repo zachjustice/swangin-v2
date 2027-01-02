@@ -172,7 +172,9 @@ func _process(dt: float):
 	elapsed += dt
 	age += dt
 	_sound = maxf(.0,_sound-dt)
-	if not _warm:
+	if page==Page.PLAY and session.retry and session.retry.reveal_left>.0:
+		fade = session.retry.reveal_left/session.retry.REVEAL
+	elif not _warm:
 		fade = move_toward(fade,0.,dt*3.6)
 	if page==Page.PLAY:
 		if not session.quick_hook:

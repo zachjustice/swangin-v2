@@ -2,6 +2,8 @@ extends "res://scripts/duel_combat.gd"
 
 const BotWeapons := preload("res://scripts/bot_weapons.gd")
 var _shooters: Array[BotWeapons] = [null,null,null,null]
+const SunreachRetry := preload("res://scripts/sunreach_retry.gd")
+var retry: SunreachRetry
 const Bots := preload("res://scripts/duel_bots.gd")
 
 signal scored(winner: int, victim: int, at: Vector3)
@@ -107,6 +109,7 @@ func begin(goal: int, mode: int, assist: bool, animate: bool):
 
 
 func _clear_round():
+	retry = SunreachRetry.new() if _grove is SunreachRetry.Sunreach else null
 	release_inputs()
 	_clear_combat()
 	scores.fill(0)
@@ -401,8 +404,17 @@ func _physics_process(dt: float) -> void:
 		var index := winner if state==WON else 0
 		actors[index].step(dt,Vector3.ZERO,false,Vector3.ZERO,0.)
 		return
+	if retry and not _reset and retry.reveal_left>.0:
+		retry.reveal_left = maxf(.0,retry.reveal_left-dt)
+		return
 	if _grove.practice and (_reset or _grove.needs_reset(player.position)):
-		begin(target,difficulty,aim_help,false)
+		if retry and not _reset:
+			release_inputs()
+			retry.restore(player,_grove)
+			low_recovery_time = .0
+			cancel_recovery_aim()
+		else:
+			begin(target,difficulty,aim_help,false)
 		practice_reset.emit()
 		restored.emit(0)
 		return
@@ -580,7 +592,10 @@ func _control(delta: float) -> void:
 	_jump_side = .0
 	hero.dive_held = _dive_held or (controller and controller.dive_held)
 	var start := hero.chest()
+	var was_grounded := hero.grounded
 	hero.player_step(delta,movement,climb,jump,dash,wind,_wheel!=.0)
+	if retry and not _grove.needs_reset(hero.position):
+		retry.follow(hero,_grove,was_grounded)
 	if hero.bends.surface and hero.hooked:
 		hero.bends.guide(hero,start)
 	dash_direction = Vector3.ZERO
