@@ -124,13 +124,3 @@ class Ramification:
             radius = min(r*u(.31,.59),u(.245,.36))
             length = u(22.,42.)*radius
             self.grow(rng,p,bearing,length,radius,u(-.15,.73))
-
-
-def brushwood(scaffold):
-    tree = Ramification()
-    for name,knots,_,_ in scaffold:
-        if not name.startswith('Root '):
-            tree.shoot(name,knots)
-    for mesh in (tree.arms,tree.twigs):
-        print(mesh.name,len(mesh.tips),len(mesh.points),len(mesh.faces),flush=True)
-    return tree.arms,tree.twigs
