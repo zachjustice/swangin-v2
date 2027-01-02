@@ -154,11 +154,7 @@ static func reticle(ui: Canvas, c: Vector2):
 		if (not hero.hooked and ui._recover_time>.0 and ui._recover_time<3.8
 				and not ui.session.has_recovery_target() and ui.session.quick_miss<=.0):
 			ui._text(ui._grapple_label(ui._using_pad()),marker+Vector2(0,34),17,MINT,true,true)
-	if ui.session.peaceful:
-		ui.draw_circle(c,3.,INK,true,-1.,true)
-		ui.draw_circle(c,1.6,EMBER if hero.hooked and hero.in_window() else IVORY,true,-1.,true)
-		return
-	if hero.hooked and not hero.kit.aiming and not hero.kit.wants_fire():
+	if not ui.session._grove.solo and hero.hooked and not hero.kit.aiming and not hero.kit.wants_fire():
 		var reel := maxi(0,roundi(hero.rope_length))
 		var line := EMBER if hero.in_window() else IVORY
 		var ink := 1.-smoothstep(.0,.36,ui._award)
@@ -166,11 +162,15 @@ static func reticle(ui: Canvas, c: Vector2):
 		for i in range(1,ui.session.actors.size()):
 			var other := ui.session.actors[i]
 			var gap := hero.position.distance_to(other.position)
-			if not other.dead and ui.session.clear_view[i] and gap<5.41 and not camera.is_position_behind(other.chest()):
+			if other.visible and not other.dead and ui.session.clear_view[i] and gap<5.41 and not camera.is_position_behind(other.chest()):
 				var across := absf(camera.unproject_position(other.chest()).x-c.x)
 				ink = minf(ink,maxf(smoothstep(2.57,5.41,gap),smoothstep(68.,151.,across)))
 		if ink>.01:
 			ui._text("ROPE  %d m"%reel,c+Vector2(0,41),18,Color(line,ink),true,true)
+	if ui.session.peaceful:
+		ui.draw_circle(c,3.,INK,true,-1.,true)
+		ui.draw_circle(c,1.6,EMBER if hero.hooked and hero.in_window() else IVORY,true,-1.,true)
+		return
 	var hidden := -1
 	var urgency := .0
 	for i in range(1,ui.session.actors.size()):
